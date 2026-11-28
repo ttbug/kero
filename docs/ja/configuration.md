@@ -32,7 +32,7 @@ keybind = cmd+shift+d=pane.split.down
 ファイルには変更したものだけを書けば十分です。それ以外はデフォルトのままです。
 
 ```sh
-kero config edit              # $EDITOR で開く
+kero config edit              # $VISUAL か $EDITOR で開く
 kero config show              # すべてのキーと現在の値
 kero config check             # 不明なキー、不正な値、agents.toml の問題を報告
 ```
@@ -150,7 +150,7 @@ zsh は Kero の `.zshenv` から始まり、これが `ZDOTDIR` をあなたの
 | `browser-block-ads`   | `true`                     | ブラウザペインで[広告とトラッカーをブロック](./panes.md#blocking-ads)する           |
 | `browser-filter-list` | `easylist`、`easyprivacy`  | ブロックに使うフィルタリスト。リストごとに繰り返す。空欄ならなし                    |
 
-`browser-filter-list` には、Kero が提供するリストの名前か、Adblock Plus 構文の任意のリストの `https://` URL を指定します:
+`browser-filter-list` には、Kero が提供するリストの名前か、Adblock Plus 構文の任意のリストの `https://` か `http://` URL を指定します:
 
 | 名前               | リスト                                                              |
 | ------------------ | ------------------------------------------------------------------- |
