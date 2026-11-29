@@ -885,3 +885,24 @@ func TestTickPreservesRestoredAgentDuringShellInit(t *testing.T) {
 		t.Fatalf("shell init helper cleared restored AgentTitle: (%q, %d)", s.info.AgentTitle, s.agentTitleKind)
 	}
 }
+
+// A pane that was closed is gone: a restart that arrives after the close
+// — the RPC resolved the pane before it went — must not start a shell
+// into it, one nobody can see, reach or end.
+func TestRestartAClosedPaneStartsNothing(t *testing.T) {
+	s := testPane(t)
+	s.close()
+	err := s.restart()
+	s.mu.Lock()
+	proc := s.proc
+	s.mu.Unlock()
+	if proc != nil {
+		proc.Kill()
+	}
+	if err == nil {
+		t.Fatal("the restart of a closed pane succeeded")
+	}
+	if proc != nil {
+		t.Fatal("a shell was started in a closed pane")
+	}
+}
