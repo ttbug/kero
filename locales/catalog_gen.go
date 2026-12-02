@@ -1434,6 +1434,232 @@ func (msgs Messages) SessionHandOff() string {
 	return Catalog.Format(msgs.locale, "sessionHandOff", nil)
 }
 
+// SessionHandOffDialog says "Hand Off to New Session…"
+// in the language the app shows.
+func SessionHandOffDialog() string { return In(i18n.Locale()).SessionHandOffDialog() }
+
+// SessionHandOffDialog says "Hand Off to New Session…"
+// in the language of msgs.
+func (msgs Messages) SessionHandOffDialog() string {
+	return Catalog.Format(msgs.locale, "sessionHandOffDialog", nil)
+}
+
+// HandoffDialogTitle says "Hand Off to New Session"
+// in the language the app shows.
+func HandoffDialogTitle() string { return In(i18n.Locale()).HandoffDialogTitle() }
+
+// HandoffDialogTitle says "Hand Off to New Session"
+// in the language of msgs.
+func (msgs Messages) HandoffDialogTitle() string {
+	return Catalog.Format(msgs.locale, "handoffDialogTitle", nil)
+}
+
+// HandoffDialogSubtitle says "From “{agent} · {project}” · Distills decisions & exact paths, keeps original session"
+// in the language the app shows.
+func HandoffDialogSubtitle(agent string, project string) string {
+	return In(i18n.Locale()).HandoffDialogSubtitle(agent, project)
+}
+
+// HandoffDialogSubtitle says "From “{agent} · {project}” · Distills decisions & exact paths, keeps original session"
+// in the language of msgs.
+func (msgs Messages) HandoffDialogSubtitle(agent string, project string) string {
+	return Catalog.Format(msgs.locale, "handoffDialogSubtitle", map[string]any{"agent": agent, "project": project})
+}
+
+// HandoffDialogHint says "Distills Goal / Verified Decisions / Exact Paths with objective Git changes and injects silently into the new session…"
+// in the language the app shows.
+func HandoffDialogHint() string { return In(i18n.Locale()).HandoffDialogHint() }
+
+// HandoffDialogHint says "Distills Goal / Verified Decisions / Exact Paths with objective Git changes and injects silently into the new session…"
+// in the language of msgs.
+func (msgs Messages) HandoffDialogHint() string {
+	return Catalog.Format(msgs.locale, "handoffDialogHint", nil)
+}
+
+// HandoffTargetLabel says "Target Agent (defaults to current, or hand off across agents)"
+// in the language the app shows.
+func HandoffTargetLabel() string { return In(i18n.Locale()).HandoffTargetLabel() }
+
+// HandoffTargetLabel says "Target Agent (defaults to current, or hand off across agents)"
+// in the language of msgs.
+func (msgs Messages) HandoffTargetLabel() string {
+	return Catalog.Format(msgs.locale, "handoffTargetLabel", nil)
+}
+
+// HandoffGoalLabel says "Next-Stage Goal (optional)"
+// in the language the app shows.
+func HandoffGoalLabel() string { return In(i18n.Locale()).HandoffGoalLabel() }
+
+// HandoffGoalLabel says "Next-Stage Goal (optional)"
+// in the language of msgs.
+func (msgs Messages) HandoffGoalLabel() string {
+	return Catalog.Format(msgs.locale, "handoffGoalLabel", nil)
+}
+
+// HandoffGoalPlaceholder says "e.g. Start implementation, or add cross-platform regression tests"
+// in the language the app shows.
+func HandoffGoalPlaceholder() string { return In(i18n.Locale()).HandoffGoalPlaceholder() }
+
+// HandoffGoalPlaceholder says "e.g. Start implementation, or add cross-platform regression tests"
+// in the language of msgs.
+func (msgs Messages) HandoffGoalPlaceholder() string {
+	return Catalog.Format(msgs.locale, "handoffGoalPlaceholder", nil)
+}
+
+// HandoffConfirm says "Hand Off to New Session"
+// in the language the app shows.
+func HandoffConfirm() string { return In(i18n.Locale()).HandoffConfirm() }
+
+// HandoffConfirm says "Hand Off to New Session"
+// in the language of msgs.
+func (msgs Messages) HandoffConfirm() string {
+	return Catalog.Format(msgs.locale, "handoffConfirm", nil)
+}
+
+// HandoffStarting says "Distilling handoff summary…"
+// in the language the app shows.
+func HandoffStarting() string { return In(i18n.Locale()).HandoffStarting() }
+
+// HandoffStarting says "Distilling handoff summary…"
+// in the language of msgs.
+func (msgs Messages) HandoffStarting() string {
+	return Catalog.Format(msgs.locale, "handoffStarting", nil)
+}
+
+// HandoffRelayBadge says "Relay #{seq}"
+// in the language the app shows.
+func HandoffRelayBadge(seq int) string { return In(i18n.Locale()).HandoffRelayBadge(seq) }
+
+// HandoffRelayBadge says "Relay #{seq}"
+// in the language of msgs.
+func (msgs Messages) HandoffRelayBadge(seq int) string {
+	return Catalog.Format(msgs.locale, "handoffRelayBadge", map[string]any{"seq": seq})
+}
+
+// HandoffDoneBadge says "Handed Off"
+// in the language the app shows.
+func HandoffDoneBadge() string { return In(i18n.Locale()).HandoffDoneBadge() }
+
+// HandoffDoneBadge says "Handed Off"
+// in the language of msgs.
+func (msgs Messages) HandoffDoneBadge() string {
+	return Catalog.Format(msgs.locale, "handoffDoneBadge", nil)
+}
+
+// HandoffPendingBadge says "Distilling"
+// in the language the app shows.
+func HandoffPendingBadge() string { return In(i18n.Locale()).HandoffPendingBadge() }
+
+// HandoffPendingBadge says "Distilling"
+// in the language of msgs.
+func (msgs Messages) HandoffPendingBadge() string {
+	return Catalog.Format(msgs.locale, "handoffPendingBadge", nil)
+}
+
+// HandoffPendingStatus says "Distilling handoff"
+// in the language the app shows.
+func HandoffPendingStatus() string { return In(i18n.Locale()).HandoffPendingStatus() }
+
+// HandoffPendingStatus says "Distilling handoff"
+// in the language of msgs.
+func (msgs Messages) HandoffPendingStatus() string {
+	return Catalog.Format(msgs.locale, "handoffPendingStatus", nil)
+}
+
+// HandoffContinuePrefix says "Relay · "
+// in the language the app shows.
+func HandoffContinuePrefix() string { return In(i18n.Locale()).HandoffContinuePrefix() }
+
+// HandoffContinuePrefix says "Relay · "
+// in the language of msgs.
+func (msgs Messages) HandoffContinuePrefix() string {
+	return Catalog.Format(msgs.locale, "handoffContinuePrefix", nil)
+}
+
+// HandoffDocChip says "Handoff Doc"
+// in the language the app shows.
+func HandoffDocChip() string { return In(i18n.Locale()).HandoffDocChip() }
+
+// HandoffDocChip says "Handoff Doc"
+// in the language of msgs.
+func (msgs Messages) HandoffDocChip() string {
+	return Catalog.Format(msgs.locale, "handoffDocChip", nil)
+}
+
+// HandoffDocTip says "Open handoff document"
+// in the language the app shows.
+func HandoffDocTip() string { return In(i18n.Locale()).HandoffDocTip() }
+
+// HandoffDocTip says "Open handoff document"
+// in the language of msgs.
+func (msgs Messages) HandoffDocTip() string {
+	return Catalog.Format(msgs.locale, "handoffDocTip", nil)
+}
+
+// HandoffBannerFrom says "From “{title}”"
+// in the language the app shows.
+func HandoffBannerFrom(title string) string { return In(i18n.Locale()).HandoffBannerFrom(title) }
+
+// HandoffBannerFrom says "From “{title}”"
+// in the language of msgs.
+func (msgs Messages) HandoffBannerFrom(title string) string {
+	return Catalog.Format(msgs.locale, "handoffBannerFrom", map[string]any{"title": title})
+}
+
+// HandoffBannerHandedTo says "Handed off to {agent}"
+// in the language the app shows.
+func HandoffBannerHandedTo(agent string) string {
+	return In(i18n.Locale()).HandoffBannerHandedTo(agent)
+}
+
+// HandoffBannerHandedTo says "Handed off to {agent}"
+// in the language of msgs.
+func (msgs Messages) HandoffBannerHandedTo(agent string) string {
+	return Catalog.Format(msgs.locale, "handoffBannerHandedTo", map[string]any{"agent": agent})
+}
+
+// HandoffPrevRelay says "Previous"
+// in the language the app shows.
+func HandoffPrevRelay() string { return In(i18n.Locale()).HandoffPrevRelay() }
+
+// HandoffPrevRelay says "Previous"
+// in the language of msgs.
+func (msgs Messages) HandoffPrevRelay() string {
+	return Catalog.Format(msgs.locale, "handoffPrevRelay", nil)
+}
+
+// HandoffNextRelay says "Next"
+// in the language the app shows.
+func HandoffNextRelay() string { return In(i18n.Locale()).HandoffNextRelay() }
+
+// HandoffNextRelay says "Next"
+// in the language of msgs.
+func (msgs Messages) HandoffNextRelay() string {
+	return Catalog.Format(msgs.locale, "handoffNextRelay", nil)
+}
+
+// HandoffTimelineLabel says "Relay Timeline"
+// in the language the app shows.
+func HandoffTimelineLabel() string { return In(i18n.Locale()).HandoffTimelineLabel() }
+
+// HandoffTimelineLabel says "Relay Timeline"
+// in the language of msgs.
+func (msgs Messages) HandoffTimelineLabel() string {
+	return Catalog.Format(msgs.locale, "handoffTimelineLabel", nil)
+}
+
+// HandoffTimelineStep says "#{seq} · {title}"
+// in the language the app shows.
+func HandoffTimelineStep(seq int, title string) string {
+	return In(i18n.Locale()).HandoffTimelineStep(seq, title)
+}
+
+// HandoffTimelineStep says "#{seq} · {title}"
+// in the language of msgs.
+func (msgs Messages) HandoffTimelineStep(seq int, title string) string {
+	return Catalog.Format(msgs.locale, "handoffTimelineStep", map[string]any{"seq": seq, "title": title})
+}
+
 // SessionCopyId says "Copy Session ID"
 // in the language the app shows.
 func SessionCopyId() string { return In(i18n.Locale()).SessionCopyId() }

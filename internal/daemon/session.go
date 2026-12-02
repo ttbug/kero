@@ -774,6 +774,19 @@ func (s *pane) input(p []byte) error {
 	return err
 }
 
+// writeRaw writes bytes directly to the pane's PTY without updating
+// promptTitleTracker or clearing status, used for internal distillation prompts.
+func (s *pane) writeRaw(p []byte) error {
+	s.mu.Lock()
+	proc := s.proc
+	s.mu.Unlock()
+	if proc == nil {
+		return errNoShell
+	}
+	_, err := proc.Write(p)
+	return err
+}
+
 // setPage keeps the page a browser pane shows, as the app told it.
 func (s *pane) setPage(url, title string) error {
 	s.mu.Lock()

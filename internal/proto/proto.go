@@ -327,6 +327,34 @@ type Session struct {
 	// Worktree is the linked git worktree kero made for the session to
 	// work in, nil for none.
 	Worktree *Worktree `json:"worktree,omitempty"`
+	// Handoff tracks relay chain state when a session was handed off or
+	// received a handoff from another session.
+	Handoff *HandoffInfo `json:"handoff,omitempty"`
+}
+
+// HandoffInfo describes a session's role in a handoff relay chain.
+type HandoffInfo struct {
+	From       string `json:"from,omitempty"`       // source session ID
+	To         string `json:"to,omitempty"`         // latest successor session ID
+	Seq        int    `json:"seq,omitempty"`        // relay sequence (>= 2 for successors)
+	HandedOff  bool   `json:"handedOff,omitempty"`  // true on source session after handoff completes
+	Doc        string `json:"doc,omitempty"`        // absolute path to handoff Markdown doc on host
+	Silent     bool   `json:"silent,omitempty"`     // true when injected via hook/plugin
+	Goal       string `json:"goal,omitempty"`       // optional user-provided next-stage goal
+	FromAgent  string `json:"fromAgent,omitempty"`  // source agent ID snapshot
+	ToAgent    string `json:"toAgent,omitempty"`    // target agent ID snapshot
+	FromTitle  string `json:"fromTitle,omitempty"`  // source session title snapshot
+	Pending    bool   `json:"pending,omitempty"`    // transient: true on source while distilling
+	CustomName bool   `json:"customName,omitempty"` // true once user manually renames a relay session
+}
+
+// Clone returns a shallow copy of h, or nil if h is nil.
+func (h *HandoffInfo) Clone() *HandoffInfo {
+	if h == nil {
+		return nil
+	}
+	cp := *h
+	return &cp
 }
 
 // Worktree is a linked git worktree kero made for a session: Path checks
@@ -881,10 +909,11 @@ type (
 		Command []string `json:"command,omitempty"`
 		Env     []string `json:"env,omitempty"`
 		// URL makes a browser pane showing it, instead of a shell.
-		URL   string `json:"url,omitempty"`
-		After string `json:"after,omitempty"` // put it after this session
-		Cols  int    `json:"cols,omitempty"`
-		Rows  int    `json:"rows,omitempty"`
+		URL    string `json:"url,omitempty"`
+		After  string `json:"after,omitempty"`  // put it after this session
+		Before string `json:"before,omitempty"` // put it before this session
+		Cols   int    `json:"cols,omitempty"`
+		Rows   int    `json:"rows,omitempty"`
 		// Worktree starts the session in a linked git worktree of its own
 		// of Dir's repository, on a new branch of this name from Base: the
 		// repository's default branch when "", "HEAD" for Dir's. An
@@ -1061,14 +1090,16 @@ type (
 		Rows     int    `json:"rows,omitempty"`
 		Archived bool   `json:"archived,omitempty"`
 	}
-	// HandoffParams hand the agent's task in session ID over to another
-	// agent, Agent ("claude", "codex", ...), in a new session after it, of
-	// Cols and Rows.
+	// HandoffParams hand the agent's task in session ID over to an
+	// agent, Agent ("claude", "codex", ...), in a new session before it, of
+	// Cols and Rows, optionally with Goal and SkipDistill.
 	HandoffParams struct {
-		ID    string `json:"id"`
-		Agent string `json:"agent"`
-		Cols  int    `json:"cols,omitempty"`
-		Rows  int    `json:"rows,omitempty"`
+		ID          string `json:"id"`
+		Agent       string `json:"agent"`
+		Goal        string `json:"goal,omitempty"`
+		SkipDistill bool   `json:"skipDistill,omitempty"`
+		Cols        int    `json:"cols,omitempty"`
+		Rows        int    `json:"rows,omitempty"`
 	}
 	// AgentSessionResult is the pane told of, and its session; Away: the
 	// agent runs under none of kero's shells, and so do its commands.

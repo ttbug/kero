@@ -27,16 +27,17 @@ type savedState struct {
 }
 
 type savedSession struct {
-	ID         string          `json:"id"`
-	Project    string          `json:"project"`
-	Name       string          `json:"name,omitempty"`
-	AgentNamed bool            `json:"agentNamed,omitempty"`
-	Created    int64           `json:"created"`
-	Layout     *proto.Layout   `json:"layout,omitempty"`
-	Focus      string          `json:"focus,omitempty"`
-	Zoomed     string          `json:"zoomed,omitempty"`
-	Panes      []savedPane     `json:"panes"`
-	Worktree   *proto.Worktree `json:"worktree,omitempty"`
+	ID         string             `json:"id"`
+	Project    string             `json:"project"`
+	Name       string             `json:"name,omitempty"`
+	AgentNamed bool               `json:"agentNamed,omitempty"`
+	Created    int64              `json:"created"`
+	Layout     *proto.Layout      `json:"layout,omitempty"`
+	Focus      string             `json:"focus,omitempty"`
+	Zoomed     string             `json:"zoomed,omitempty"`
+	Panes      []savedPane        `json:"panes"`
+	Worktree   *proto.Worktree    `json:"worktree,omitempty"`
+	Handoff    *proto.HandoffInfo `json:"handoff,omitempty"`
 }
 
 type savedPane struct {
@@ -90,7 +91,11 @@ func (d *Daemon) saveState() {
 	d.mu.Lock()
 	st := savedState{Version: 2, Projects: d.projects, Saved: time.Now().UnixMilli()}
 	for _, s := range d.sessions {
-		ss := savedSession{ID: s.id, Project: s.project, Name: s.name, AgentNamed: s.agentNamed, Created: s.created, Layout: s.layout, Focus: s.focus, Zoomed: s.zoomed, Worktree: s.worktree}
+		h := s.handoff.Clone()
+		if h != nil {
+			h.Pending = false
+		}
+		ss := savedSession{ID: s.id, Project: s.project, Name: s.name, AgentNamed: s.agentNamed, Created: s.created, Layout: s.layout, Focus: s.focus, Zoomed: s.zoomed, Worktree: s.worktree, Handoff: h}
 		for _, p := range s.panes {
 			p.mu.Lock()
 			sp := savedPane{ID: p.info.ID, Dir: p.info.Dir, Command: p.info.Command, URL: p.info.URL,
@@ -211,7 +216,11 @@ func (d *Daemon) restore() {
 	d.projects = st.Projects
 	when := time.UnixMilli(st.Saved).Format("Mon Jan 2 15:04")
 	for _, ss := range st.Sessions {
-		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, agentNamed: ss.AgentNamed, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree}
+		h := ss.Handoff.Clone()
+		if h != nil {
+			h.Pending = false
+		}
+		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, agentNamed: ss.AgentNamed, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree, handoff: h}
 		for _, sp := range ss.Panes {
 			if p := d.restorePane(s.id, sp, when, set.ResumeAgents); p != nil {
 				s.panes = append(s.panes, p)

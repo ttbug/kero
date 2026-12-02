@@ -104,6 +104,9 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		if s != nil {
 			s.name = strings.TrimSpace(p.Name)
 			s.agentNamed = false
+			if p.By == "" && s.handoff != nil {
+				s.handoff.CustomName = true
+			}
 			if by := d.panes[p.By]; by != nil && s.name != "" {
 				by.mu.Lock()
 				s.agentNamed = by.info.Agent != "" || by.info.AgentSession != nil
