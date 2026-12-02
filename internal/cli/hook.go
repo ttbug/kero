@@ -145,7 +145,7 @@ func forgetAgentName(c *client.Client, pane, sid string) {
 		return
 	}
 	for _, s := range st.Sessions {
-		if s.ID == sid && s.AgentNamed && (s.Handoff == nil || s.Handoff.From == "") && len(s.Panes) > 0 && s.Panes[0].ID == pane {
+		if s.ID == sid && s.AgentNamed && (s.Handoff == nil || s.Handoff.From == "") && (s.Review == nil || s.Review.Parent == "") && len(s.Panes) > 0 && s.Panes[0].ID == pane {
 			c.Call("rename", proto.RenameParams{ID: sid}, nil)
 		}
 	}
@@ -217,6 +217,11 @@ func hookContext(c *client.Client, pane, sid string, away, isResume bool) string
 		if !isResume && s.Handoff != nil && s.Handoff.Silent && s.Handoff.Doc != "" && s.Panes[0].ID == pane {
 			if doc := readHandoffDocForHook(s.Handoff.Doc); doc != "" {
 				fmt.Fprintf(&b, "\n\n<handoff_context path=%q>\nThe previous session handed off this task to you. This handoff document was injected silently in the background; carry on directly from it and avoid repeating completed steps.\n\n%s\n</handoff_context>", s.Handoff.Doc, doc)
+			}
+		}
+		if !isResume && s.Review != nil && s.Review.Silent && s.Review.Doc != "" && s.Panes[0].ID == pane {
+			if doc := readHandoffDocForHook(s.Review.Doc); doc != "" {
+				fmt.Fprintf(&b, "\n\n<review_context path=%q mode=%q>\nYou are running an independent quality review for a parent session. Read this review context carefully. In this first turn, output an overall verdict and a prioritized P0/P1/P2 fix plan ONLY. Do NOT modify project files or run Git write commands.\n\n%s\n</review_context>", s.Review.Doc, s.Review.Mode, doc)
 			}
 		}
 	}

@@ -304,6 +304,9 @@ var AgentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "c
 // HandoffAgents are the agents a task can be handed over to, in menu order.
 var HandoffAgents = []string{"claude", "codex", "antigravity", "opencode", "pi", "codebuddy"}
 
+// ReviewAgents are the agents that can run an independent review, in menu order.
+var ReviewAgents = []string{"claude", "codex", "antigravity", "pi", "opencode"}
+
 // Session is a row of the sidebar: one task, with its terminals, its
 // panes, side by side. Its Pane fields are those of its lead pane, the
 // one that most needs the user (see Lead), so that a session reads as one.
@@ -330,6 +333,9 @@ type Session struct {
 	// Handoff tracks relay chain state when a session was handed off or
 	// received a handoff from another session.
 	Handoff *HandoffInfo `json:"handoff,omitempty"`
+	// Review tracks independent review metadata when a session is a review
+	// child or has a pending review launch.
+	Review *ReviewInfo `json:"review,omitempty"`
 }
 
 // HandoffInfo describes a session's role in a handoff relay chain.
@@ -354,6 +360,31 @@ func (h *HandoffInfo) Clone() *HandoffInfo {
 		return nil
 	}
 	cp := *h
+	return &cp
+}
+
+// ReviewInfo describes an independent review session or transient parent state.
+type ReviewInfo struct {
+	Parent      string `json:"parent,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	Doc         string `json:"doc,omitempty"`
+	PlanDoc     string `json:"planDoc,omitempty"`
+	Silent      bool   `json:"silent,omitempty"`
+	Scope       string `json:"scope,omitempty"`
+	SourceAgent string `json:"sourceAgent,omitempty"`
+	TargetAgent string `json:"targetAgent,omitempty"`
+	SourceTitle string `json:"sourceTitle,omitempty"`
+	Pending     bool   `json:"pending,omitempty"`
+	CustomName  bool   `json:"customName,omitempty"`
+	SentBack    bool   `json:"sentBack,omitempty"`
+}
+
+// Clone returns a shallow copy of r, or nil if r is nil.
+func (r *ReviewInfo) Clone() *ReviewInfo {
+	if r == nil {
+		return nil
+	}
+	cp := *r
 	return &cp
 }
 
@@ -1100,6 +1131,40 @@ type (
 		SkipDistill bool   `json:"skipDistill,omitempty"`
 		Cols        int    `json:"cols,omitempty"`
 		Rows        int    `json:"rows,omitempty"`
+	}
+	// ReviewParams starts an independent review session after parent session ID.
+	ReviewParams struct {
+		ID          string `json:"id"`
+		Agent       string `json:"agent"`
+		Scope       string `json:"scope,omitempty"`
+		SkipDistill bool   `json:"skipDistill,omitempty"`
+		Cols        int    `json:"cols,omitempty"`
+		Rows        int    `json:"rows,omitempty"`
+	}
+	// ReviewPlanParams asks kerod to extract/locate the review plan document for review session ID.
+	ReviewPlanParams struct {
+		ID string `json:"id"`
+	}
+	// ReviewPlanResult returns the path and extraction status for a review plan.
+	ReviewPlanResult struct {
+		Path  string `json:"path"`
+		Fresh bool   `json:"fresh,omitempty"`
+		Mode  string `json:"mode,omitempty"`
+	}
+	// ReviewSendBackParams sends the review plan of review session ID back to its parent session.
+	ReviewSendBackParams struct {
+		ID          string `json:"id"`
+		Note        string `json:"note,omitempty"`
+		FallbackNew bool   `json:"fallbackNew,omitempty"`
+		Cols        int    `json:"cols,omitempty"`
+		Rows        int    `json:"rows,omitempty"`
+	}
+	// ReviewSendBackResult reports which session received the fix plan.
+	ReviewSendBackResult struct {
+		TargetSession string   `json:"targetSession"`
+		PlanDoc       string   `json:"planDoc"`
+		CreatedNew    bool     `json:"createdNew,omitempty"`
+		Session       *Session `json:"session,omitempty"`
 	}
 	// AgentSessionResult is the pane told of, and its session; Away: the
 	// agent runs under none of kero's shells, and so do its commands.

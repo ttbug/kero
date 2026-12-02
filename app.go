@@ -150,6 +150,7 @@ type App struct {
 	confirm    *confirmation
 	wtAsk      *worktreeAsk
 	handoffAsk *handoffDialog
+	reviewAsk  *reviewDialog
 	// endedAll shows all of the sidebar's Ended; skillMissing tells, as
 	// of skillsAt, that no kind of agent has Kero's skill (ended.go).
 	endedAll     bool

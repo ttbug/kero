@@ -1660,6 +1660,292 @@ func (msgs Messages) HandoffTimelineStep(seq int, title string) string {
 	return Catalog.Format(msgs.locale, "handoffTimelineStep", map[string]any{"seq": seq, "title": title})
 }
 
+// SessionReview says "Start Review"
+// in the language the app shows.
+func SessionReview() string { return In(i18n.Locale()).SessionReview() }
+
+// SessionReview says "Start Review"
+// in the language of msgs.
+func (msgs Messages) SessionReview() string {
+	return Catalog.Format(msgs.locale, "sessionReview", nil)
+}
+
+// SessionReviewCustom says "Custom Scope & Focus…"
+// in the language the app shows.
+func SessionReviewCustom() string { return In(i18n.Locale()).SessionReviewCustom() }
+
+// SessionReviewCustom says "Custom Scope & Focus…"
+// in the language of msgs.
+func (msgs Messages) SessionReviewCustom() string {
+	return Catalog.Format(msgs.locale, "sessionReviewCustom", nil)
+}
+
+// ReviewDialogTitle says "Start Independent Review"
+// in the language the app shows.
+func ReviewDialogTitle() string { return In(i18n.Locale()).ReviewDialogTitle() }
+
+// ReviewDialogTitle says "Start Independent Review"
+// in the language of msgs.
+func (msgs Messages) ReviewDialogTitle() string {
+	return Catalog.Format(msgs.locale, "reviewDialogTitle", nil)
+}
+
+// ReviewDialogSubtitle says "From “{agent} · {project}” · Plan first, review before editing code"
+// in the language the app shows.
+func ReviewDialogSubtitle(agent string, project string) string {
+	return In(i18n.Locale()).ReviewDialogSubtitle(agent, project)
+}
+
+// ReviewDialogSubtitle says "From “{agent} · {project}” · Plan first, review before editing code"
+// in the language of msgs.
+func (msgs Messages) ReviewDialogSubtitle(agent string, project string) string {
+	return Catalog.Format(msgs.locale, "reviewDialogSubtitle", map[string]any{"agent": agent, "project": project})
+}
+
+// ReviewDialogHint says "Distills the parent session context with objective Git changes and starts an independent read-only review (outputs an…"
+// in the language the app shows.
+func ReviewDialogHint() string { return In(i18n.Locale()).ReviewDialogHint() }
+
+// ReviewDialogHint says "Distills the parent session context with objective Git changes and starts an independent read-only review (outputs an…"
+// in the language of msgs.
+func (msgs Messages) ReviewDialogHint() string {
+	return Catalog.Format(msgs.locale, "reviewDialogHint", nil)
+}
+
+// ReviewTargetLabel says "Choose Independent Review Agent (same-agent review allowed)"
+// in the language the app shows.
+func ReviewTargetLabel() string { return In(i18n.Locale()).ReviewTargetLabel() }
+
+// ReviewTargetLabel says "Choose Independent Review Agent (same-agent review allowed)"
+// in the language of msgs.
+func (msgs Messages) ReviewTargetLabel() string {
+	return Catalog.Format(msgs.locale, "reviewTargetLabel", nil)
+}
+
+// ReviewScopeLabel says "Custom Review Scope & Focus (optional)"
+// in the language the app shows.
+func ReviewScopeLabel() string { return In(i18n.Locale()).ReviewScopeLabel() }
+
+// ReviewScopeLabel says "Custom Review Scope & Focus (optional)"
+// in the language of msgs.
+func (msgs Messages) ReviewScopeLabel() string {
+	return Catalog.Format(msgs.locale, "reviewScopeLabel", nil)
+}
+
+// ReviewScopePlaceholder says "e.g. Focus on concurrency safety, edge cases, regressions, or test coverage"
+// in the language the app shows.
+func ReviewScopePlaceholder() string { return In(i18n.Locale()).ReviewScopePlaceholder() }
+
+// ReviewScopePlaceholder says "e.g. Focus on concurrency safety, edge cases, regressions, or test coverage"
+// in the language of msgs.
+func (msgs Messages) ReviewScopePlaceholder() string {
+	return Catalog.Format(msgs.locale, "reviewScopePlaceholder", nil)
+}
+
+// ReviewConfirm says "Start Review"
+// in the language the app shows.
+func ReviewConfirm() string { return In(i18n.Locale()).ReviewConfirm() }
+
+// ReviewConfirm says "Start Review"
+// in the language of msgs.
+func (msgs Messages) ReviewConfirm() string {
+	return Catalog.Format(msgs.locale, "reviewConfirm", nil)
+}
+
+// ReviewStarting says "Distilling context and starting review…"
+// in the language the app shows.
+func ReviewStarting() string { return In(i18n.Locale()).ReviewStarting() }
+
+// ReviewStarting says "Distilling context and starting review…"
+// in the language of msgs.
+func (msgs Messages) ReviewStarting() string {
+	return Catalog.Format(msgs.locale, "reviewStarting", nil)
+}
+
+// ReviewBadge says "Review"
+// in the language the app shows.
+func ReviewBadge() string { return In(i18n.Locale()).ReviewBadge() }
+
+// ReviewBadge says "Review"
+// in the language of msgs.
+func (msgs Messages) ReviewBadge() string {
+	return Catalog.Format(msgs.locale, "reviewBadge", nil)
+}
+
+// ReviewCountBadge says "{count} review"
+// in the language the app shows.
+func ReviewCountBadge(count int) string { return In(i18n.Locale()).ReviewCountBadge(count) }
+
+// ReviewCountBadge says "{count} review"
+// in the language of msgs.
+func (msgs Messages) ReviewCountBadge(count int) string {
+	return Catalog.Format(msgs.locale, "reviewCountBadge", map[string]any{"count": count})
+}
+
+// ReviewSessionTitle says "{agent} Review"
+// in the language the app shows.
+func ReviewSessionTitle(agent string) string { return In(i18n.Locale()).ReviewSessionTitle(agent) }
+
+// ReviewSessionTitle says "{agent} Review"
+// in the language of msgs.
+func (msgs Messages) ReviewSessionTitle(agent string) string {
+	return Catalog.Format(msgs.locale, "reviewSessionTitle", map[string]any{"agent": agent})
+}
+
+// ReviewPendingStatus says "Preparing review"
+// in the language the app shows.
+func ReviewPendingStatus() string { return In(i18n.Locale()).ReviewPendingStatus() }
+
+// ReviewPendingStatus says "Preparing review"
+// in the language of msgs.
+func (msgs Messages) ReviewPendingStatus() string {
+	return Catalog.Format(msgs.locale, "reviewPendingStatus", nil)
+}
+
+// ReviewBannerBadge says "Review · Plan First"
+// in the language the app shows.
+func ReviewBannerBadge() string { return In(i18n.Locale()).ReviewBannerBadge() }
+
+// ReviewBannerBadge says "Review · Plan First"
+// in the language of msgs.
+func (msgs Messages) ReviewBannerBadge() string {
+	return Catalog.Format(msgs.locale, "reviewBannerBadge", nil)
+}
+
+// ReviewBannerFrom says "From {title} ({agent})"
+// in the language the app shows.
+func ReviewBannerFrom(title string, agent string) string {
+	return In(i18n.Locale()).ReviewBannerFrom(title, agent)
+}
+
+// ReviewBannerFrom says "From {title} ({agent})"
+// in the language of msgs.
+func (msgs Messages) ReviewBannerFrom(title string, agent string) string {
+	return Catalog.Format(msgs.locale, "reviewBannerFrom", map[string]any{"title": title, "agent": agent})
+}
+
+// ReviewBannerFromNoTitle says "From {agent}"
+// in the language the app shows.
+func ReviewBannerFromNoTitle(agent string) string {
+	return In(i18n.Locale()).ReviewBannerFromNoTitle(agent)
+}
+
+// ReviewBannerFromNoTitle says "From {agent}"
+// in the language of msgs.
+func (msgs Messages) ReviewBannerFromNoTitle(agent string) string {
+	return Catalog.Format(msgs.locale, "reviewBannerFromNoTitle", map[string]any{"agent": agent})
+}
+
+// ReviewPlanChip says "Review Plan"
+// in the language the app shows.
+func ReviewPlanChip() string { return In(i18n.Locale()).ReviewPlanChip() }
+
+// ReviewPlanChip says "Review Plan"
+// in the language of msgs.
+func (msgs Messages) ReviewPlanChip() string {
+	return Catalog.Format(msgs.locale, "reviewPlanChip", nil)
+}
+
+// ReviewPlanTip says "Extract and open the latest review plan"
+// in the language the app shows.
+func ReviewPlanTip() string { return In(i18n.Locale()).ReviewPlanTip() }
+
+// ReviewPlanTip says "Extract and open the latest review plan"
+// in the language of msgs.
+func (msgs Messages) ReviewPlanTip() string {
+	return Catalog.Format(msgs.locale, "reviewPlanTip", nil)
+}
+
+// ReviewPlanNotReady says "Review plan is not ready yet; wait for the reviewer to output findings"
+// in the language the app shows.
+func ReviewPlanNotReady() string { return In(i18n.Locale()).ReviewPlanNotReady() }
+
+// ReviewPlanNotReady says "Review plan is not ready yet; wait for the reviewer to output findings"
+// in the language of msgs.
+func (msgs Messages) ReviewPlanNotReady() string {
+	return Catalog.Format(msgs.locale, "reviewPlanNotReady", nil)
+}
+
+// ReviewSendBack says "Send to Parent to Fix"
+// in the language the app shows.
+func ReviewSendBack() string { return In(i18n.Locale()).ReviewSendBack() }
+
+// ReviewSendBack says "Send to Parent to Fix"
+// in the language of msgs.
+func (msgs Messages) ReviewSendBack() string {
+	return Catalog.Format(msgs.locale, "reviewSendBack", nil)
+}
+
+// ReviewSendBackTip says "Extract the latest review plan and send it back to the parent session to fix"
+// in the language the app shows.
+func ReviewSendBackTip() string { return In(i18n.Locale()).ReviewSendBackTip() }
+
+// ReviewSendBackTip says "Extract the latest review plan and send it back to the parent session to fix"
+// in the language of msgs.
+func (msgs Messages) ReviewSendBackTip() string {
+	return Catalog.Format(msgs.locale, "reviewSendBackTip", nil)
+}
+
+// ReviewSentBack says "Review plan sent back to parent session"
+// in the language the app shows.
+func ReviewSentBack() string { return In(i18n.Locale()).ReviewSentBack() }
+
+// ReviewSentBack says "Review plan sent back to parent session"
+// in the language of msgs.
+func (msgs Messages) ReviewSentBack() string {
+	return Catalog.Format(msgs.locale, "reviewSentBack", nil)
+}
+
+// ReviewSentBackNew says "Created a new fix session from the review plan"
+// in the language the app shows.
+func ReviewSentBackNew() string { return In(i18n.Locale()).ReviewSentBackNew() }
+
+// ReviewSentBackNew says "Created a new fix session from the review plan"
+// in the language of msgs.
+func (msgs Messages) ReviewSentBackNew() string {
+	return Catalog.Format(msgs.locale, "reviewSentBackNew", nil)
+}
+
+// ReviewParentBusy says "Parent session is busy or waiting; wait until it is idle before sending back"
+// in the language the app shows.
+func ReviewParentBusy() string { return In(i18n.Locale()).ReviewParentBusy() }
+
+// ReviewParentBusy says "Parent session is busy or waiting; wait until it is idle before sending back"
+// in the language of msgs.
+func (msgs Messages) ReviewParentBusy() string {
+	return Catalog.Format(msgs.locale, "reviewParentBusy", nil)
+}
+
+// ReviewParentClosedTitle says "Parent Session Closed or Exited"
+// in the language the app shows.
+func ReviewParentClosedTitle() string { return In(i18n.Locale()).ReviewParentClosedTitle() }
+
+// ReviewParentClosedTitle says "Parent Session Closed or Exited"
+// in the language of msgs.
+func (msgs Messages) ReviewParentClosedTitle() string {
+	return Catalog.Format(msgs.locale, "reviewParentClosedTitle", nil)
+}
+
+// ReviewParentClosedBody says "The original parent session can no longer accept input. Create a new fix session from the latest review plan instead?"
+// in the language the app shows.
+func ReviewParentClosedBody() string { return In(i18n.Locale()).ReviewParentClosedBody() }
+
+// ReviewParentClosedBody says "The original parent session can no longer accept input. Create a new fix session from the latest review plan instead?"
+// in the language of msgs.
+func (msgs Messages) ReviewParentClosedBody() string {
+	return Catalog.Format(msgs.locale, "reviewParentClosedBody", nil)
+}
+
+// ReviewParentClosedConfirm says "New Fix Session"
+// in the language the app shows.
+func ReviewParentClosedConfirm() string { return In(i18n.Locale()).ReviewParentClosedConfirm() }
+
+// ReviewParentClosedConfirm says "New Fix Session"
+// in the language of msgs.
+func (msgs Messages) ReviewParentClosedConfirm() string {
+	return Catalog.Format(msgs.locale, "reviewParentClosedConfirm", nil)
+}
+
 // SessionCopyId says "Copy Session ID"
 // in the language the app shows.
 func SessionCopyId() string { return In(i18n.Locale()).SessionCopyId() }

@@ -134,7 +134,7 @@ func (a *App) view(c *ui.Context) {
 	row.Children(func() {
 		w := a.chrome.sideW
 		side := ui.Row(c).Width(w).Shrink(0).AlignItems(ui.Stretch).ClipX()
-		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && !a.picker.open && (a.confirm == nil || !a.confirm.open) && (a.handoffAsk == nil || !a.handoffAsk.open) {
+		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && !a.picker.open && (a.confirm == nil || !a.confirm.open) && (a.handoffAsk == nil || !a.handoffAsk.open) && (a.reviewAsk == nil || !a.reviewAsk.open) {
 			if files := side.DroppedFiles(); len(files) > 0 {
 				go a.openProjectDirs(h, h.cl, slices.Clone(files), true)
 			}
@@ -182,6 +182,7 @@ func (a *App) view(c *ui.Context) {
 	a.confirmView(c, pal)
 	a.worktreeView(c, pal)
 	a.handoffView(c, pal)
+	a.reviewView(c, pal)
 	// A preview that showed no more fades in anew next time.
 	if !a.previewShown {
 		a.previewKey = ""
@@ -617,12 +618,24 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			midOff = 25
 			iconOffTop = 12
 		}
+		liveIDs := make(map[string]bool, len(g.sessions))
+		for _, s := range g.sessions {
+			liveIDs[s.ID] = true
+		}
+		reviewCounts := make(map[string]int)
+		isChild := make([]bool, len(g.sessions))
+		for i, s := range g.sessions {
+			if s.Review != nil && s.Review.Parent != "" && liveIDs[s.Review.Parent] {
+				isChild[i] = true
+				reviewCounts[s.Review.Parent]++
+			}
+		}
 		var workingY []float32
 		iconTopY := make([]float32, len(g.sessions))
 		iconBotY := make([]float32, len(g.sessions))
 		curY := float32(5)
 		for i, s := range g.sessions {
-			if s.Status == proto.Working {
+			if s.Status == proto.Working && !isChild[i] {
 				workingY = append(workingY, curY+midOff)
 			}
 			iconTopY[i] = curY + iconOffTop
@@ -648,7 +661,34 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 		rows := ui.Column(c.Key("rows-"+key)).Padding(5, 6, 6, 4).Gap(2)
 		rows.Children(func() {
 			for i, s := range g.sessions {
-				a.sessionRow(c, pal, s, n, now, i == 0, i == len(g.sessions)-1)
+				hasNextMain := false
+				for j := i + 1; j < len(g.sessions); j++ {
+					if !isChild[j] {
+						hasNextMain = true
+						break
+					}
+				}
+				firstChild := false
+				hasNextSibling := false
+				parentExpanded := false
+				if isChild[i] {
+					pid := s.Review.Parent
+					firstChild = i == 0 || !isChild[i-1] || g.sessions[i-1].Review.Parent != pid
+					hasNextSibling = i+1 < len(g.sessions) && isChild[i+1] && g.sessions[i+1].Review.Parent == pid
+					if firstChild && i > 0 {
+						prev := g.sessions[i-1]
+						parentExpanded = len(prev.Panes) > 1 && a.prefs.Expanded[prev.ID]
+					}
+				}
+				rv := reviewRowInfo{
+					isChild:        isChild[i],
+					firstChild:     firstChild,
+					parentExpanded: parentExpanded,
+					hasNextMain:    hasNextMain,
+					hasNextSibling: hasNextSibling,
+					childCount:     reviewCounts[s.ID],
+				}
+				a.sessionRow(c, pal, s, n, now, i == 0, !hasNextMain, rv)
 			}
 			if len(workingY) > 0 {
 				a.treeDataFlow(c, pal, key, workingY)
@@ -776,7 +816,16 @@ func groupBranch(g group) string {
 	return branch
 }
 
-func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, now time.Time, first, last bool) {
+type reviewRowInfo struct {
+	isChild        bool
+	firstChild     bool
+	parentExpanded bool
+	hasNextMain    bool
+	hasNextSibling bool
+	childCount     int
+}
+
+func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, now time.Time, first, last bool, rv reviewRowInfo) {
 	*n++
 	selected := s.ID == a.selected
 	detailed := a.set.SidebarRows != "compact"
@@ -846,7 +895,11 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			}
 			return
 		}
-		a.sessionTree(c, pal, first, last, detailed)
+		if rv.isChild {
+			a.sessionReviewTree(c, pal, rv, detailed, selected || s.Status == proto.Working)
+		} else {
+			a.sessionTree(c, pal, first, last, detailed)
+		}
 		col := programColor(pal, &s.Pane)
 		if s.Process == "" && !s.Browser() && s.Status != proto.Exited {
 			col = pal.accent
@@ -872,10 +925,17 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		body.Children(func() {
 			ui.Row(c).Height(20).Gap(6).AlignItems(ui.Center).Children(func() {
 				a.sessionHandoffBadge(c, pal, s)
+				a.sessionReviewBadge(c, pal, s)
 				name := ui.Text(c, a.sessionTitle(s)).FontSize(13).FontWeight(550).
 					SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).TextColor(pal.text.Alpha(0.92))
 				if selected || s.Unread {
 					name.FontWeight(600).TextColor(pal.text)
+				}
+				if rv.childCount > 0 {
+					ui.Text(c, locales.ReviewCountBadge(rv.childCount)).FontSize(10.5).FontWeight(600).
+						TextColor(pal.success).Padding(1, 5).Radius(4).
+						Background(pal.success.Alpha(0.14)).Border(1, pal.success.Alpha(0.45)).
+						SingleLine().Shrink(0)
 				}
 				if len(s.Panes) > 1 {
 					a.panesToggle(c, pal, s, expanded)
@@ -926,6 +986,9 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 }
 
 func (a *App) sessionTitle(s *proto.Session) string {
+	if s.Review != nil && s.Review.Parent != "" && !s.Review.CustomName && s.Name == "" {
+		return locales.ReviewSessionTitle(reviewShortAgentName(s.Review.TargetAgent))
+	}
 	base := s.SidebarTitle(a.set.SessionName, locales.SidebarNewSession())
 	if s.Handoff != nil && s.Handoff.From != "" && !s.Handoff.CustomName && base != "" && base != locales.SidebarNewSession() {
 		prefix := locales.HandoffContinuePrefix()
@@ -1111,6 +1174,43 @@ func (a *App) sessionTree(c *ui.Context, pal *palette, first, last, detailed boo
 	})
 }
 
+// sessionReviewTree connects a parent session icon down to its nested review
+// child sessions while preserving the main project trunk when lower siblings exist.
+func (a *App) sessionReviewTree(c *ui.Context, pal *palette, rv reviewRowInfo, detailed, active bool) {
+	box := ui.Box(c.Key("review-tree")).Width(46).Shrink(0).AlignSelf(ui.Stretch).PassThrough()
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		if rv.hasNextMain {
+			x := r.X + 8
+			p.Line(x, r.Y-2, x, r.Y+r.H+1, 1.25, pal.sideTree)
+		}
+		childX := r.X + 35
+		endX := r.X + r.W - 2
+		const rad = float32(6)
+		midY := r.Y + r.H/2
+		if detailed {
+			midY = r.Y + 24
+		}
+		topY := r.Y - 2
+		if rv.firstChild && !rv.parentExpanded {
+			if detailed {
+				topY = r.Y - 33
+			} else {
+				topY = r.Y - 15
+			}
+		}
+		col := pal.sideTree
+		if active {
+			col = pal.attention.Alpha(0.75)
+		}
+		if rv.hasNextSibling {
+			p.Line(childX, topY, childX, r.Y+r.H+1, 1.25, col)
+			p.StrokePath(treeElbowPath(childX, midY-rad, midY, endX, rad), 1.25, col)
+			return
+		}
+		p.StrokePath(treeElbowPath(childX, topY, midY, endX, rad), 1.25, col)
+	})
+}
+
 type handoffLink struct {
 	topY, botY float32
 }
@@ -1159,6 +1259,30 @@ func (a *App) sessionHandoffBadge(c *ui.Context, pal *palette, s *proto.Session)
 		border = pal.divider
 	case s.Handoff.Seq >= 2:
 		label = locales.HandoffRelayBadge(s.Handoff.Seq)
+		fg = pal.success
+		bg = pal.success.Alpha(0.14)
+		border = pal.success.Alpha(0.45)
+	default:
+		return
+	}
+	ui.Text(c, label).FontSize(10.5).FontWeight(600).TextColor(fg).
+		Padding(1, 5).Radius(4).Background(bg).Border(1, border).SingleLine().Shrink(0)
+}
+
+func (a *App) sessionReviewBadge(c *ui.Context, pal *palette, s *proto.Session) {
+	if s.Review == nil {
+		return
+	}
+	var label string
+	var fg, bg, border ui.Color
+	switch {
+	case s.Review.Pending:
+		label = locales.HandoffPendingBadge()
+		fg = pal.accent
+		bg = pal.accent.Alpha(0.14)
+		border = pal.accent.Alpha(0.45)
+	case s.Review.Parent != "":
+		label = locales.ReviewBadge()
 		fg = pal.success
 		bg = pal.success.Alpha(0.14)
 		border = pal.success.Alpha(0.45)
@@ -1277,6 +1401,8 @@ func sessionStatusLabel(s *proto.Session) string {
 		return locales.StatusExited()
 	case s.Handoff != nil && s.Handoff.Pending:
 		return locales.HandoffPendingStatus()
+	case s.Review != nil && s.Review.Pending:
+		return locales.ReviewPendingStatus()
 	case s.Unread:
 		return locales.StatusDone()
 	case s.Handoff != nil && s.Handoff.HandedOff:
@@ -1295,6 +1421,8 @@ func sessionStatusColor(pal *palette, s *proto.Session) ui.Color {
 	case s.Status == proto.Exited:
 		return pal.textFaint
 	case s.Handoff != nil && s.Handoff.Pending:
+		return pal.accent
+	case s.Review != nil && s.Review.Pending:
 		return pal.accent
 	case s.Handoff != nil && s.Handoff.HandedOff && !s.Unread:
 		return pal.textFaint
@@ -1353,6 +1481,22 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 		}
 	})
 	if from := handoffFrom(s); from != "" {
+		m.Submenu(locales.SessionReview(), func(m *ui.Menu) {
+			for _, ag := range proto.ReviewAgents {
+				label := proto.AgentNames[ag]
+				if label == "" {
+					label = ag
+				}
+				if m.Item(label).Chosen() {
+					agent := ag
+					a.defer_(func() { a.startReview(id, agent, "") })
+				}
+			}
+			m.Separator()
+			if m.Item(locales.SessionReviewCustom()).Chosen() {
+				a.defer_(func() { a.openReviewDialog(id) })
+			}
+		})
 		if m.Item(locales.SessionHandOffDialog()).Chosen() {
 			a.defer_(func() { a.openHandoffDialog(id) })
 		}

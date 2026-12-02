@@ -38,6 +38,7 @@ type savedSession struct {
 	Panes      []savedPane        `json:"panes"`
 	Worktree   *proto.Worktree    `json:"worktree,omitempty"`
 	Handoff    *proto.HandoffInfo `json:"handoff,omitempty"`
+	Review     *proto.ReviewInfo  `json:"review,omitempty"`
 }
 
 type savedPane struct {
@@ -95,7 +96,11 @@ func (d *Daemon) saveState() {
 		if h != nil {
 			h.Pending = false
 		}
-		ss := savedSession{ID: s.id, Project: s.project, Name: s.name, AgentNamed: s.agentNamed, Created: s.created, Layout: s.layout, Focus: s.focus, Zoomed: s.zoomed, Worktree: s.worktree, Handoff: h}
+		rv := s.review.Clone()
+		if rv != nil {
+			rv.Pending = false
+		}
+		ss := savedSession{ID: s.id, Project: s.project, Name: s.name, AgentNamed: s.agentNamed, Created: s.created, Layout: s.layout, Focus: s.focus, Zoomed: s.zoomed, Worktree: s.worktree, Handoff: h, Review: rv}
 		for _, p := range s.panes {
 			p.mu.Lock()
 			sp := savedPane{ID: p.info.ID, Dir: p.info.Dir, Command: p.info.Command, URL: p.info.URL,
@@ -220,7 +225,11 @@ func (d *Daemon) restore() {
 		if h != nil {
 			h.Pending = false
 		}
-		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, agentNamed: ss.AgentNamed, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree, handoff: h}
+		rv := ss.Review.Clone()
+		if rv != nil {
+			rv.Pending = false
+		}
+		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, agentNamed: ss.AgentNamed, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree, handoff: h, review: rv}
 		for _, sp := range ss.Panes {
 			if p := d.restorePane(s.id, sp, when, set.ResumeAgents); p != nil {
 				s.panes = append(s.panes, p)

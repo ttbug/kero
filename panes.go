@@ -347,6 +347,7 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 		} else {
 			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
 			a.paneHandoffBanner(c, pal, s, p, multi)
+			a.paneReviewBanner(c, pal, s, p, multi)
 			a.paneTerminal(c, pal, s, p)
 		}
 		if multi && !p.Browser() && a.set.DimUnfocused {

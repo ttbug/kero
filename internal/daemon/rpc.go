@@ -107,6 +107,9 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 			if p.By == "" && s.handoff != nil {
 				s.handoff.CustomName = true
 			}
+			if p.By == "" && s.review != nil {
+				s.review.CustomName = true
+			}
 			if by := d.panes[p.By]; by != nil && s.name != "" {
 				by.mu.Lock()
 				s.agentNamed = by.info.Agent != "" || by.info.AgentSession != nil
@@ -430,6 +433,27 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 			return nil, err
 		}
 		return d.handoff(p)
+
+	case "review":
+		var p proto.ReviewParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.review(p)
+
+	case "review.plan":
+		var p proto.ReviewPlanParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.reviewPlan(p)
+
+	case "review.sendBack":
+		var p proto.ReviewSendBackParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.reviewSendBack(p)
 
 	case "conversation.forget":
 		var p proto.ConversationParams

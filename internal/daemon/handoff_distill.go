@@ -479,6 +479,10 @@ func extractScreenDeltaSummary(before, after string) string {
 			delta = strings.Join(afterLines[len(beforeLines):], "\n")
 		}
 	}
+	return cleanTerminalOutputLines(delta)
+}
+
+func cleanTerminalOutputLines(delta string) string {
 	if strings.TrimSpace(delta) == "" {
 		return ""
 	}
@@ -609,46 +613,50 @@ func renderHandoffDoc(meta handoffDocMeta) string {
 	}
 
 	b.WriteString("\n## 客观 Git 变更\n\n")
-	if meta.Git.Root == "" {
+	appendGitSummaryMarkdown(&b, meta.Git)
+	return b.String()
+}
+
+func appendGitSummaryMarkdown(b *strings.Builder, g handoffGitSummary) {
+	if g.Root == "" {
 		b.WriteString("当前工作目录未处于 Git 仓库中。\n")
-	} else {
-		branch := meta.Git.Branch
-		if branch == "" && len(meta.Git.Head) >= 7 {
-			branch = "detached@" + meta.Git.Head[:7]
-		} else if branch == "" {
-			branch = "(initial)"
+		return
+	}
+	branch := g.Branch
+	if branch == "" && len(g.Head) >= 7 {
+		branch = "detached@" + g.Head[:7]
+	} else if branch == "" {
+		branch = "(initial)"
+	}
+	fmt.Fprintf(b, "- **分支**：`%s`", branch)
+	if g.Upstream != "" {
+		fmt.Fprintf(b, "（upstream `%s`, +%d/-%d）", g.Upstream, g.Ahead, g.Behind)
+	}
+	b.WriteByte('\n')
+	if g.State != "" {
+		fmt.Fprintf(b, "- **进行中操作**：%s\n", g.State)
+	}
+	if g.Files == 0 && len(g.Changed) == 0 {
+		b.WriteString("- **工作区状态**：干净（无未提交改动）\n")
+		return
+	}
+	fmt.Fprintf(b, "- **改动统计**：%d 个文件（+%d / -%d）\n", g.Files, g.Added, g.Removed)
+	for _, f := range g.Changed {
+		if f.OldPath != "" {
+			fmt.Fprintf(b, "  - `%s` `%s` → `%s`", f.Status, f.OldPath, f.Path)
+		} else {
+			fmt.Fprintf(b, "  - `%s` `%s`", f.Status, f.Path)
 		}
-		fmt.Fprintf(&b, "- **分支**：`%s`", branch)
-		if meta.Git.Upstream != "" {
-			fmt.Fprintf(&b, "（upstream `%s`, +%d/-%d）", meta.Git.Upstream, meta.Git.Ahead, meta.Git.Behind)
+		if f.Binary {
+			b.WriteString(" (binary)")
+		} else if f.Added > 0 || f.Removed > 0 {
+			fmt.Fprintf(b, " (+%d -%d)", f.Added, f.Removed)
 		}
 		b.WriteByte('\n')
-		if meta.Git.State != "" {
-			fmt.Fprintf(&b, "- **进行中操作**：%s\n", meta.Git.State)
-		}
-		if meta.Git.Files == 0 && len(meta.Git.Changed) == 0 {
-			b.WriteString("- **工作区状态**：干净（无未提交改动）\n")
-		} else {
-			fmt.Fprintf(&b, "- **改动统计**：%d 个文件（+%d / -%d）\n", meta.Git.Files, meta.Git.Added, meta.Git.Removed)
-			for _, f := range meta.Git.Changed {
-				if f.OldPath != "" {
-					fmt.Fprintf(&b, "  - `%s` `%s` → `%s`", f.Status, f.OldPath, f.Path)
-				} else {
-					fmt.Fprintf(&b, "  - `%s` `%s`", f.Status, f.Path)
-				}
-				if f.Binary {
-					b.WriteString(" (binary)")
-				} else if f.Added > 0 || f.Removed > 0 {
-					fmt.Fprintf(&b, " (+%d -%d)", f.Added, f.Removed)
-				}
-				b.WriteByte('\n')
-			}
-			if meta.Git.More > 0 {
-				fmt.Fprintf(&b, "  - …… 另有 %d 个文件未展开\n", meta.Git.More)
-			}
-		}
 	}
-	return b.String()
+	if g.More > 0 {
+		fmt.Fprintf(b, "  - …… 另有 %d 个文件未展开\n", g.More)
+	}
 }
 
 func writeHandoffDoc(daemonDir, content string) (string, error) {

@@ -28,6 +28,7 @@ type session struct {
 	focus, zoomed string
 	worktree      *proto.Worktree    // made for it (proto.Session.Worktree)
 	handoff       *proto.HandoffInfo // relay chain metadata (proto.Session.Handoff)
+	review        *proto.ReviewInfo  // independent review metadata (proto.Session.Review)
 }
 
 // state returns what the subscribers see.
@@ -59,6 +60,7 @@ func (d *Daemon) sessionInfo(s *session) proto.Session {
 		ID: s.id, Project: s.project, Name: s.name, AgentNamed: s.agentNamed,
 		Layout: s.layout.Clone(), Focus: s.focus, Zoomed: s.zoomed, Worktree: s.worktree,
 		Handoff: s.handoff.Clone(),
+		Review:  s.review.Clone(),
 		Panes:   make([]proto.Pane, 0, len(s.panes)),
 	}
 	// Panes in the layout's order: left to right, top to bottom.
