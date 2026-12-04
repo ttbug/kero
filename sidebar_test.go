@@ -1,6 +1,8 @@
 package main
 
 import (
+	"image/color"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -187,6 +189,179 @@ func TestSidebarWorkingDataFlow(t *testing.T) {
 		t.Fatal("working session tree trunk did not animate over 250ms")
 	}
 	shot(t, tt, "sidebar-dataflow-dark")
+}
+
+func TestTreeFlowArrivalGlowTiming(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		idx  int
+		midY float32
+	}{
+		{"short-first", 0, 30},
+		{"medium-second", 1, 102},
+		{"long-third", 2, 174},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			totalLen := treeFlowPathLen(tc.midY)
+			baseSec := func(d float32) float64 {
+				// Solve: nowSec*speed + idx*45 == totalLen + d (mod stride)
+				target := float64(totalLen + d)
+				for target < float64(tc.idx)*45 {
+					target += float64(treeFlowStride)
+				}
+				return (target - float64(tc.idx)*45) / float64(treeFlowSpeed)
+			}
+
+			if got := treeFlowArrivalGlow(baseSec(treeFlowStride-1), tc.idx, tc.midY); got != 0 {
+				t.Fatalf("before arrival glow = %v, want 0", got)
+			}
+			if got := treeFlowArrivalGlow(baseSec(0), tc.idx, tc.midY); got != 0 {
+				t.Fatalf("at exact arrival start glow = %v, want 0", got)
+			}
+			rise := treeFlowArrivalGlow(baseSec(6), tc.idx, tc.midY)
+			peak := treeFlowArrivalGlow(baseSec(12), tc.idx, tc.midY)
+			midDecay := treeFlowArrivalGlow(baseSec(48), tc.idx, tc.midY)
+			lateDecay := treeFlowArrivalGlow(baseSec(75), tc.idx, tc.midY)
+			endDecay := treeFlowArrivalGlow(baseSec(90), tc.idx, tc.midY)
+			calm := treeFlowArrivalGlow(baseSec(115), tc.idx, tc.midY)
+
+			if !(0 < rise && rise < peak) {
+				t.Fatalf("expected rising glow before peak: rise=%v peak=%v", rise, peak)
+			}
+			if math.Abs(float64(peak-1)) > 1e-4 {
+				t.Fatalf("peak glow = %v, want 1", peak)
+			}
+			if !(peak > midDecay && midDecay > lateDecay && lateDecay > 0) {
+				t.Fatalf("expected monotonic decay: peak=%v mid=%v late=%v", peak, midDecay, lateDecay)
+			}
+			if endDecay != 0 || calm != 0 {
+				t.Fatalf("expected calm window to be 0: end=%v calm=%v", endDecay, calm)
+			}
+		})
+	}
+
+	if got := treeFlowArrivalGlow(1.23, 0, treeFlowRad); got != 0 {
+		t.Fatalf("short invalid midY glow = %v, want 0", got)
+	}
+}
+
+// Working sessions trigger a synchronized luminous glow around their agent icon
+// box when the tree data pulse arrives, while idle sessions stay completely
+// unlit ($KERO_SHOTS).
+func TestSidebarPulseArrivalIconGlow(t *testing.T) {
+	pixelDelta := func(a, b color.RGBA) int {
+		abs := func(v int) int {
+			if v < 0 {
+				return -v
+			}
+			return v
+		}
+		return abs(int(a.R)-int(b.R)) + abs(int(a.G)-int(b.G)) + abs(int(a.B)-int(b.B))
+	}
+
+	for _, dark := range []bool{true, false} {
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		t.Run(mode, func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			a.st.Projects = []proto.Project{{ID: "p1", Name: "one-rust", Dir: "/tmp/one-rust"}}
+			a.st.Sessions = []proto.Session{
+				{ID: "s1", Project: "p1", Name: "空闲基准会话", Pane: proto.Pane{Shell: "zsh", Agent: "claude", Status: proto.Idle}},
+				{ID: "s2", Project: "p1", Name: "脉冲到达发光", Pane: proto.Pane{Shell: "zsh", Agent: "antigravity", Process: "antigravity", Status: proto.Idle}},
+				{ID: "s3", Project: "p1", Name: "尾部空闲会话", Pane: proto.Pane{Shell: "zsh", Agent: "codex", Status: proto.Idle}},
+			}
+			a.selected = "s1"
+			tt := ui.NewTester(a.view, 1100, 700)
+			tt.SetDark(dark)
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+
+			r1, ok1 := tt.Find("空闲基准会话")
+			r2, ok2 := tt.Find("脉冲到达发光")
+			if !ok1 || !ok2 {
+				t.Fatalf("missing session rows; texts %q", tt.Texts())
+			}
+
+			// Icon box sits 8px left of the title text, 26x26px, top aligned ~2px below title top.
+			iconBox := func(r ui.Rect) (cx, cy, topY, botY, rightX int) {
+				rightX = int(r.X) - 8
+				cx = rightX - 13
+				topY = int(r.Y) + 2
+				botY = topY + 26
+				cy = topY + 13
+				return cx, cy, topY, botY, rightX
+			}
+			_, _, top1, bot1, right1 := iconBox(r1)
+			cx2, cy2, top2, bot2, right2 := iconBox(r2)
+
+			idleBase := tt.Image()
+
+			// Switch s2 to Working and sweep across a full pulse cycle (~1.5s).
+			a.st.Sessions[1].Status = proto.Working
+			tt.Frame()
+
+			type haloPt struct {
+				name string
+				x, y int
+			}
+			pts2 := []haloPt{
+				{"top", cx2, top2 - 2},
+				{"bottom", cx2, bot2 + 2},
+				{"right", right2 + 2, cy2},
+			}
+			idleTop, idleBot, idleRight := idleBase.RGBAAt(cx2, top2-2), idleBase.RGBAAt(cx2, bot2+2), idleBase.RGBAAt(right2+2, cy2)
+
+			var (
+				sawCalm     bool
+				calmShot    bool
+				bestPeakSum int
+			)
+			for step := range 30 {
+				if step > 0 {
+					tt.Advance(50 * time.Millisecond)
+					tt.Frame()
+				}
+				img := tt.Image()
+
+				// Idle sibling s1's icon perimeter must never change.
+				for y := top1 - 4; y <= bot1+4; y++ {
+					for x := right1 - 28; x <= right1+4; x++ {
+						if img.RGBAAt(x, y) != idleBase.RGBAAt(x, y) {
+							t.Fatalf("idle sibling icon perimeter changed at step=%d (%d,%d)", step, x, y)
+						}
+					}
+				}
+
+				dTop := pixelDelta(img.RGBAAt(pts2[0].x, pts2[0].y), idleTop)
+				dBot := pixelDelta(img.RGBAAt(pts2[1].x, pts2[1].y), idleBot)
+				dRight := pixelDelta(img.RGBAAt(pts2[2].x, pts2[2].y), idleRight)
+				if dTop == 0 && dBot == 0 && dRight == 0 {
+					sawCalm = true
+					if dark && !calmShot {
+						shot(t, tt, "sidebar-pulse-glow-dark-calm")
+						calmShot = true
+					}
+				}
+				if dTop > 0 && dBot > 0 && dRight > 0 {
+					sum := dTop + dBot + dRight
+					if sum > bestPeakSum {
+						bestPeakSum = sum
+						shot(t, tt, "sidebar-pulse-glow-"+mode+"-peak")
+					}
+				}
+			}
+			if !sawCalm {
+				t.Fatal("expected at least one calm frame between pulses where icon halo returns to baseline")
+			}
+			if bestPeakSum < 30 {
+				t.Fatalf("expected clear synchronized icon halo around top/bottom/right at pulse arrival, max delta sum=%d", bestPeakSum)
+			}
+		})
+	}
 }
 
 // Clicking a project card's Files & Diff or Files row opens the corresponding

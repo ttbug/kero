@@ -631,12 +631,15 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			}
 		}
 		var workingY []float32
+		pulses := make([]treePulse, len(g.sessions))
 		iconTopY := make([]float32, len(g.sessions))
 		iconBotY := make([]float32, len(g.sessions))
 		curY := float32(5)
 		for i, s := range g.sessions {
 			if s.Status == proto.Working && !isChild[i] {
-				workingY = append(workingY, curY+midOff)
+				midY := curY + midOff
+				pulses[i] = treePulse{active: true, idx: len(workingY), midY: midY}
+				workingY = append(workingY, midY)
 			}
 			iconTopY[i] = curY + iconOffTop
 			iconBotY[i] = iconTopY[i] + 26
@@ -688,7 +691,7 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 					hasNextSibling: hasNextSibling,
 					childCount:     reviewCounts[s.ID],
 				}
-				a.sessionRow(c, pal, s, n, now, i == 0, !hasNextMain, rv)
+				a.sessionRow(c, pal, s, n, now, i == 0, !hasNextMain, rv, pulses[i])
 			}
 			if len(workingY) > 0 {
 				a.treeDataFlow(c, pal, key, workingY)
@@ -825,7 +828,7 @@ type reviewRowInfo struct {
 	childCount     int
 }
 
-func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, now time.Time, first, last bool, rv reviewRowInfo) {
+func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, now time.Time, first, last bool, rv reviewRowInfo, pulse treePulse) {
 	*n++
 	selected := s.ID == a.selected
 	detailed := a.set.SidebarRows != "compact"
@@ -915,8 +918,29 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			iconWrap.Justify(ui.Start).Padding(11, 8, 0, 0)
 		}
 		iconWrap.Children(func() {
-			ui.Box(c).Size(26, 26).Radius(7).Center().Background(iconBg).Border(0.5, iconBorder).
-				Children(func() { renderProgramIcon(c, &s.Pane, 14, col, false) })
+			iconBox := ui.Box(c).Size(26, 26).Radius(7).Center().Background(iconBg).Border(0.5, iconBorder)
+			if pulse.active {
+				iconBox.Draw(func(p *ui.Painter, r ui.Rect) {
+					p.AnimationFrame()
+					glow := treeFlowArrivalGlow(float64(p.Now().UnixMilli())/1000.0, pulse.idx, pulse.midY)
+					if glow <= 0.001 {
+						return
+					}
+					hi := pal.accent.Mix(ui.Hex("#ffffff"), 0.55)
+					outerAlpha, innerAlpha, fillAlpha, rimAlpha := float32(0.32), float32(0.40), float32(0.13), float32(0.75)
+					if pal.dark {
+						outerAlpha, innerAlpha, fillAlpha, rimAlpha = 0.45, 0.60, 0.18, 0.85
+					}
+					p.Shadow(r, 7, 0, 0, 8+4*glow, 0.5+1.0*glow, pal.accent.Alpha(outerAlpha*glow))
+					p.Shadow(r, 7, 0, 0, 3+2*glow, 0.5*glow, pal.accent.Alpha(innerAlpha*glow))
+					p.Fill(r, pal.accent.Alpha(fillAlpha*glow), 7)
+					p.Stroke(r, pal.accent.Alpha(rimAlpha*glow), 7, 1.25)
+					if spec := glow * glow; spec > 0.05 {
+						p.Stroke(r, hi.Alpha(0.55*spec), 7, 0.75)
+					}
+				})
+			}
+			iconBox.Children(func() { renderProgramIcon(c, &s.Pane, 14, col, false) })
 		})
 		body := ui.Column(c).Grow(1).MinWidth(0).Justify(ui.Center).Gap(3)
 		if detailed {
@@ -1293,38 +1317,86 @@ func (a *App) sessionReviewBadge(c *ui.Context, pal *palette, s *proto.Session) 
 		Padding(1, 5).Radius(4).Background(bg).Border(1, border).SingleLine().Shrink(0)
 }
 
+type treePulse struct {
+	active bool
+	idx    int
+	midY   float32
+}
+
+const (
+	treeFlowRad       = float32(6)
+	treeFlowSpeed     = float32(95)
+	treeFlowStride    = float32(135)
+	treeFlowPacketLen = float32(48)
+	treeFlowEndRun    = float32(6) // (r.X+25) - (r.X+13+treeFlowRad)
+)
+
+func treeFlowPathLen(midY float32) float32 {
+	return (midY - treeFlowRad) + float32(math.Pi/2)*treeFlowRad + treeFlowEndRun
+}
+
+func treeFlowOffset(nowSec float64, idx int) float32 {
+	offset := float32(math.Mod(nowSec*float64(treeFlowSpeed)+float64(idx)*45, float64(treeFlowStride)))
+	if offset < 0 {
+		offset += treeFlowStride
+	}
+	return offset
+}
+
+// treeFlowArrivalGlow returns the [0, 1] glow intensity for a working
+// session's icon box when its tree data pulse arrives at the end of the branch.
+func treeFlowArrivalGlow(nowSec float64, idx int, midY float32) float32 {
+	if midY <= treeFlowRad {
+		return 0
+	}
+	totalLen := treeFlowPathLen(midY)
+	offset := treeFlowOffset(nowSec, idx)
+	d := float32(math.Mod(float64(offset-totalLen), float64(treeFlowStride)))
+	if d < 0 {
+		d += treeFlowStride
+	}
+	const (
+		attack = float32(12)
+		decay  = float32(78)
+	)
+	switch {
+	case d < attack:
+		t := d / attack
+		return t * (2 - t)
+	case d < attack+decay:
+		t := (d - attack) / decay
+		return (1 - t) * (1 - t)
+	default:
+		return 0
+	}
+}
+
 // treeDataFlow paints animated glowing data pulses flowing down the tree
 // from the project divider into each working session.
 func (a *App) treeDataFlow(c *ui.Context, pal *palette, key string, targets []float32) {
 	flow := ui.Box(c.Key("flow-" + key)).Absolute().Left(0).Top(0).Bottom(0).Width(28).PassThrough()
 	flow.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.AnimationFrame()
-		const (
-			rad         = float32(6)
-			speed       = float32(95)
-			stride      = float32(135)
-			packetLen   = float32(48)
-			slicesCount = 7
-		)
+		const slicesCount = 7
 		x := r.X + 13
 		endX := r.X + 25
 		nowSec := float64(p.Now().UnixMilli()) / 1000.0
 		hi := pal.accent.Mix(ui.Hex("#ffffff"), 0.55)
 		for idx, midY := range targets {
-			if midY <= rad {
+			if midY <= treeFlowRad {
 				continue
 			}
-			path := treeElbowPath(x, r.Y, r.Y+midY, endX, rad)
-			totalLen := (midY - rad) + float32(math.Pi/2)*rad + (endX - (x + rad))
+			path := treeElbowPath(x, r.Y, r.Y+midY, endX, treeFlowRad)
+			totalLen := treeFlowPathLen(midY)
 			p.StrokePath(path, 1.35, pal.accent.Alpha(0.22))
 
-			offset := float32(math.Mod(nowSec*float64(speed)+float64(idx)*45, float64(stride)))
-			for head := offset; head-packetLen < totalLen; head += stride {
+			offset := treeFlowOffset(nowSec, idx)
+			for head := offset; head-treeFlowPacketLen < totalLen; head += treeFlowStride {
 				for k := range slicesCount {
 					u0 := float32(k) / slicesCount
 					u1 := float32(k+1) / slicesCount
-					s0 := head - packetLen*(1-u0)
-					s1 := head - packetLen*(1-u1)
+					s0 := head - treeFlowPacketLen*(1-u0)
+					s1 := head - treeFlowPacketLen*(1-u1)
 					if s1 <= 0 || s0 >= totalLen {
 						continue
 					}
