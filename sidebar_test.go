@@ -818,3 +818,60 @@ func TestSessionStatusLabel(t *testing.T) {
 		}
 	}
 }
+
+// Panes use a translucent surface (paneBg) over the window wash while card stays
+// opaque for terminal/scroll-edge/editor baselines, and dimmed split panes fade
+// further than focused ones ($KERO_SHOTS).
+func TestPaneSurfaceTranslucency(t *testing.T) {
+	for _, tc := range []struct {
+		theme string
+		dark  bool
+	}{
+		{"paper", false},
+		{"paper", true},
+		{"plain", false},
+		{"plain", true},
+		{"mist", false},
+		{"mist", true},
+		{"TokyoNight Moon", true},
+		{"Catppuccin Mocha", true},
+	} {
+		pal := lookNamed(tc.theme, tc.dark).pal
+		if pal.card.A != 255 {
+			t.Errorf("%s (dark=%v): pal.card alpha = %d, want 255", tc.theme, tc.dark, pal.card.A)
+		}
+		if pal.paneBg.A == 0 || pal.paneBg.A >= 255 {
+			t.Errorf("%s (dark=%v): pal.paneBg alpha = %d, want translucent (0 < A < 255)", tc.theme, tc.dark, pal.paneBg.A)
+		}
+		if pal.cardDim.A == 0 || pal.cardDim.A >= pal.paneBg.A {
+			t.Errorf("%s (dark=%v): pal.cardDim alpha = %d, want < paneBg alpha %d", tc.theme, tc.dark, pal.cardDim.A, pal.paneBg.A)
+		}
+	}
+
+	a := testApp(t)
+	a.local().conn = connReady
+	a.terms["a"], a.terms["b"] = &termEntry{}, &termEntry{}
+	s := &a.st.Sessions[0]
+	s.Name = "split review"
+	s.Panes[0] = proto.Pane{ID: "a", Shell: "zsh", Process: "claude", Agent: "claude", Title: "Plan", Dir: "/Users/someone/dev/demo", Status: proto.Working, Progress: -1}
+	s.Panes[1] = proto.Pane{ID: "b", Shell: "zsh", Process: "codex", Agent: "codex", Title: "Verify", Dir: "/Users/someone/dev/demo", Status: proto.Idle, Progress: -1}
+	s.Panes = append(s.Panes, proto.Pane{ID: "c", Shell: "zsh", Process: "bun", Runtime: "bun", Dir: "/Users/someone/dev/demo/web", Status: proto.Idle, Progress: -1})
+	var l *proto.Layout
+	s.Layout = l.Split("a", "b", "right", 0).Split("b", "c", "down", 0)
+	s.Pane = s.Panes[0]
+	s.Lead = s.Pane.ID
+	s.Focus = s.Pane.ID
+
+	tt := ui.NewTester(a.view, 1100, 640)
+	a.set.LightTheme, a.set.DarkTheme = "mist", "TokyoNight Moon"
+	tt.SetDark(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	shot(t, tt, "panes-flat-mist-light")
+
+	tt.SetDark(true)
+	tt.Advance(time.Second)
+	tt.Frame()
+	shot(t, tt, "panes-flat-tokyonight-dark")
+}

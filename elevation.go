@@ -21,64 +21,45 @@ func raised(e ui.Element, pal *palette) ui.Element {
 	return e.Shadow(0, 1, 2, 0, pal.cardShadow).Shadow(0, 1, 6, 0, pal.cardShadow2)
 }
 
-// paned edges a pane's card, and the settings', flat on the wash: in the
-// light a crisp hairline with a top white highlight and airy shadow; in the
-// dark, as raised.
+// paned edges a pane's card and the settings' card, flat and translucent on
+// the wash with a whisper-thin hairline and no heavy drop shadow.
 func paned(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return raised(e, pal)
+		return e.Border(0.5, pal.text.Alpha(0.055))
 	}
-	return e.Border(0.5, ui.RGBA(0, 0, 0, 0.065)).BorderLinearGradient(ui.LinearGradient{
-		Angle: 180, From: ui.RGBA(0, 0, 0, 0.045), To: ui.RGBA(0, 0, 0, 0.09),
-	}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.85)).
-		Shadow(0, 1, 3, 0, ui.RGBA(20, 24, 40, 0.04)).
-		Shadow(0, 4, 14, -2, ui.RGBA(20, 24, 40, 0.035))
+	return e.Border(0.5, ui.RGBA(20, 24, 40, 0.055))
 }
 
-// panedAt edges a pane card in a split layout, receding unfocused panes so
-// the focused surface stays distinct without heavy wireframes.
+// panedAt edges a pane card in a split layout, receding unfocused panes with
+// an ultra-fine hairline so focused surfaces stay distinct yet flat.
 func panedAt(e ui.Element, pal *palette, focused, multi bool) ui.Element {
 	if multi && !focused {
 		if pal.dark {
-			return darkShadow(litEdgeDim(e, pal))
+			return e.Border(0.5, pal.text.Alpha(0.03))
 		}
-		return e.Border(0.5, ui.RGBA(0, 0, 0, 0.05)).Shadow(0, 1, 2, 0, ui.RGBA(20, 24, 40, 0.025))
+		return e.Border(0.5, ui.RGBA(20, 24, 40, 0.03))
+	}
+	if multi && focused {
+		if pal.dark {
+			return e.Border(0.5, pal.text.Alpha(0.075))
+		}
+		return e.Border(0.5, ui.RGBA(20, 24, 40, 0.07))
 	}
 	return paned(e, pal)
 }
 
-// sideCardSurface styles a sidebar project group card as a translucent
-// glass panel with a soft gradient rim.
+// sideCardSurface styles a sidebar project group card as a flat, translucent
+// surface with a soft hairline border.
 func sideCardSurface(e ui.Element, pal *palette, active bool) ui.Element {
-	if pal.dark {
-		if active {
-			return e.Border(0.75, pal.accent.Alpha(0.15)).BorderLinearGradient(ui.LinearGradient{
-				Angle: 180, From: pal.accent.Alpha(0.24), To: pal.accent.Alpha(0.05),
-			}).InsetShadow(0, 0.5, 0, 0, pal.accent.Alpha(0.12))
-		}
-		return e.Border(0.5, pal.sideCardBorder).BorderLinearGradient(ui.LinearGradient{
-			Angle: 180, From: pal.text.Alpha(0.10), To: pal.text.Alpha(0.025),
-		}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.035))
-	}
 	if active {
-		return e.Border(0.5, pal.accent.Alpha(0.18)).BorderLinearGradient(ui.LinearGradient{
-			Angle: 180, From: pal.accent.Alpha(0.22), To: pal.accent.Alpha(0.07),
-		}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.90)).
-			Shadow(0, 2, 8, -1, pal.accent.Alpha(0.075))
+		return e.Border(0.5, pal.accent.Alpha(0.16))
 	}
-	return e.Border(0.5, pal.sideCardBorder).
-		InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.85)).
-		Shadow(0, 1, 3, 0, ui.RGBA(20, 24, 40, 0.03))
+	return e.Border(0.5, pal.sideCardBorder)
 }
 
-// chosen lifts the chosen row of a list, the sidebars', a hair: an even
-// ring a shade darker than what is under it, and a faint shadow close
-// under it, as Rex's rows, lighter than a card's. In the dark, as raised.
+// chosen styles the selected row of a list flatly with a soft hairline.
 func chosen(e ui.Element, pal *palette) ui.Element {
-	if pal.dark {
-		return raised(e, pal)
-	}
-	return e.Shadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.06)).Shadow(0, 0.5, 2, 0, ui.RGBA(0, 0, 0, 0.05))
+	return e.Border(0.5, pal.rowSelBorder)
 }
 
 // menu lifts a menu as macOS 27 does, measured from its own: a fill a

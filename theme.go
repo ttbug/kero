@@ -25,7 +25,8 @@ type palette struct {
 	sideIconBg     ui.Color
 	sideTree       ui.Color
 
-	card        ui.Color // the terminal's card
+	card        ui.Color // the terminal's card (opaque surface baseline)
+	paneBg      ui.Color // translucent pane surface over window wash
 	cardBorder  ui.Color
 	cardShadow  ui.Color
 	cardShadow2 ui.Color
@@ -74,26 +75,27 @@ var lightPalette = palette{
 	textMuted:      ui.Hex("#6e6e78"),
 	textFaint:      ui.Hex("#a3a3ad"),
 	rowHover:       ui.RGBA(0, 0, 0, 0.04),
-	rowSelected:    ui.RGBA(255, 255, 255, 0.88),
-	rowSelBorder:   ui.RGBA(0, 0, 0, 0.04),
+	rowSelected:    ui.RGBA(255, 255, 255, 0.82),
+	rowSelBorder:   ui.RGBA(20, 24, 40, 0.04),
 	rowShadow:      ui.RGBA(20, 20, 50, 0.08),
-	sideCard:       ui.RGBA(255, 255, 255, 0.62),
-	sideCardBorder: ui.RGBA(0, 0, 0, 0.055),
+	sideCard:       ui.RGBA(255, 255, 255, 0.52),
+	sideCardBorder: ui.RGBA(20, 24, 40, 0.045),
 	sideIconBg:     ui.RGBA(0, 0, 0, 0.035),
 	sideTree:       ui.RGBA(0, 0, 0, 0.13),
 
 	card:          ui.Hex("#ffffff"),
+	paneBg:        ui.RGBA(255, 255, 255, 0.80),
 	cardBorder:    ui.RGBA(0, 0, 0, 0.07),
 	cardShadow:    ui.RGBA(0, 0, 0, 0.07),
 	cardShadow2:   ui.RGBA(0, 0, 0, 0.035),
 	floatShadow:   ui.RGBA(20, 20, 40, 0.14),
-	cardDim:       ui.RGBA(255, 255, 255, 0.58),
-	veil:          ui.RGBA(250, 248, 252, 0.28),
+	cardDim:       ui.RGBA(255, 255, 255, 0.52),
+	veil:          ui.RGBA(246, 247, 251, 0.18),
 	buttonBg:      ui.Hex("#ffffff"),
 	control:       ui.Hex("#ffffff"),
 	controlHover:  ui.Hex("#f7f7f9"),
 	controlShadow: true,
-	divider:       ui.RGBA(0, 0, 0, 0.045),
+	divider:       ui.RGBA(0, 0, 0, 0.04),
 	chip:          ui.RGBA(0, 0, 0, 0.045),
 
 	attention: ui.Hex("#c27b0f"),
@@ -120,28 +122,29 @@ var darkPalette = palette{
 	textMuted:      ui.Hex("#a9a9b4"),
 	textFaint:      ui.Hex("#83838f"),
 	rowHover:       ui.RGBA(255, 255, 255, 0.05),
-	rowSelected:    ui.RGBA(255, 255, 255, 0.075),
-	rowSelBorder:   ui.RGBA(255, 255, 255, 0.055),
+	rowSelected:    ui.RGBA(255, 255, 255, 0.068),
+	rowSelBorder:   ui.RGBA(255, 255, 255, 0.045),
 	rowShadow:      ui.RGBA(0, 0, 0, 0.25),
-	sideCard:       ui.RGBA(255, 255, 255, 0.032),
-	sideCardBorder: ui.RGBA(255, 255, 255, 0.065),
+	sideCard:       ui.RGBA(255, 255, 255, 0.028),
+	sideCardBorder: ui.RGBA(255, 255, 255, 0.045),
 	sideIconBg:     ui.RGBA(255, 255, 255, 0.048),
 	sideTree:       ui.RGBA(255, 255, 255, 0.13),
 
 	card:         ui.Hex("#232328"),
+	paneBg:       ui.RGBA(35, 35, 42, 0.72),
 	cardBorder:   ui.RGBA(255, 255, 255, 0.08),
 	cardShadow:   ui.RGBA(0, 0, 0, 0.35),
 	cardShadow2:  ui.RGBA(0, 0, 0, 0.2),
 	floatShadow:  ui.RGBA(0, 0, 0, 0.45),
-	cardDim:      ui.RGBA(35, 35, 40, 0.5),
-	veil:         ui.RGBA(14, 13, 18, 0.42),
+	cardDim:      ui.RGBA(35, 35, 42, 0.44),
+	veil:         ui.RGBA(14, 13, 18, 0.24),
 	edge:         ui.RGBA(255, 255, 255, 0.075),
 	edgeHigh:     ui.RGBA(255, 255, 255, 0.11),
 	buttonBg:     ui.Hex("#404047"),
 	control:      ui.Hex("#404047"),
 	controlHover: ui.Hex("#4a4a52"),
 	controlLight: ui.RGBA(255, 255, 255, 0.09),
-	divider:      ui.RGBA(255, 255, 255, 0.05),
+	divider:      ui.RGBA(255, 255, 255, 0.04),
 	chip:         ui.RGBA(255, 255, 255, 0.07),
 
 	attention: ui.Hex("#f0a33a"),
@@ -386,28 +389,33 @@ func tinted(th *terminal.Theme, accent ui.Color) *palette {
 	}
 	bg, fg, white := th.Background, th.Foreground, ui.Hex("#ffffff")
 	p.card = bg
-	p.cardDim = bg.Alpha(float32(p.cardDim.A) / 255)
 	p.text, p.textMuted, p.textFaint = fg, fg.Mix(bg, 0.38), fg.Mix(bg, 0.56)
 	p.done, p.onDone = fg, bg
 	p.accent = accent
 	if p.dark {
+		p.paneBg = bg.Alpha(0.76)
+		p.cardDim = bg.Alpha(0.46)
+		p.veil = bg.Mix(ui.Hex("#000000"), 0.55).Alpha(0.24)
 		p.popover = bg.Mix(white, 0.04)
-		p.sideCard = bg.Mix(white, 0.04).Alpha(0.54)
-		p.sideCardBorder = fg.Alpha(0.075)
+		p.sideCard = bg.Mix(white, 0.035).Alpha(0.46)
+		p.sideCardBorder = fg.Alpha(0.05)
 		p.sideIconBg = fg.Alpha(0.05)
 		p.sideTree = fg.Alpha(0.14)
-		p.divider = fg.Alpha(0.055)
-		p.rowSelected = fg.Alpha(0.075)
-		p.rowSelBorder = fg.Alpha(0.06)
-	} else {
-		p.rowSelected = bg.Mix(white, 0.72).Alpha(0.92)
+		p.divider = fg.Alpha(0.045)
+		p.rowSelected = fg.Alpha(0.068)
 		p.rowSelBorder = fg.Alpha(0.045)
+	} else {
+		p.paneBg = bg.Alpha(0.82)
+		p.cardDim = bg.Alpha(0.54)
+		p.veil = bg.Alpha(0.18)
+		p.rowSelected = bg.Mix(white, 0.72).Alpha(0.84)
+		p.rowSelBorder = fg.Alpha(0.04)
 		p.popover = bg.Mix(white, 0.6)
-		p.sideCard = bg.Mix(white, 0.65).Alpha(0.66)
-		p.sideCardBorder = fg.Alpha(0.065)
+		p.sideCard = bg.Mix(white, 0.65).Alpha(0.56)
+		p.sideCardBorder = fg.Alpha(0.045)
 		p.sideIconBg = fg.Alpha(0.04)
 		p.sideTree = fg.Alpha(0.14)
-		p.divider = fg.Alpha(0.05)
+		p.divider = fg.Alpha(0.04)
 	}
 	return &p
 }

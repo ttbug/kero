@@ -12,7 +12,7 @@ import (
 	"kero/locales"
 )
 
-const paneGap = 8 // between panes, where the divider is
+const paneGap = 5 // between panes, where the divider is
 
 // paneRef returns the handle a pane's terminal binds, which its focus
 // follows.
@@ -297,13 +297,15 @@ func (a *App) divider(c *ui.Context, pal *palette, s *proto.Session, l *proto.La
 // for the window controls elsewhere (controlsRoom).
 func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session, p *proto.Pane, top, left, right, multi bool) {
 	focused := p.ID == a.focusOf(s)
-	bg := pal.card
+	bg := pal.paneBg
 	// A browser's page stays opaque, so its toolbar does too, and neither
 	// fades: a page is read, not typed into, from beside it.
-	if multi && !focused && !p.Browser() && a.set.DimUnfocused {
+	if p.Browser() {
+		bg = pal.card
+	} else if multi && !focused && a.set.DimUnfocused {
 		bg = pal.cardDim
 	}
-	card := ui.Column(c.Key("pane-" + p.ID)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(14).Clip().Bind(a.paneRef("card-" + p.ID))
+	card := ui.Column(c.Key("pane-" + p.ID)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(10).Clip().Bind(a.paneRef("card-" + p.ID))
 	panedAt(card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond})), pal, focused, multi)
 	hovered := card.Hovered()
 	if a.set.FocusFollowsMouse && multi {

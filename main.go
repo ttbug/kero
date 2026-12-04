@@ -81,6 +81,9 @@ func runApp() {
 	cli.SyncSkill()
 	// Updates from Kero's GitHub releases, in a window of native UI.
 	mygo.Use(native.Plugin)
+	if dir, err := mygo.App.Path(mygo.PathUserData); err == nil {
+		mygo.App.SetWindowStateStore(&windowStateStore{path: filepath.Join(dir, "window-state.json")})
+	}
 	a := newApp()
 	loadFonts()
 	mygo.Theme.SetSource(mygo.ThemeSource(a.set.Appearance))

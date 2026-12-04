@@ -433,22 +433,22 @@ func (a *App) overviewCard(c *ui.Context, pal *palette, item overviewItem, termB
 
 	cardBg := pal.sideCard
 	if !pal.dark {
-		cardBg = pal.card
+		cardBg = pal.paneBg
 	}
 	card := ui.ButtonBase(c.Key("ov-card-"+s.ID)).Column().AlignItems(ui.Stretch).
-		Padding(10, 12, 9, 12).Gap(8).Radius(12).MinWidth(0).
+		Padding(10, 12, 9, 12).Gap(8).Radius(10).MinWidth(0).
 		Cursor(ui.CursorPointer).Background(cardBg).Label(title)
 
 	hovered := card.Hovered()
 	switch {
 	case selected:
-		card.Border(1, pal.accent.Alpha(0.68)).Shadow(0, 0, 12, -2, pal.accent.Alpha(0.24))
+		card.Border(0.75, pal.accent.Alpha(0.52))
 	case hovered:
-		hoverBorder := pal.text.Alpha(0.20)
+		hoverBorder := pal.text.Alpha(0.16)
 		if !pal.dark {
-			hoverBorder = pal.accent.Alpha(0.35)
+			hoverBorder = pal.accent.Alpha(0.32)
 		}
-		card.Border(0.75, hoverBorder).Shadow(0, 2, 10, -2, ui.RGBA(0, 0, 0, 0.14))
+		card.Border(0.5, hoverBorder)
 	default:
 		sideCardSurface(card, pal, false)
 	}

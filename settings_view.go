@@ -127,6 +127,7 @@ func (a *App) openSettings(page string) {
 	a.refreshService()
 	a.setWin = mygo.NewWindow(framed(mygo.WindowOptions{
 		Title: locales.SettingsTitle(), Width: 820, Height: 620, MinWidth: 700, MinHeight: 480,
+		Parent: a.win, DisableFullScreen: true,
 		StateKey: "settings",
 		Vibrancy: vibrancyFor(a.set),
 		Content:  ui.View(a.settingsView),
@@ -267,7 +268,7 @@ func (a *App) settingsView(c *ui.Context) {
 			}
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Padding(cardGap, cardGap, cardGap, 0).Children(func() {
-			card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(14).Background(pal.card), pal).Clip()
+			card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(10).Background(pal.card), pal).Clip()
 			card.Children(func() {
 				page := settingsPages[0]
 				for _, p := range settingsPages {

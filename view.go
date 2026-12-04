@@ -866,13 +866,6 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		borderCol = pal.rowSelBorder
 	}
 	row := ui.Row(c.Key(s.ID)).Height(height).Padding(0, 8, 0, 0.5).AlignItems(ui.Stretch).Radius(8).Border(0.5, borderCol)
-	if selected {
-		if pal.dark {
-			row.InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.055))
-		} else {
-			row.Shadow(0, 1, 2, 0, ui.RGBA(20, 24, 40, 0.04))
-		}
-	}
 	hovered := row.Hovered()
 	bg := ui.Transparent
 	switch {
@@ -1746,9 +1739,7 @@ func (a *App) footerSessionTip(list []*proto.Session, summary, hint string) stri
 
 func (a *App) sidebarAttentionCard(c *ui.Context, pal *palette, waiting []*proto.Session) {
 	card := ui.Column(c.Key("attention-card")).Shrink(0).Margin(4, 6, 6, 6).Padding(7, 8, 6, 8).Gap(3).
-		Radius(10).Background(pal.attnSoft).Border(0.5, pal.attention.Alpha(0.20)).BorderLinearGradient(ui.LinearGradient{
-		Angle: 180, From: pal.attention.Alpha(0.26), To: pal.attention.Alpha(0.08),
-	})
+		Radius(9).Background(pal.attnSoft).Border(0.5, pal.attention.Alpha(0.14))
 	card.Children(func() {
 		ui.Row(c).Height(18).Gap(6).AlignItems(ui.Center).Children(func() {
 			statusPulseDot(c, pal.attention, 8)
@@ -2027,7 +2018,7 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 		return
 	}
 	// No session: one card, for what the app has to say.
-	card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(14).Background(pal.card), pal).Clip()
+	card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(10).Background(pal.paneBg), pal).Clip()
 	card.Children(func() {
 		left := a.chrome.headerPad
 		ui.Row(c).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, left).DragWindow().Children(func() {
