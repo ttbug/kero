@@ -26,10 +26,18 @@ func TestSidebarBrandAndTasks(t *testing.T) {
 	texts := strings.Join(tt.Texts(), "\n")
 	projLabel := strings.TrimSpace(strings.TrimSuffix(locales.SidebarProjects(1), "1"))
 	taskLabel := strings.TrimSpace(strings.TrimPrefix(locales.SidebarTasks(1), "·"))
-	for _, want := range []string{"Xview", "All In One 终端工作台", projLabel, taskLabel, "Shell", locales.EndedTitle()} {
+	for _, want := range []string{"xview", "All In One 终端工作台", projLabel, taskLabel, "Shell", locales.EndedTitle()} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("the sidebar says none of %q; texts %q", want, tt.Texts())
 		}
+	}
+	wordmark, ok := tt.Find("xview")
+	if !ok {
+		t.Fatal("sidebar wordmark missing")
+	}
+	tagline, ok := tt.Find("All In One 终端工作台")
+	if !ok || math.Abs(float64(wordmark.X-tagline.X)) > 0.5 || tagline.Y <= wordmark.Y {
+		t.Fatalf("brand text must share a left edge: wordmark=%+v tagline=%+v", wordmark, tagline)
 	}
 }
 
@@ -117,10 +125,17 @@ func TestSidebarFollowsTheme(t *testing.T) {
 				t.Fatal("sidebar brand tagline missing")
 			}
 			wantAccent := want.RGBAAt(805, 505)
+			distance := func(a, b color.RGBA) int {
+				dr, dg, db := int(a.R)-int(b.R), int(a.G)-int(b.G), int(a.B)-int(b.B)
+				return dr*dr + dg*dg + db*db
+			}
 			foundAccent := false
 			for y := int(tag.Y + tag.H + 4); y <= int(tag.Y+tag.H+24); y++ {
-				for x := 144; x <= 158; x++ {
-					if got.RGBAAt(x, y) == wantAccent {
+				for x := 115; x <= 187; x++ {
+					pixel := got.RGBAAt(x, y)
+					// The tiny arc highlights blend into the wash rather than
+					// painting an opaque disk in the accent color.
+					if 4*distance(pixel, wantAccent) < 3*distance(want.RGBAAt(x, y), wantAccent) {
 						foundAccent = true
 						break
 					}

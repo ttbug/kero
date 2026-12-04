@@ -45,6 +45,7 @@ var (
 	folderIcon       = glyph("f7-folder")
 	searchIcon       = glyph("f7-search")
 	terminalIcon     = glyph("meteor-terminal")
+	xviewIcon        = icon(`<path fill="currentColor" stroke="none" d="M0 1.5h4.2L10.7 8l-6.5 6.5H0L6.5 8zM11.7 1.5H16l-5.1 5.1-2.2-2.1zM10.9 9.4l5.1 5.1h-4.3l-3-3z"/><circle cx="12.8" cy="8" r="1" fill="currentColor" stroke="none"/>`)
 	returnIcon       = glyph("f7-return")
 	gearIcon         = glyph("f7-gear-alt")
 	splitRightIcon   = glyph("f7-square-split-2x1")

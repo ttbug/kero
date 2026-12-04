@@ -314,14 +314,15 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 		iconButton(c, "hide-sidebar", sidebarIcon, a.tip(locales.SidebarHide(), "sidebar.toggle"), pal, a.toggleSidebar)
 		iconButton(c, "new-session", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() { a.newSession("") })
 	})
-	// The brand, as the sidebar's reference has it: a mark and a wordmark
-	// over a tagline and a subtle glowing arc, at the top of the list.
+	// The X mark sits beside the wordmark and its left-aligned tagline.
 	ui.Column(c.Key("brand")).Shrink(0).Margin(-13, 0, 0, 0).Padding(6, 12, 8, 14).Gap(3).DragWindow().AlignItems(ui.Center).Children(func() {
-		ui.Row(c.Key("wordmark")).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, terminalIcon).Size(25, 25).TextColor(pal.accent)
-			ui.Text(c, "Xview").FontSize(24).FontWeight(700).TextColor(pal.text).SingleLine()
+		ui.Row(c.Key("wordmark")).Gap(9).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, xviewIcon).Size(29, 29).Shrink(0).TextColor(pal.accent.Alpha(0.28))
+			ui.Column(c).Gap(4).Children(func() {
+				ui.Text(c, "xview").FontSize(22).FontWeight(700).TextColor(pal.text).SingleLine()
+				ui.Text(c, "All In One 终端工作台").FontSize(11).TextColor(pal.textMuted).SingleLine()
+			})
 		})
-		ui.Text(c, "All In One 终端工作台").FontSize(12).TextColor(pal.textMuted).SingleLine()
 		brandArc(c, pal)
 	})
 	// The space between and below the rows moves the window, as the top
@@ -398,18 +399,20 @@ func brandArc(c *ui.Context, pal *palette) {
 			p.Line(px, py, nx, ny, 1.2, pal.textMuted.Alpha(alpha))
 			px, py = nx, ny
 		}
-		cx, cy := r.X+r.W/2, yBase-lift
-		for _, glow := range []struct {
-			rad   float32
-			color ui.Color
-		}{
-			{7.5, pal.accent.Alpha(0.14)},
-			{4.5, pal.accent.Alpha(0.32)},
-			{2.6, pal.accent},
-		} {
+		for i := -5; i <= 5; i++ {
+			t := 0.5 + float32(i)*0.085
+			u := 2*t - 1
+			cx, cy := r.X+r.W*t, yBase-lift*(1-u*u)
+			alpha := float32(0.08)
+			if i == -1 || i == 1 {
+				alpha = 0.7
+				var glow ui.Path
+				glow.Circle(cx, cy, 2.8)
+				p.FillPath(&glow, pal.accent.Alpha(0.08))
+			}
 			var dot ui.Path
-			dot.Circle(cx, cy, glow.rad)
-			p.FillPath(&dot, glow.color)
+			dot.Circle(cx, cy, 0.55)
+			p.FillPath(&dot, pal.accent.Alpha(alpha))
 		}
 	})
 }
