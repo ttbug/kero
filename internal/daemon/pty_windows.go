@@ -243,17 +243,6 @@ func (p *ptyProc) wait() {
 	var code uint32
 	windows.GetExitCodeProcess(p.process, &code)
 	p.code = int(code)
-	// The process and its job are the daemon's handles to let go of once
-	// the program is reaped, as the console's are: Kill reads them under
-	// p.mu, so they are closed and emptied under it too.
-	p.mu.Lock()
-	if p.job != 0 {
-		windows.CloseHandle(p.job)
-		p.job = 0
-	}
-	windows.CloseHandle(p.process)
-	p.process = 0
-	p.mu.Unlock()
 	close(p.exited)
 	p.Close()
 }
@@ -354,12 +343,7 @@ func (p *ptyProc) Close() error {
 
 // Kill kills the program and whatever it started.
 func (p *ptyProc) Kill() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.job != 0 && windows.TerminateJobObject(p.job, 1) == nil {
-		return
-	}
-	if p.process != 0 {
+	if p.job == 0 || windows.TerminateJobObject(p.job, 1) != nil {
 		windows.TerminateProcess(p.process, 1)
 	}
 }

@@ -97,23 +97,6 @@ func (r Repo) State(ctx context.Context, branch, base string) (WorktreeState, er
 	if err != nil {
 		return WorktreeState{}, err
 	}
-	if base == "HEAD" && branch != "" {
-		if main := r.Main(); main != "" {
-			mainRepo, err := Open(ctx, main)
-			if err != nil {
-				return WorktreeState{}, err
-			}
-			mst, err := mainRepo.Status(ctx)
-			if err != nil {
-				return WorktreeState{}, err
-			}
-			if mst.Branch != "" && mst.Branch != branch {
-				base = mst.Branch
-			} else if mst.Head != "" {
-				base = mst.Head
-			}
-		}
-	}
 	ws := WorktreeState{Files: st.Files}
 	if branch == "" || !r.HasBranch(branch) {
 		return ws, nil
@@ -130,17 +113,6 @@ func (r Repo) State(ctx context.Context, branch, base string) (WorktreeState, er
 	ws.Unpushed, _ = strconv.Atoi(strings.TrimSpace(string(out)))
 	if base != "" {
 		_, err := run(ctx, r.Root, nil, "merge-base", "--is-ancestor", ref, base)
-		if err != nil {
-			var ee *exec.ExitError
-			if !errors.As(err, &ee) || ee.ExitCode() != 1 {
-				// Exit 1 is the answer — no, the base does not have
-				// every commit. Any other failure had no answer — a git
-				// that broke mid-question — which is a failure to say,
-				// not "not merged": that would ask the user to force
-				// away commits no check ever saw.
-				return WorktreeState{}, err
-			}
-		}
 		ws.Merged = err == nil
 	}
 	return ws, nil
