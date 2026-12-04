@@ -26,7 +26,9 @@ type session struct {
 	lost          []savedPane
 	layout        *proto.Layout
 	focus, zoomed string
-	worktree      *proto.Worktree // made for it (proto.Session.Worktree)
+	worktree      *proto.Worktree    // made for it (proto.Session.Worktree)
+	handoff       *proto.HandoffInfo // relay chain metadata (proto.Session.Handoff)
+	review        *proto.ReviewInfo  // independent review metadata (proto.Session.Review)
 }
 
 // state returns what the subscribers see.
@@ -57,7 +59,9 @@ func (d *Daemon) sessionInfo(s *session) proto.Session {
 	info := proto.Session{
 		ID: s.id, Project: s.project, Name: s.name, AgentNamed: s.agentNamed,
 		Layout: s.layout.Clone(), Focus: s.focus, Zoomed: s.zoomed, Worktree: s.worktree,
-		Panes: make([]proto.Pane, 0, len(s.panes)),
+		Handoff: s.handoff.Clone(),
+		Review:  s.review.Clone(),
+		Panes:   make([]proto.Pane, 0, len(s.panes)),
 	}
 	// Panes in the layout's order: left to right, top to bottom.
 	order := s.layout.Panes()
@@ -377,7 +381,11 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 		return proto.Session{}, errors.New("kerod is shutting down")
 	}
 	i := len(d.sessions)
-	if p.After != "" {
+	if p.Before != "" {
+		if before := d.findSessionLocked(p.Before); before != nil {
+			i = slices.Index(d.sessions, before)
+		}
+	} else if p.After != "" {
 		if after := d.findSessionLocked(p.After); after != nil {
 			i = slices.Index(d.sessions, after) + 1
 		}

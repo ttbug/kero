@@ -12,10 +12,10 @@ import (
 type palette struct {
 	dark bool
 
-	sidebar      ui.Color // under the sidebar where no material shows
-	text         ui.Color
-	textMuted    ui.Color // project headers, times
-	textFaint    ui.Color // counts, hints
+	sidebar        ui.Color // under the sidebar where no material shows
+	text           ui.Color
+	textMuted      ui.Color // project headers, times
+	textFaint      ui.Color // counts, hints
 	rowHover       ui.Color
 	rowSelected    ui.Color
 	rowSelBorder   ui.Color
@@ -69,18 +69,18 @@ type palette struct {
 }
 
 var lightPalette = palette{
-	sidebar:      ui.Hex("#eceef4"),
-	text:         ui.Hex("#1d1d1f"),
-	textMuted:    ui.Hex("#6e6e78"),
-	textFaint:    ui.Hex("#a3a3ad"),
+	sidebar:        ui.Hex("#eceef4"),
+	text:           ui.Hex("#1d1d1f"),
+	textMuted:      ui.Hex("#6e6e78"),
+	textFaint:      ui.Hex("#a3a3ad"),
 	rowHover:       ui.RGBA(0, 0, 0, 0.04),
-	rowSelected:    ui.Hex("#ffffff"),
-	rowSelBorder:   ui.RGBA(0, 0, 0, 0.05),
+	rowSelected:    ui.RGBA(255, 255, 255, 0.88),
+	rowSelBorder:   ui.RGBA(0, 0, 0, 0.04),
 	rowShadow:      ui.RGBA(20, 20, 50, 0.08),
-	sideCard:       ui.RGBA(255, 255, 255, 0.72),
-	sideCardBorder: ui.RGBA(0, 0, 0, 0.08),
-	sideIconBg:     ui.RGBA(0, 0, 0, 0.045),
-	sideTree:       ui.RGBA(0, 0, 0, 0.16),
+	sideCard:       ui.RGBA(255, 255, 255, 0.62),
+	sideCardBorder: ui.RGBA(0, 0, 0, 0.055),
+	sideIconBg:     ui.RGBA(0, 0, 0, 0.035),
+	sideTree:       ui.RGBA(0, 0, 0, 0.13),
 
 	card:          ui.Hex("#ffffff"),
 	cardBorder:    ui.RGBA(0, 0, 0, 0.07),
@@ -93,7 +93,7 @@ var lightPalette = palette{
 	control:       ui.Hex("#ffffff"),
 	controlHover:  ui.Hex("#f7f7f9"),
 	controlShadow: true,
-	divider:       ui.RGBA(0, 0, 0, 0.06),
+	divider:       ui.RGBA(0, 0, 0, 0.045),
 	chip:          ui.RGBA(0, 0, 0, 0.045),
 
 	attention: ui.Hex("#c27b0f"),
@@ -114,19 +114,19 @@ var lightPalette = palette{
 }
 
 var darkPalette = palette{
-	dark:         true,
-	sidebar:      ui.Hex("#141418"),
-	text:         ui.Hex("#ececf0"),
-	textMuted:    ui.Hex("#a9a9b4"),
-	textFaint:    ui.Hex("#83838f"),
+	dark:           true,
+	sidebar:        ui.Hex("#141418"),
+	text:           ui.Hex("#ececf0"),
+	textMuted:      ui.Hex("#a9a9b4"),
+	textFaint:      ui.Hex("#83838f"),
 	rowHover:       ui.RGBA(255, 255, 255, 0.05),
-	rowSelected:    ui.RGBA(255, 255, 255, 0.10),
-	rowSelBorder:   ui.RGBA(255, 255, 255, 0.06),
+	rowSelected:    ui.RGBA(255, 255, 255, 0.075),
+	rowSelBorder:   ui.RGBA(255, 255, 255, 0.055),
 	rowShadow:      ui.RGBA(0, 0, 0, 0.25),
-	sideCard:       ui.RGBA(255, 255, 255, 0.038),
-	sideCardBorder: ui.RGBA(255, 255, 255, 0.09),
-	sideIconBg:     ui.RGBA(255, 255, 255, 0.055),
-	sideTree:       ui.RGBA(255, 255, 255, 0.15),
+	sideCard:       ui.RGBA(255, 255, 255, 0.032),
+	sideCardBorder: ui.RGBA(255, 255, 255, 0.065),
+	sideIconBg:     ui.RGBA(255, 255, 255, 0.048),
+	sideTree:       ui.RGBA(255, 255, 255, 0.13),
 
 	card:         ui.Hex("#232328"),
 	cardBorder:   ui.RGBA(255, 255, 255, 0.08),
@@ -141,7 +141,7 @@ var darkPalette = palette{
 	control:      ui.Hex("#404047"),
 	controlHover: ui.Hex("#4a4a52"),
 	controlLight: ui.RGBA(255, 255, 255, 0.09),
-	divider:      ui.RGBA(255, 255, 255, 0.07),
+	divider:      ui.RGBA(255, 255, 255, 0.05),
 	chip:         ui.RGBA(255, 255, 255, 0.07),
 
 	attention: ui.Hex("#f0a33a"),
@@ -392,17 +392,22 @@ func tinted(th *terminal.Theme, accent ui.Color) *palette {
 	p.accent = accent
 	if p.dark {
 		p.popover = bg.Mix(white, 0.04)
-		p.sideCard = bg.Mix(white, 0.035).Alpha(0.72)
-		p.sideCardBorder = fg.Alpha(0.11)
-		p.sideIconBg = fg.Alpha(0.06)
-		p.sideTree = fg.Alpha(0.18)
-	} else {
-		p.rowSelected = bg.Mix(white, 0.5)
-		p.popover = bg.Mix(white, 0.6)
-		p.sideCard = bg.Mix(white, 0.55).Alpha(0.82)
-		p.sideCardBorder = fg.Alpha(0.10)
+		p.sideCard = bg.Mix(white, 0.04).Alpha(0.54)
+		p.sideCardBorder = fg.Alpha(0.075)
 		p.sideIconBg = fg.Alpha(0.05)
-		p.sideTree = fg.Alpha(0.18)
+		p.sideTree = fg.Alpha(0.14)
+		p.divider = fg.Alpha(0.055)
+		p.rowSelected = fg.Alpha(0.075)
+		p.rowSelBorder = fg.Alpha(0.06)
+	} else {
+		p.rowSelected = bg.Mix(white, 0.72).Alpha(0.92)
+		p.rowSelBorder = fg.Alpha(0.045)
+		p.popover = bg.Mix(white, 0.6)
+		p.sideCard = bg.Mix(white, 0.65).Alpha(0.66)
+		p.sideCardBorder = fg.Alpha(0.065)
+		p.sideIconBg = fg.Alpha(0.04)
+		p.sideTree = fg.Alpha(0.14)
+		p.divider = fg.Alpha(0.05)
 	}
 	return &p
 }

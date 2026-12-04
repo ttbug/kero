@@ -304,6 +304,9 @@ var AgentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "c
 // HandoffAgents are the agents a task can be handed over to, in menu order.
 var HandoffAgents = []string{"claude", "codex", "antigravity", "opencode", "pi", "codebuddy"}
 
+// ReviewAgents are the agents that can run an independent review, in menu order.
+var ReviewAgents = []string{"claude", "codex", "antigravity", "pi", "opencode"}
+
 // Session is a row of the sidebar: one task, with its terminals, its
 // panes, side by side. Its Pane fields are those of its lead pane, the
 // one that most needs the user (see Lead), so that a session reads as one.
@@ -327,6 +330,62 @@ type Session struct {
 	// Worktree is the linked git worktree kero made for the session to
 	// work in, nil for none.
 	Worktree *Worktree `json:"worktree,omitempty"`
+	// Handoff tracks relay chain state when a session was handed off or
+	// received a handoff from another session.
+	Handoff *HandoffInfo `json:"handoff,omitempty"`
+	// Review tracks independent review metadata when a session is a review
+	// child or has a pending review launch.
+	Review *ReviewInfo `json:"review,omitempty"`
+}
+
+// HandoffInfo describes a session's role in a handoff relay chain.
+type HandoffInfo struct {
+	From       string `json:"from,omitempty"`       // source session ID
+	To         string `json:"to,omitempty"`         // latest successor session ID
+	Seq        int    `json:"seq,omitempty"`        // relay sequence (>= 2 for successors)
+	HandedOff  bool   `json:"handedOff,omitempty"`  // true on source session after handoff completes
+	Doc        string `json:"doc,omitempty"`        // absolute path to handoff Markdown doc on host
+	Silent     bool   `json:"silent,omitempty"`     // true when injected via hook/plugin
+	Goal       string `json:"goal,omitempty"`       // optional user-provided next-stage goal
+	FromAgent  string `json:"fromAgent,omitempty"`  // source agent ID snapshot
+	ToAgent    string `json:"toAgent,omitempty"`    // target agent ID snapshot
+	FromTitle  string `json:"fromTitle,omitempty"`  // source session title snapshot
+	Pending    bool   `json:"pending,omitempty"`    // transient: true on source while distilling
+	CustomName bool   `json:"customName,omitempty"` // true once user manually renames a relay session
+}
+
+// Clone returns a shallow copy of h, or nil if h is nil.
+func (h *HandoffInfo) Clone() *HandoffInfo {
+	if h == nil {
+		return nil
+	}
+	cp := *h
+	return &cp
+}
+
+// ReviewInfo describes an independent review session or transient parent state.
+type ReviewInfo struct {
+	Parent      string `json:"parent,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	Doc         string `json:"doc,omitempty"`
+	PlanDoc     string `json:"planDoc,omitempty"`
+	Silent      bool   `json:"silent,omitempty"`
+	Scope       string `json:"scope,omitempty"`
+	SourceAgent string `json:"sourceAgent,omitempty"`
+	TargetAgent string `json:"targetAgent,omitempty"`
+	SourceTitle string `json:"sourceTitle,omitempty"`
+	Pending     bool   `json:"pending,omitempty"`
+	CustomName  bool   `json:"customName,omitempty"`
+	SentBack    bool   `json:"sentBack,omitempty"`
+}
+
+// Clone returns a shallow copy of r, or nil if r is nil.
+func (r *ReviewInfo) Clone() *ReviewInfo {
+	if r == nil {
+		return nil
+	}
+	cp := *r
+	return &cp
 }
 
 // Worktree is a linked git worktree kero made for a session: Path checks
@@ -881,10 +940,11 @@ type (
 		Command []string `json:"command,omitempty"`
 		Env     []string `json:"env,omitempty"`
 		// URL makes a browser pane showing it, instead of a shell.
-		URL   string `json:"url,omitempty"`
-		After string `json:"after,omitempty"` // put it after this session
-		Cols  int    `json:"cols,omitempty"`
-		Rows  int    `json:"rows,omitempty"`
+		URL    string `json:"url,omitempty"`
+		After  string `json:"after,omitempty"`  // put it after this session
+		Before string `json:"before,omitempty"` // put it before this session
+		Cols   int    `json:"cols,omitempty"`
+		Rows   int    `json:"rows,omitempty"`
 		// Worktree starts the session in a linked git worktree of its own
 		// of Dir's repository, on a new branch of this name from Base: the
 		// repository's default branch when "", "HEAD" for Dir's. An
@@ -1061,14 +1121,50 @@ type (
 		Rows     int    `json:"rows,omitempty"`
 		Archived bool   `json:"archived,omitempty"`
 	}
-	// HandoffParams hand the agent's task in session ID over to another
-	// agent, Agent ("claude", "codex", ...), in a new session after it, of
-	// Cols and Rows.
+	// HandoffParams hand the agent's task in session ID over to an
+	// agent, Agent ("claude", "codex", ...), in a new session before it, of
+	// Cols and Rows, optionally with Goal and SkipDistill.
 	HandoffParams struct {
-		ID    string `json:"id"`
-		Agent string `json:"agent"`
-		Cols  int    `json:"cols,omitempty"`
-		Rows  int    `json:"rows,omitempty"`
+		ID          string `json:"id"`
+		Agent       string `json:"agent"`
+		Goal        string `json:"goal,omitempty"`
+		SkipDistill bool   `json:"skipDistill,omitempty"`
+		Cols        int    `json:"cols,omitempty"`
+		Rows        int    `json:"rows,omitempty"`
+	}
+	// ReviewParams starts an independent review session after parent session ID.
+	ReviewParams struct {
+		ID          string `json:"id"`
+		Agent       string `json:"agent"`
+		Scope       string `json:"scope,omitempty"`
+		SkipDistill bool   `json:"skipDistill,omitempty"`
+		Cols        int    `json:"cols,omitempty"`
+		Rows        int    `json:"rows,omitempty"`
+	}
+	// ReviewPlanParams asks kerod to extract/locate the review plan document for review session ID.
+	ReviewPlanParams struct {
+		ID string `json:"id"`
+	}
+	// ReviewPlanResult returns the path and extraction status for a review plan.
+	ReviewPlanResult struct {
+		Path  string `json:"path"`
+		Fresh bool   `json:"fresh,omitempty"`
+		Mode  string `json:"mode,omitempty"`
+	}
+	// ReviewSendBackParams sends the review plan of review session ID back to its parent session.
+	ReviewSendBackParams struct {
+		ID          string `json:"id"`
+		Note        string `json:"note,omitempty"`
+		FallbackNew bool   `json:"fallbackNew,omitempty"`
+		Cols        int    `json:"cols,omitempty"`
+		Rows        int    `json:"rows,omitempty"`
+	}
+	// ReviewSendBackResult reports which session received the fix plan.
+	ReviewSendBackResult struct {
+		TargetSession string   `json:"targetSession"`
+		PlanDoc       string   `json:"planDoc"`
+		CreatedNew    bool     `json:"createdNew,omitempty"`
+		Session       *Session `json:"session,omitempty"`
 	}
 	// AgentSessionResult is the pane told of, and its session; Away: the
 	// agent runs under none of kero's shells, and so do its commands.

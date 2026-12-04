@@ -22,13 +22,53 @@ func raised(e ui.Element, pal *palette) ui.Element {
 }
 
 // paned edges a pane's card, and the settings', flat on the wash: in the
-// light a hairline and no shadow, as Rex's panes; in the dark, as raised.
+// light a crisp hairline with a top white highlight and airy shadow; in the
+// dark, as raised.
 func paned(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
 		return raised(e, pal)
 	}
-	// Measured from Rex's at 2x: a darker outer pixel, a lighter inner.
-	return e.Border(0.5, ui.RGBA(0, 0, 0, 0.106)).InsetShadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.063))
+	return e.Border(0.5, ui.RGBA(0, 0, 0, 0.065)).BorderLinearGradient(ui.LinearGradient{
+		Angle: 180, From: ui.RGBA(0, 0, 0, 0.045), To: ui.RGBA(0, 0, 0, 0.09),
+	}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.85)).
+		Shadow(0, 1, 3, 0, ui.RGBA(20, 24, 40, 0.04)).
+		Shadow(0, 4, 14, -2, ui.RGBA(20, 24, 40, 0.035))
+}
+
+// panedAt edges a pane card in a split layout, receding unfocused panes so
+// the focused surface stays distinct without heavy wireframes.
+func panedAt(e ui.Element, pal *palette, focused, multi bool) ui.Element {
+	if multi && !focused {
+		if pal.dark {
+			return darkShadow(litEdgeDim(e, pal))
+		}
+		return e.Border(0.5, ui.RGBA(0, 0, 0, 0.05)).Shadow(0, 1, 2, 0, ui.RGBA(20, 24, 40, 0.025))
+	}
+	return paned(e, pal)
+}
+
+// sideCardSurface styles a sidebar project group card as a translucent
+// glass panel with a soft gradient rim.
+func sideCardSurface(e ui.Element, pal *palette, active bool) ui.Element {
+	if pal.dark {
+		if active {
+			return e.Border(0.75, pal.accent.Alpha(0.15)).BorderLinearGradient(ui.LinearGradient{
+				Angle: 180, From: pal.accent.Alpha(0.24), To: pal.accent.Alpha(0.05),
+			}).InsetShadow(0, 0.5, 0, 0, pal.accent.Alpha(0.12))
+		}
+		return e.Border(0.5, pal.sideCardBorder).BorderLinearGradient(ui.LinearGradient{
+			Angle: 180, From: pal.text.Alpha(0.10), To: pal.text.Alpha(0.025),
+		}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.035))
+	}
+	if active {
+		return e.Border(0.5, pal.accent.Alpha(0.18)).BorderLinearGradient(ui.LinearGradient{
+			Angle: 180, From: pal.accent.Alpha(0.22), To: pal.accent.Alpha(0.07),
+		}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.90)).
+			Shadow(0, 2, 8, -1, pal.accent.Alpha(0.075))
+	}
+	return e.Border(0.5, pal.sideCardBorder).
+		InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.85)).
+		Shadow(0, 1, 3, 0, ui.RGBA(20, 24, 40, 0.03))
 }
 
 // chosen lifts the chosen row of a list, the sidebars', a hair: an even
@@ -61,23 +101,33 @@ func menu(e ui.Element, pal *palette) ui.Element {
 // floating lifts a surface above the window: the palette, dialogs.
 func floating(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return darkShadow(litEdge(e, pal)).Shadow(0, 16, 40, 0, pal.floatShadow)
+		return darkShadow(e.Border(0.75, pal.text.Alpha(0.10)).BorderLinearGradient(ui.LinearGradient{
+			Angle: 180, From: pal.text.Alpha(0.15), To: pal.text.Alpha(0.035),
+		}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.06))).Shadow(0, 16, 40, 0, pal.floatShadow)
 	}
-	return e.Shadow(0, 1, 3, 0, pal.cardShadow).Shadow(0, 16, 40, 0, pal.floatShadow)
+	return e.Border(0.5, ui.RGBA(0, 0, 0, 0.06)).
+		InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.9)).
+		Shadow(0, 2, 6, 0, ui.RGBA(20, 24, 40, 0.06)).
+		Shadow(0, 18, 44, -4, pal.floatShadow)
 }
 
-// litEdge draws a dark surface's edge as Rex's docs draw their code
-// blocks: a 1px border in the text's color, 18% at the top fading
-// evenly to 6% at the bottom, as if lit from above.
+// litEdge draws a dark surface's edge: a fine translucent border lit subtly
+// from above and fading gently toward the bottom.
 func litEdge(e ui.Element, pal *palette) ui.Element {
-	return e.Border(1, pal.text.Alpha(0.12)).BorderLinearGradient(ui.LinearGradient{
-		Angle: 180, From: pal.text.Alpha(0.18), To: pal.text.Alpha(0.06),
+	return e.Border(0.75, pal.text.Alpha(0.07)).BorderLinearGradient(ui.LinearGradient{
+		Angle: 180, From: pal.text.Alpha(0.11), To: pal.text.Alpha(0.025),
+	}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.045))
+}
+
+func litEdgeDim(e ui.Element, pal *palette) ui.Element {
+	return e.Border(0.75, pal.text.Alpha(0.045)).BorderLinearGradient(ui.LinearGradient{
+		Angle: 180, From: pal.text.Alpha(0.065), To: pal.text.Alpha(0.015),
 	})
 }
 
-// darkShadow is Rex's surface shadow in the dark: three tight layers.
+// darkShadow is a diffused two-layer shadow for dark surfaces.
 func darkShadow(e ui.Element) ui.Element {
-	return e.Shadow(0, 1, 1, 0, ui.RGBA(0, 0, 0, 0.2)).Shadow(0, 2, 2, -1, ui.RGBA(0, 0, 0, 0.2)).Shadow(0, 4, 6, -3, ui.RGBA(0, 0, 0, 0.24))
+	return e.Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.16)).Shadow(0, 6, 18, -4, ui.RGBA(0, 0, 0, 0.22))
 }
 
 // face styles a control's face: see palette.control.

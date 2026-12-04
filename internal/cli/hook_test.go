@@ -677,3 +677,276 @@ func TestRunHookAntigravityPreInvocationAndSubagent(t *testing.T) {
 		t.Fatalf("antigravity subagent triggered unexpected RPCs: params=%+v methods=%+v", gotParams, gotMethods)
 	}
 }
+
+func TestRunHookSilentHandoffInjection(t *testing.T) {
+	t.Setenv("KERO_HOME", t.TempDir())
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	docPath := filepath.Join(t.TempDir(), "handoff.md")
+	if err := os.WriteFile(docPath, []byte("# 会话交接文档\n\n## 下一阶段目标\n补齐测试\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sockDir, err := os.MkdirTemp("/tmp", "kero-hook-handoff-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(sockDir) })
+	sock := filepath.Join(sockDir, "k.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KERO_SOCKET", sock)
+	var wg sync.WaitGroup
+	t.Cleanup(wg.Wait)
+	t.Cleanup(func() { ln.Close() })
+
+	var renameCalls int
+	var mu sync.Mutex
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			wg.Add(1)
+			go func(c net.Conn) {
+				defer wg.Done()
+				defer c.Close()
+				r := bufio.NewReader(c)
+				if _, err := proto.ReadLine(r, proto.MaxLine); err != nil {
+					return
+				}
+				json.NewEncoder(c).Encode(proto.Welcome{Version: proto.Version, PID: os.Getpid()})
+				for {
+					line, err := proto.ReadLine(r, proto.MaxLine)
+					if err != nil {
+						return
+					}
+					var req struct {
+						ID     int64  `json:"id"`
+						Method string `json:"method"`
+					}
+					if json.Unmarshal(line, &req) != nil {
+						return
+					}
+					switch req.Method {
+					case "pane.agentSession":
+						json.NewEncoder(c).Encode(proto.Message{ID: req.ID, Result: proto.AgentSessionResult{Pane: "p1", Session: "s2"}})
+					case "state":
+						json.NewEncoder(c).Encode(proto.Message{
+							ID: req.ID,
+							Result: proto.State{Sessions: []proto.Session{{
+								ID:         "s2",
+								Name:       "fix-login",
+								AgentNamed: true,
+								Handoff:    &proto.HandoffInfo{From: "s1", Seq: 2, Doc: docPath, Silent: true},
+								Panes:      []proto.Pane{{ID: "p1"}},
+							}}},
+						})
+					case "rename":
+						mu.Lock()
+						renameCalls++
+						mu.Unlock()
+						json.NewEncoder(c).Encode(proto.Message{ID: req.ID, Result: true})
+					default:
+						json.NewEncoder(c).Encode(proto.Message{ID: req.ID, Result: true})
+					}
+				}
+			}(conn)
+		}
+	}()
+
+	t.Setenv("KERO_PANE", "p1")
+	t.Setenv("KERO_SESSION", "s2")
+
+	// 1. Antigravity SessionStart startup injects handoff_context via injectSteps and keeps session name.
+	var out bytes.Buffer
+	if err := runHook([]string{"antigravity"}, strings.NewReader(`{"hookEventName":"SessionStart","conversationId":"conv-2","cwd":"/repo","source":"startup"}`), &out); err != nil {
+		t.Fatalf("antigravity handoff hook: %v", err)
+	}
+	var agyOut struct {
+		InjectSteps []struct {
+			SystemMessage struct {
+				SystemMessage string `json:"systemMessage"`
+			} `json:"systemMessage"`
+		} `json:"injectSteps"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &agyOut); err != nil || len(agyOut.InjectSteps) != 1 {
+		t.Fatalf("invalid antigravity JSON (%v): %s", err, out.String())
+	}
+	agyMsg := agyOut.InjectSteps[0].SystemMessage.SystemMessage
+	if !strings.Contains(agyMsg, "<handoff_context") || !strings.Contains(agyMsg, "补齐测试") {
+		t.Fatalf("antigravity output missing handoff context:\n%s", agyMsg)
+	}
+	mu.Lock()
+	rc := renameCalls
+	mu.Unlock()
+	if rc != 0 {
+		t.Fatalf("forgetAgentName unexpectedly cleared handoff session name (%d times)", rc)
+	}
+
+	// 2. Claude SessionStart startup injects handoff_context via additionalContext.
+	out.Reset()
+	if err := runHook([]string{"claude"}, strings.NewReader(`{"hook_event_name":"SessionStart","session_id":"c-2","cwd":"/repo","source":"startup"}`), &out); err != nil {
+		t.Fatalf("claude handoff hook: %v", err)
+	}
+	var claudeOut struct {
+		HookSpecificOutput struct {
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &claudeOut); err != nil {
+		t.Fatalf("invalid claude JSON (%v): %s", err, out.String())
+	}
+	if !strings.Contains(claudeOut.HookSpecificOutput.AdditionalContext, "<handoff_context") || !strings.Contains(claudeOut.HookSpecificOutput.AdditionalContext, "补齐测试") {
+		t.Fatalf("claude output missing handoff context:\n%s", claudeOut.HookSpecificOutput.AdditionalContext)
+	}
+
+	// 3. Resume does NOT re-inject handoff_context.
+	out.Reset()
+	if err := runHook([]string{"claude"}, strings.NewReader(`{"hook_event_name":"SessionStart","session_id":"c-2","cwd":"/repo","source":"resume"}`), &out); err != nil {
+		t.Fatalf("claude resume hook: %v", err)
+	}
+	var resumeOut struct {
+		HookSpecificOutput struct {
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &resumeOut); err != nil {
+		t.Fatalf("invalid resume JSON (%v): %s", err, out.String())
+	}
+	if strings.Contains(resumeOut.HookSpecificOutput.AdditionalContext, "<handoff_context") {
+		t.Fatalf("resume unexpectedly re-injected handoff context:\n%s", resumeOut.HookSpecificOutput.AdditionalContext)
+	}
+}
+
+func TestRunHookSilentReviewInjection(t *testing.T) {
+	t.Setenv("KERO_HOME", t.TempDir())
+	t.Setenv("CODEX_THREAD_ID", "")
+
+	docPath := filepath.Join(t.TempDir(), "review.md")
+	if err := os.WriteFile(docPath, []byte("# 独立审查上下文文档\n\n## 审查范围与重点\n重点检查锁顺序\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	sockDir, err := os.MkdirTemp("/tmp", "kero-hook-review-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(sockDir) })
+	sock := filepath.Join(sockDir, "k.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KERO_SOCKET", sock)
+	var wg sync.WaitGroup
+	t.Cleanup(wg.Wait)
+	t.Cleanup(func() { ln.Close() })
+
+	var renameCalls int
+	var mu sync.Mutex
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			wg.Add(1)
+			go func(c net.Conn) {
+				defer wg.Done()
+				defer c.Close()
+				r := bufio.NewReader(c)
+				if _, err := proto.ReadLine(r, proto.MaxLine); err != nil {
+					return
+				}
+				json.NewEncoder(c).Encode(proto.Welcome{Version: proto.Version, PID: os.Getpid()})
+				for {
+					line, err := proto.ReadLine(r, proto.MaxLine)
+					if err != nil {
+						return
+					}
+					var req struct {
+						ID     int64  `json:"id"`
+						Method string `json:"method"`
+					}
+					if json.Unmarshal(line, &req) != nil {
+						return
+					}
+					switch req.Method {
+					case "pane.agentSession":
+						json.NewEncoder(c).Encode(proto.Message{ID: req.ID, Result: proto.AgentSessionResult{Pane: "p1", Session: "s-rev"}})
+					case "state":
+						json.NewEncoder(c).Encode(proto.Message{
+							ID: req.ID,
+							Result: proto.State{Sessions: []proto.Session{{
+								ID:         "s-rev",
+								Name:       "Claude 审查",
+								AgentNamed: true,
+								Review:     &proto.ReviewInfo{Parent: "s-parent", Mode: "plan_first", Doc: docPath, Silent: true},
+								Panes:      []proto.Pane{{ID: "p1"}},
+							}}},
+						})
+					case "rename":
+						mu.Lock()
+						renameCalls++
+						mu.Unlock()
+						json.NewEncoder(c).Encode(proto.Message{ID: req.ID, Result: true})
+					default:
+						json.NewEncoder(c).Encode(proto.Message{ID: req.ID, Result: true})
+					}
+				}
+			}(conn)
+		}
+	}()
+
+	t.Setenv("KERO_PANE", "p1")
+	t.Setenv("KERO_SESSION", "s-rev")
+
+	// 1. Claude SessionStart startup injects review_context and preserves session name.
+	var out bytes.Buffer
+	if err := runHook([]string{"claude"}, strings.NewReader(`{"hook_event_name":"SessionStart","session_id":"c-rev","cwd":"/repo","source":"startup"}`), &out); err != nil {
+		t.Fatalf("claude review hook: %v", err)
+	}
+	var claudeOut struct {
+		HookSpecificOutput struct {
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &claudeOut); err != nil {
+		t.Fatalf("invalid claude JSON (%v): %s", err, out.String())
+	}
+	if !strings.Contains(claudeOut.HookSpecificOutput.AdditionalContext, "<review_context") ||
+		!strings.Contains(claudeOut.HookSpecificOutput.AdditionalContext, "重点检查锁顺序") {
+		t.Fatalf("claude output missing review context:\n%s", claudeOut.HookSpecificOutput.AdditionalContext)
+	}
+	mu.Lock()
+	rc := renameCalls
+	mu.Unlock()
+	if rc != 0 {
+		t.Fatalf("forgetAgentName unexpectedly cleared review session name (%d times)", rc)
+	}
+
+	// 2. Resume does NOT re-inject review_context.
+	out.Reset()
+	if err := runHook([]string{"claude"}, strings.NewReader(`{"hook_event_name":"SessionStart","session_id":"c-rev","cwd":"/repo","source":"resume"}`), &out); err != nil {
+		t.Fatalf("claude resume hook: %v", err)
+	}
+	var resumeOut struct {
+		HookSpecificOutput struct {
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &resumeOut); err != nil {
+		t.Fatalf("invalid resume JSON (%v): %s", err, out.String())
+	}
+	if strings.Contains(resumeOut.HookSpecificOutput.AdditionalContext, "<review_context") {
+		t.Fatalf("resume unexpectedly re-injected review context:\n%s", resumeOut.HookSpecificOutput.AdditionalContext)
+	}
+}

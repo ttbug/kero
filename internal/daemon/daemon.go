@@ -82,6 +82,11 @@ type Daemon struct {
 	saveCh   chan struct{}
 	quit     chan struct{}
 	quitOnce sync.Once
+
+	// Optional timing overrides for handoff distillation (zero uses defaults).
+	handoffDistillStartWait time.Duration
+	handoffDistillTimeout   time.Duration
+	handoffPasteDelay       time.Duration
 }
 
 // Options are how kerod runs.

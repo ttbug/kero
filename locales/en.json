@@ -206,6 +206,77 @@
   "sessionMarkRead": "Mark as Read",
   "sessionMoveToProject": "Move to Project",
   "sessionHandOff": "Hand Off To",
+  "sessionHandOffDialog": "Hand Off to New Session…",
+  "handoffDialogTitle": "Hand Off to New Session",
+  "handoffDialogSubtitle": "From “{agent} · {project}” · Distills decisions & exact paths, keeps original session",
+  "handoffDialogHint": "Distills Goal / Verified Decisions / Exact Paths with objective Git changes and injects silently into the new session (no terminal clutter; open the handoff doc from the header anytime). Agents without silent injection receive a single-line read guide.",
+  "handoffTargetLabel": "Target Agent (defaults to current, or hand off across agents)",
+  "handoffGoalLabel": "Next-Stage Goal (optional)",
+  "handoffGoalPlaceholder": "e.g. Start implementation, or add cross-platform regression tests",
+  "handoffConfirm": "Hand Off to New Session",
+  "handoffStarting": "Distilling handoff summary…",
+  "handoffRelayBadge": "Relay #{seq}",
+  "@handoffRelayBadge": {
+    "placeholders": {
+      "seq": {
+        "type": "int"
+      }
+    }
+  },
+  "handoffDoneBadge": "Handed Off",
+  "handoffPendingBadge": "Distilling",
+  "handoffPendingStatus": "Distilling handoff",
+  "handoffContinuePrefix": "Relay · ",
+  "handoffDocChip": "Handoff Doc",
+  "handoffDocTip": "Open handoff document",
+  "handoffBannerFrom": "From “{title}”",
+  "handoffBannerHandedTo": "Handed off to {agent}",
+  "handoffPrevRelay": "Previous",
+  "handoffNextRelay": "Next",
+  "handoffTimelineLabel": "Relay Timeline",
+  "handoffTimelineStep": "#{seq} · {title}",
+  "@handoffTimelineStep": {
+    "placeholders": {
+      "seq": {
+        "type": "int"
+      }
+    }
+  },
+  "sessionReview": "Start Review",
+  "sessionReviewCustom": "Custom Scope & Focus…",
+  "reviewDialogTitle": "Start Independent Review",
+  "reviewDialogSubtitle": "From “{agent} · {project}” · Plan first, review before editing code",
+  "reviewDialogHint": "Distills the parent session context with objective Git changes and starts an independent read-only review (outputs an overall verdict and P0/P1/P2 fix plan before any code changes).",
+  "reviewTargetLabel": "Choose Independent Review Agent (same-agent review allowed)",
+  "reviewScopeLabel": "Custom Review Scope & Focus (optional)",
+  "reviewScopePlaceholder": "e.g. Focus on concurrency safety, edge cases, regressions, or test coverage",
+  "reviewConfirm": "Start Review",
+  "reviewStarting": "Distilling context and starting review…",
+  "reviewBadge": "Review",
+  "reviewCountBadge": "{count} review",
+  "@reviewCountBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewSessionTitle": "{agent} Review",
+  "reviewPendingStatus": "Preparing review",
+  "reviewBannerBadge": "Review · Plan First",
+  "reviewBannerFrom": "From {title} ({agent})",
+  "reviewBannerFromNoTitle": "From {agent}",
+  "reviewPlanChip": "Review Plan",
+  "reviewPlanTip": "Extract and open the latest review plan",
+  "reviewPlanNotReady": "Review plan is not ready yet; wait for the reviewer to output findings",
+  "reviewSendBack": "Send to Parent to Fix",
+  "reviewSendBackTip": "Extract the latest review plan and send it back to the parent session to fix",
+  "reviewSentBack": "Review plan sent back to parent session",
+  "reviewSentBackNew": "Created a new fix session from the review plan",
+  "reviewParentBusy": "Parent session is busy or waiting; wait until it is idle before sending back",
+  "reviewParentClosedTitle": "Parent Session Closed or Exited",
+  "reviewParentClosedBody": "The original parent session can no longer accept input. Create a new fix session from the latest review plan instead?",
+  "reviewParentClosedConfirm": "New Fix Session",
   "sessionCopyId": "Copy Session ID",
   "sessionCopyDirectory": "Copy Directory",
   "sessionRevealIn": "Reveal in {app}",

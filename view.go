@@ -134,7 +134,7 @@ func (a *App) view(c *ui.Context) {
 	row.Children(func() {
 		w := a.chrome.sideW
 		side := ui.Row(c).Width(w).Shrink(0).AlignItems(ui.Stretch).ClipX()
-		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && !a.picker.open && (a.confirm == nil || !a.confirm.open) {
+		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && !a.picker.open && (a.confirm == nil || !a.confirm.open) && (a.handoffAsk == nil || !a.handoffAsk.open) && (a.reviewAsk == nil || !a.reviewAsk.open) {
 			if files := side.DroppedFiles(); len(files) > 0 {
 				go a.openProjectDirs(h, h.cl, slices.Clone(files), true)
 			}
@@ -181,6 +181,8 @@ func (a *App) view(c *ui.Context) {
 	a.pickerView(c, pal)
 	a.confirmView(c, pal)
 	a.worktreeView(c, pal)
+	a.handoffView(c, pal)
+	a.reviewView(c, pal)
 	// A preview that showed no more fades in anew next time.
 	if !a.previewShown {
 		a.previewKey = ""
@@ -465,16 +467,8 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 	if gi == 0 {
 		top = 4
 	}
-	borderCol := pal.sideCardBorder
-	if hasSelected {
-		alpha := float32(0.28)
-		if !pal.dark {
-			alpha = 0.24
-		}
-		borderCol = pal.accent.Alpha(alpha)
-	}
-	card := ui.Column(c.Key("card-"+key)).Margin(top, 0, 0, 0).Radius(10).
-		Background(pal.sideCard).Border(1, borderCol).Clip()
+	card := sideCardSurface(ui.Column(c.Key("card-"+key)).Margin(top, 0, 0, 0).Radius(11).
+		Background(pal.sideCard).Clip(), pal, hasSelected)
 	card.Children(func() {
 		hdr := ui.Row(c.Key("project-"+key)).Height(34).Padding(0, 8, 0, 8).Gap(6).AlignItems(ui.Center)
 		// While a project is dragged, the headers it passes do not light up.
@@ -595,10 +589,10 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 				}
 			}
 			add := ui.ButtonBase(c.Key("add")).Size(22, 22).Radius(6).Center().
-				Border(1, pal.divider).TextColor(pal.textMuted).
+				TextColor(pal.textMuted).
 				Label(locales.NewSessionIn(g.project.Name)).Tooltip(locales.ActionNewSession())
 			if add.Hovered() {
-				add.Background(pal.rowHover).TextColor(pal.text)
+				add.Background(pal.rowHover).Border(0.5, pal.divider).TextColor(pal.text)
 			}
 			add.Children(func() { ui.Icon(c, plusIcon).Size(12, 12) })
 			if add.Clicked() {
@@ -613,33 +607,94 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 		if len(g.sessions) == 0 {
 			return
 		}
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.divider)
+		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Margin(0, 8, 0, 8).Background(pal.divider)
 		now := c.Now()
 		detailed := a.set.SidebarRows != "compact"
 		rowHt := float32(rowH)
 		midOff := rowHt / 2
+		iconOffTop := float32(14)
 		if detailed {
 			rowHt = rowH2
 			midOff = 25
+			iconOffTop = 12
+		}
+		liveIDs := make(map[string]bool, len(g.sessions))
+		for _, s := range g.sessions {
+			liveIDs[s.ID] = true
+		}
+		reviewCounts := make(map[string]int)
+		isChild := make([]bool, len(g.sessions))
+		for i, s := range g.sessions {
+			if s.Review != nil && s.Review.Parent != "" && liveIDs[s.Review.Parent] {
+				isChild[i] = true
+				reviewCounts[s.Review.Parent]++
+			}
 		}
 		var workingY []float32
+		iconTopY := make([]float32, len(g.sessions))
+		iconBotY := make([]float32, len(g.sessions))
 		curY := float32(5)
-		for _, s := range g.sessions {
-			if s.Status == proto.Working {
+		for i, s := range g.sessions {
+			if s.Status == proto.Working && !isChild[i] {
 				workingY = append(workingY, curY+midOff)
 			}
+			iconTopY[i] = curY + iconOffTop
+			iconBotY[i] = iconTopY[i] + 26
 			curY += rowHt + 2
 			if len(s.Panes) > 1 && a.prefs.Expanded[s.ID] {
 				curY += float32(len(s.Panes)) * 31
 			}
 		}
+		var handoffLinks []handoffLink
+		for i := 0; i+1 < len(g.sessions); i++ {
+			upper := g.sessions[i]
+			lower := g.sessions[i+1]
+			if upper.Handoff != nil && upper.Handoff.From == lower.ID &&
+				!(len(upper.Panes) > 1 && a.prefs.Expanded[upper.ID]) {
+				topY := iconBotY[i] + 1
+				botY := iconTopY[i+1] - 1
+				if botY-topY >= 6 {
+					handoffLinks = append(handoffLinks, handoffLink{topY: topY, botY: botY})
+				}
+			}
+		}
 		rows := ui.Column(c.Key("rows-"+key)).Padding(5, 6, 6, 4).Gap(2)
 		rows.Children(func() {
 			for i, s := range g.sessions {
-				a.sessionRow(c, pal, s, n, now, i == 0, i == len(g.sessions)-1)
+				hasNextMain := false
+				for j := i + 1; j < len(g.sessions); j++ {
+					if !isChild[j] {
+						hasNextMain = true
+						break
+					}
+				}
+				firstChild := false
+				hasNextSibling := false
+				parentExpanded := false
+				if isChild[i] {
+					pid := s.Review.Parent
+					firstChild = i == 0 || !isChild[i-1] || g.sessions[i-1].Review.Parent != pid
+					hasNextSibling = i+1 < len(g.sessions) && isChild[i+1] && g.sessions[i+1].Review.Parent == pid
+					if firstChild && i > 0 {
+						prev := g.sessions[i-1]
+						parentExpanded = len(prev.Panes) > 1 && a.prefs.Expanded[prev.ID]
+					}
+				}
+				rv := reviewRowInfo{
+					isChild:        isChild[i],
+					firstChild:     firstChild,
+					parentExpanded: parentExpanded,
+					hasNextMain:    hasNextMain,
+					hasNextSibling: hasNextSibling,
+					childCount:     reviewCounts[s.ID],
+				}
+				a.sessionRow(c, pal, s, n, now, i == 0, !hasNextMain, rv)
 			}
 			if len(workingY) > 0 {
 				a.treeDataFlow(c, pal, key, workingY)
+			}
+			if len(handoffLinks) > 0 {
+				a.handoffArrows(c, pal, key, handoffLinks)
 			}
 		})
 	})
@@ -673,7 +728,7 @@ func (a *App) projectFilesRow(c *ui.Context, pal *palette, g group) {
 		title = "Files & Diff"
 		shortcut = a.keys("changes.toggle")
 	}
-	ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.divider)
+	ui.Box(c).AlignSelf(ui.Stretch).Height(1).Margin(0, 8, 0, 8).Background(pal.divider)
 	row := ui.Row(c.Key("files-"+g.key())).Height(28).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center)
 	if len(g.sessions) > 0 {
 		if row.Hovered() {
@@ -761,7 +816,16 @@ func groupBranch(g group) string {
 	return branch
 }
 
-func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, now time.Time, first, last bool) {
+type reviewRowInfo struct {
+	isChild        bool
+	firstChild     bool
+	parentExpanded bool
+	hasNextMain    bool
+	hasNextSibling bool
+	childCount     int
+}
+
+func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, now time.Time, first, last bool, rv reviewRowInfo) {
 	*n++
 	selected := s.ID == a.selected
 	detailed := a.set.SidebarRows != "compact"
@@ -774,7 +838,14 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 	if selected {
 		borderCol = pal.rowSelBorder
 	}
-	row := ui.Row(c.Key(s.ID)).Height(height).Padding(0, 8, 0, 0).AlignItems(ui.Stretch).Radius(8).Border(1, borderCol)
+	row := ui.Row(c.Key(s.ID)).Height(height).Padding(0, 8, 0, 0.5).AlignItems(ui.Stretch).Radius(8).Border(0.5, borderCol)
+	if selected {
+		if pal.dark {
+			row.InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.055))
+		} else {
+			row.Shadow(0, 1, 2, 0, ui.RGBA(20, 24, 40, 0.04))
+		}
+	}
 	hovered := row.Hovered()
 	bg := ui.Transparent
 	switch {
@@ -824,21 +895,27 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			}
 			return
 		}
-		a.sessionTree(c, pal, first, last, detailed)
+		if rv.isChild {
+			a.sessionReviewTree(c, pal, rv, detailed, selected || s.Status == proto.Working)
+		} else {
+			a.sessionTree(c, pal, first, last, detailed)
+		}
 		col := programColor(pal, &s.Pane)
 		if s.Process == "" && !s.Browser() && s.Status != proto.Exited {
 			col = pal.accent
 		}
 		iconBorder := pal.divider
+		iconBg := pal.sideIconBg
 		if selected {
-			iconBorder = pal.accent.Alpha(0.35)
+			iconBorder = pal.accent.Alpha(0.24)
+			iconBg = pal.accent.Alpha(0.06)
 		}
 		iconWrap := ui.Column(c).Shrink(0).Padding(0, 8, 0, 0).Justify(ui.Center)
 		if detailed {
 			iconWrap.Justify(ui.Start).Padding(11, 8, 0, 0)
 		}
 		iconWrap.Children(func() {
-			ui.Box(c).Size(26, 26).Radius(7).Center().Background(pal.sideIconBg).Border(1, iconBorder).
+			ui.Box(c).Size(26, 26).Radius(7).Center().Background(iconBg).Border(0.5, iconBorder).
 				Children(func() { renderProgramIcon(c, &s.Pane, 14, col, false) })
 		})
 		body := ui.Column(c).Grow(1).MinWidth(0).Justify(ui.Center).Gap(3)
@@ -847,10 +924,18 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		}
 		body.Children(func() {
 			ui.Row(c).Height(20).Gap(6).AlignItems(ui.Center).Children(func() {
+				a.sessionHandoffBadge(c, pal, s)
+				a.sessionReviewBadge(c, pal, s)
 				name := ui.Text(c, a.sessionTitle(s)).FontSize(13).FontWeight(550).
 					SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).TextColor(pal.text.Alpha(0.92))
 				if selected || s.Unread {
 					name.FontWeight(600).TextColor(pal.text)
+				}
+				if rv.childCount > 0 {
+					ui.Text(c, locales.ReviewCountBadge(rv.childCount)).FontSize(10.5).FontWeight(600).
+						TextColor(pal.success).Padding(1, 5).Radius(4).
+						Background(pal.success.Alpha(0.14)).Border(1, pal.success.Alpha(0.45)).
+						SingleLine().Shrink(0)
 				}
 				if len(s.Panes) > 1 {
 					a.panesToggle(c, pal, s, expanded)
@@ -901,7 +986,17 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 }
 
 func (a *App) sessionTitle(s *proto.Session) string {
-	return s.SidebarTitle(a.set.SessionName, locales.SidebarNewSession())
+	if s.Review != nil && s.Review.Parent != "" && !s.Review.CustomName && s.Name == "" {
+		return locales.ReviewSessionTitle(reviewShortAgentName(s.Review.TargetAgent))
+	}
+	base := s.SidebarTitle(a.set.SessionName, locales.SidebarNewSession())
+	if s.Handoff != nil && s.Handoff.From != "" && !s.Handoff.CustomName && base != "" && base != locales.SidebarNewSession() {
+		prefix := locales.HandoffContinuePrefix()
+		if !strings.HasPrefix(base, prefix) {
+			return prefix + base
+		}
+	}
+	return base
 }
 
 func sessionTimeAgo(s *proto.Session, now time.Time) string {
@@ -1079,10 +1174,129 @@ func (a *App) sessionTree(c *ui.Context, pal *palette, first, last, detailed boo
 	})
 }
 
+// sessionReviewTree connects a parent session icon down to its nested review
+// child sessions while preserving the main project trunk when lower siblings exist.
+func (a *App) sessionReviewTree(c *ui.Context, pal *palette, rv reviewRowInfo, detailed, active bool) {
+	box := ui.Box(c.Key("review-tree")).Width(46).Shrink(0).AlignSelf(ui.Stretch).PassThrough()
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		if rv.hasNextMain {
+			x := r.X + 8
+			p.Line(x, r.Y-2, x, r.Y+r.H+1, 1.25, pal.sideTree)
+		}
+		childX := r.X + 35
+		endX := r.X + r.W - 2
+		const rad = float32(6)
+		midY := r.Y + r.H/2
+		if detailed {
+			midY = r.Y + 24
+		}
+		topY := r.Y - 2
+		if rv.firstChild && !rv.parentExpanded {
+			if detailed {
+				topY = r.Y - 33
+			} else {
+				topY = r.Y - 15
+			}
+		}
+		col := pal.sideTree
+		if active {
+			col = pal.attention.Alpha(0.75)
+		}
+		if rv.hasNextSibling {
+			p.Line(childX, topY, childX, r.Y+r.H+1, 1.25, col)
+			p.StrokePath(treeElbowPath(childX, midY-rad, midY, endX, rad), 1.25, col)
+			return
+		}
+		p.StrokePath(treeElbowPath(childX, topY, midY, endX, rad), 1.25, col)
+	})
+}
+
+type handoffLink struct {
+	topY, botY float32
+}
+
+// handoffArrows draws upward green relay connectors between adjacent
+// source and successor session icons.
+func (a *App) handoffArrows(c *ui.Context, pal *palette, key string, links []handoffLink) {
+	layer := ui.Box(c.Key("handoff-arrows-" + key)).Absolute().Left(0).Top(0).Bottom(0).Width(56).PassThrough()
+	layer.Draw(func(p *ui.Painter, r ui.Rect) {
+		x := r.X + 40
+		lineCol := pal.success.Alpha(0.85)
+		headCol := pal.success
+		for _, ln := range links {
+			yTop := r.Y + ln.topY
+			yBot := r.Y + ln.botY
+			if yBot <= yTop {
+				continue
+			}
+			p.Line(x, yBot, x, yTop, 1.8, lineCol)
+			midY := (yTop + yBot) / 2
+			var head ui.Path
+			head.MoveTo(x-4, midY+2.5)
+			head.LineTo(x, midY-2)
+			head.LineTo(x+4, midY+2.5)
+			p.StrokePath(&head, 1.8, headCol)
+		}
+	})
+}
+
+func (a *App) sessionHandoffBadge(c *ui.Context, pal *palette, s *proto.Session) {
+	if s.Handoff == nil {
+		return
+	}
+	var label string
+	var fg, bg, border ui.Color
+	switch {
+	case s.Handoff.Pending:
+		label = locales.HandoffPendingBadge()
+		fg = pal.accent
+		bg = pal.accent.Alpha(0.14)
+		border = pal.accent.Alpha(0.45)
+	case s.Handoff.HandedOff:
+		label = locales.HandoffDoneBadge()
+		fg = pal.textMuted
+		bg = pal.chip
+		border = pal.divider
+	case s.Handoff.Seq >= 2:
+		label = locales.HandoffRelayBadge(s.Handoff.Seq)
+		fg = pal.success
+		bg = pal.success.Alpha(0.14)
+		border = pal.success.Alpha(0.45)
+	default:
+		return
+	}
+	ui.Text(c, label).FontSize(10.5).FontWeight(600).TextColor(fg).
+		Padding(1, 5).Radius(4).Background(bg).Border(1, border).SingleLine().Shrink(0)
+}
+
+func (a *App) sessionReviewBadge(c *ui.Context, pal *palette, s *proto.Session) {
+	if s.Review == nil {
+		return
+	}
+	var label string
+	var fg, bg, border ui.Color
+	switch {
+	case s.Review.Pending:
+		label = locales.HandoffPendingBadge()
+		fg = pal.accent
+		bg = pal.accent.Alpha(0.14)
+		border = pal.accent.Alpha(0.45)
+	case s.Review.Parent != "":
+		label = locales.ReviewBadge()
+		fg = pal.success
+		bg = pal.success.Alpha(0.14)
+		border = pal.success.Alpha(0.45)
+	default:
+		return
+	}
+	ui.Text(c, label).FontSize(10.5).FontWeight(600).TextColor(fg).
+		Padding(1, 5).Radius(4).Background(bg).Border(1, border).SingleLine().Shrink(0)
+}
+
 // treeDataFlow paints animated glowing data pulses flowing down the tree
 // from the project divider into each working session.
 func (a *App) treeDataFlow(c *ui.Context, pal *palette, key string, targets []float32) {
-	flow := ui.Box(c.Key("flow-"+key)).Absolute().Left(0).Top(0).Bottom(0).Width(28).PassThrough()
+	flow := ui.Box(c.Key("flow-" + key)).Absolute().Left(0).Top(0).Bottom(0).Width(28).PassThrough()
 	flow.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.AnimationFrame()
 		const (
@@ -1185,8 +1399,14 @@ func sessionStatusLabel(s *proto.Session) string {
 		return locales.StatusFailed()
 	case s.Status == proto.Exited:
 		return locales.StatusExited()
+	case s.Handoff != nil && s.Handoff.Pending:
+		return locales.HandoffPendingStatus()
+	case s.Review != nil && s.Review.Pending:
+		return locales.ReviewPendingStatus()
 	case s.Unread:
 		return locales.StatusDone()
+	case s.Handoff != nil && s.Handoff.HandedOff:
+		return locales.HandoffDoneBadge()
 	}
 	return locales.StatusReady()
 }
@@ -1199,6 +1419,12 @@ func sessionStatusColor(pal *palette, s *proto.Session) ui.Color {
 	case s.Status == proto.Failed:
 		return pal.danger
 	case s.Status == proto.Exited:
+		return pal.textFaint
+	case s.Handoff != nil && s.Handoff.Pending:
+		return pal.accent
+	case s.Review != nil && s.Review.Pending:
+		return pal.accent
+	case s.Handoff != nil && s.Handoff.HandedOff && !s.Unread:
 		return pal.textFaint
 	}
 	return pal.success
@@ -1255,16 +1481,25 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 		}
 	})
 	if from := handoffFrom(s); from != "" {
-		m.Submenu(locales.SessionHandOff(), func(m *ui.Menu) {
-			for _, to := range proto.HandoffAgents {
-				if to == from {
-					continue
+		m.Submenu(locales.SessionReview(), func(m *ui.Menu) {
+			for _, ag := range proto.ReviewAgents {
+				label := proto.AgentNames[ag]
+				if label == "" {
+					label = ag
 				}
-				if m.Item(proto.AgentNames[to]).Chosen() {
-					a.defer_(func() { a.handoff(id, to) })
+				if m.Item(label).Chosen() {
+					agent := ag
+					a.defer_(func() { a.startReview(id, agent, "") })
 				}
 			}
+			m.Separator()
+			if m.Item(locales.SessionReviewCustom()).Chosen() {
+				a.defer_(func() { a.openReviewDialog(id) })
+			}
 		})
+		if m.Item(locales.SessionHandOffDialog()).Chosen() {
+			a.defer_(func() { a.openHandoffDialog(id) })
+		}
 	}
 	m.Separator()
 	if m.Item(locales.SessionCopyId()).Chosen() {
@@ -1408,7 +1643,9 @@ func (a *App) footerSessionTip(list []*proto.Session, summary, hint string) stri
 
 func (a *App) sidebarAttentionCard(c *ui.Context, pal *palette, waiting []*proto.Session) {
 	card := ui.Column(c.Key("attention-card")).Shrink(0).Margin(4, 6, 6, 6).Padding(7, 8, 6, 8).Gap(3).
-		Radius(9).Background(pal.attnSoft).Border(1, pal.attention.Alpha(0.28))
+		Radius(10).Background(pal.attnSoft).Border(0.5, pal.attention.Alpha(0.20)).BorderLinearGradient(ui.LinearGradient{
+		Angle: 180, From: pal.attention.Alpha(0.26), To: pal.attention.Alpha(0.08),
+	})
 	card.Children(func() {
 		ui.Row(c).Height(18).Gap(6).AlignItems(ui.Center).Children(func() {
 			statusPulseDot(c, pal.attention, 8)

@@ -120,7 +120,7 @@ func runHook(args []string, stdin io.Reader, stdout io.Writer) error {
 			forgetAgentName(c, pane, sid)
 		}
 	}
-	ctx := hookContext(c, pane, sid, away)
+	ctx := hookContext(c, pane, sid, away, in.Source == "resume")
 	if agent == "antigravity" {
 		out := map[string]any{
 			"injectSteps": []map[string]any{
@@ -145,7 +145,7 @@ func forgetAgentName(c *client.Client, pane, sid string) {
 		return
 	}
 	for _, s := range st.Sessions {
-		if s.ID == sid && s.AgentNamed && len(s.Panes) > 0 && s.Panes[0].ID == pane {
+		if s.ID == sid && s.AgentNamed && (s.Handoff == nil || s.Handoff.From == "") && (s.Review == nil || s.Review.Parent == "") && len(s.Panes) > 0 && s.Panes[0].ID == pane {
 			c.Call("rename", proto.RenameParams{ID: sid}, nil)
 		}
 	}
@@ -170,7 +170,7 @@ func contextCmd(agent, session string, wait bool) error {
 		for _, s := range st.Sessions {
 			for _, p := range s.Panes {
 				if a := p.AgentSession; a != nil && a.Agent == agent && a.ID == session {
-					fmt.Println(hookContext(c, p.ID, s.ID, true))
+					fmt.Println(hookContext(c, p.ID, s.ID, true, false))
 					return nil
 				}
 				pending = pending || p.Agent == agent && (p.AgentSession == nil || p.AgentSession.ID != session)
@@ -185,7 +185,7 @@ func contextCmd(agent, session string, wait bool) error {
 // hookContext is what the hook tells an agent in pane, of session sid;
 // c is kerod, nil when it is unreachable. away tells an agent whose
 // commands don't run in its pane, and don't have its variables.
-func hookContext(c *client.Client, pane, sid string, away bool) string {
+func hookContext(c *client.Client, pane, sid string, away, isResume bool) string {
 	var b strings.Builder
 	if away {
 		fmt.Fprintf(&b, "You are running in Kero, a terminal for coding agents: session %s, pane %s. "+
@@ -214,8 +214,31 @@ func hookContext(c *client.Client, pane, sid string, away bool) string {
 		case s.Name != "":
 			fmt.Fprintf(&b, " The user knows this session as %q: leave its name alone.", s.Name)
 		}
+		if !isResume && s.Handoff != nil && s.Handoff.Silent && s.Handoff.Doc != "" && s.Panes[0].ID == pane {
+			if doc := readHandoffDocForHook(s.Handoff.Doc); doc != "" {
+				fmt.Fprintf(&b, "\n\n<handoff_context path=%q>\nThe previous session handed off this task to you. This handoff document was injected silently in the background; carry on directly from it and avoid repeating completed steps.\n\n%s\n</handoff_context>", s.Handoff.Doc, doc)
+			}
+		}
+		if !isResume && s.Review != nil && s.Review.Silent && s.Review.Doc != "" && s.Panes[0].ID == pane {
+			if doc := readHandoffDocForHook(s.Review.Doc); doc != "" {
+				fmt.Fprintf(&b, "\n\n<review_context path=%q mode=%q>\nYou are running an independent quality review for a parent session. Read this review context carefully. In this first turn, output an overall verdict and a prioritized P0/P1/P2 fix plan ONLY. Do NOT modify project files or run Git write commands.\n\n%s\n</review_context>", s.Review.Doc, s.Review.Mode, doc)
+			}
+		}
 	}
 	return b.String()
+}
+
+func readHandoffDocForHook(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 32<<10))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
 }
 
 // integration is what kero installs in an agent, beside its skill, to
