@@ -474,6 +474,7 @@ func (a *App) dropTerms(h *host) {
 			a.dropTerm(id)
 		}
 	}
+	a.dropOverviewTermsFor(h)
 }
 
 // sessionsOf returns a host's sessions, in the state the app shows.

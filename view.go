@@ -334,7 +334,7 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 		for _, h := range a.hosts {
 			projects += len(a.hostGroups(h))
 		}
-		sidebarProjectSection(c.Key("tasks"), pal, projects, a.sessionCount())
+		a.sidebarProjectSection(c.Key("tasks"), pal, projects, a.sessionCount())
 		n := 0  // the rows shown, for ⌘1–9 (Ctrl+1–9 elsewhere)
 		gi := 0 // the groups shown, the first of which sits higher
 		// Where the project dragged would go, as the last frame found it;
@@ -413,7 +413,7 @@ func brandArc(c *ui.Context, pal *palette) {
 	})
 }
 
-func sidebarProjectSection(c *ui.Context, pal *palette, projects, sessions int) {
+func (a *App) sidebarProjectSection(c *ui.Context, pal *palette, projects, sessions int) {
 	title := strings.TrimSpace(strings.TrimSuffix(locales.SidebarProjects(projects), itoa(projects)))
 	count := strings.TrimSpace(strings.TrimPrefix(locales.SidebarTasks(sessions), "·"))
 	ui.Row(c).Height(28).Padding(0, 4).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -421,7 +421,24 @@ func sidebarProjectSection(c *ui.Context, pal *palette, projects, sessions int) 
 		ui.Text(c, itoa(projects)).FontSize(10.5).FontWeight(600).FontFeatures("tnum").
 			TextColor(pal.textMuted).Padding(1, 6).Radius(5).Background(pal.chip).SingleLine()
 		ui.Spacer(c)
-		ui.Text(c, count).FontSize(11.5).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine()
+		b := ui.ButtonBase(c.Key("overview-toggle")).Height(22).Padding(0, 7).Radius(6).
+			Center().Cursor(ui.CursorPointer).
+			Label(count).Tooltip(locales.OverviewToggleTip())
+		fg := pal.textFaint
+		switch {
+		case a.overview.open:
+			fg = pal.accent
+			b.Background(pal.accent.Alpha(0.14)).Border(0.5, pal.accent.Alpha(0.45))
+		case b.Hovered():
+			fg = pal.text
+			b.Background(pal.rowHover)
+		}
+		b.Children(func() {
+			ui.Text(c, count).FontSize(11.5).FontWeight(550).FontFeatures("tnum").TextColor(fg).SingleLine()
+		})
+		if b.Clicked() {
+			a.defer_(func() { a.toggleOverview() })
+		}
 	})
 }
 
@@ -863,7 +880,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 	if h.remote() && h.conn != connReady {
 		row.Opacity(0.55)
 	}
-	if (row.Pressed() || row.Clicked()) && !selected {
+	if (row.Pressed() || row.Clicked()) && (!selected || a.overview.open) {
 		a.selectSession(s.ID)
 	}
 	if row.DoubleClicked() {
@@ -1968,6 +1985,10 @@ func (a *App) workSession() *proto.Session {
 }
 
 func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
+	if a.overview.open && a.loaded {
+		a.overviewView(c, pal, bar, shown)
+		return
+	}
 	s := a.session(a.selected)
 	h := a.local()
 	if s != nil {

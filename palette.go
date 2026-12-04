@@ -466,6 +466,10 @@ func (a *App) shortcuts(c *ui.Context) {
 	if a.pal.open || a.picker.open || a.confirm != nil || a.wtAsk != nil || a.handoffAsk != nil || a.reviewAsk != nil {
 		return
 	}
+	if a.overview.open && a.renaming == "" && a.renamingProject == "" && c.Shortcut(0, ui.KeyEscape) {
+		a.closeOverview()
+		return
+	}
 	keys := []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9}
 	for i, k := range keys {
 		if c.Shortcut(ui.Cmd, k) {

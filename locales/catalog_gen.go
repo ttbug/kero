@@ -7275,3 +7275,93 @@ func SetImageLimitDetail() string { return In(i18n.Locale()).SetImageLimitDetail
 func (msgs Messages) SetImageLimitDetail() string {
 	return Catalog.Format(msgs.locale, "setImageLimitDetail", nil)
 }
+
+// OverviewTitle says "Mission Control."
+// in the language the app shows.
+func OverviewTitle() string { return In(i18n.Locale()).OverviewTitle() }
+
+// OverviewTitle says "Mission Control."
+// in the language of msgs.
+func (msgs Messages) OverviewTitle() string {
+	return Catalog.Format(msgs.locale, "overviewTitle", nil)
+}
+
+// OverviewActiveCount says "{count, plural, one {# active session} other {# active sessions}}"
+// in the language the app shows.
+func OverviewActiveCount(count int) string { return In(i18n.Locale()).OverviewActiveCount(count) }
+
+// OverviewActiveCount says "{count, plural, one {# active session} other {# active sessions}}"
+// in the language of msgs.
+func (msgs Messages) OverviewActiveCount(count int) string {
+	return Catalog.Format(msgs.locale, "overviewActiveCount", map[string]any{"count": count})
+}
+
+// OverviewSubtitle says "Live multi-agent terminal snapshots · zero background PTY reflow · click any card to jump in"
+// in the language the app shows.
+func OverviewSubtitle() string { return In(i18n.Locale()).OverviewSubtitle() }
+
+// OverviewSubtitle says "Live multi-agent terminal snapshots · zero background PTY reflow · click any card to jump in"
+// in the language of msgs.
+func (msgs Messages) OverviewSubtitle() string {
+	return Catalog.Format(msgs.locale, "overviewSubtitle", nil)
+}
+
+// OverviewReturn says "Back to Terminal"
+// in the language the app shows.
+func OverviewReturn() string { return In(i18n.Locale()).OverviewReturn() }
+
+// OverviewReturn says "Back to Terminal"
+// in the language of msgs.
+func (msgs Messages) OverviewReturn() string {
+	return Catalog.Format(msgs.locale, "overviewReturn", nil)
+}
+
+// OverviewEnter says "Open ↵"
+// in the language the app shows.
+func OverviewEnter() string { return In(i18n.Locale()).OverviewEnter() }
+
+// OverviewEnter says "Open ↵"
+// in the language of msgs.
+func (msgs Messages) OverviewEnter() string {
+	return Catalog.Format(msgs.locale, "overviewEnter", nil)
+}
+
+// OverviewPanesBadge says "{count, plural, one {# pane} other {# panes}}"
+// in the language the app shows.
+func OverviewPanesBadge(count int) string { return In(i18n.Locale()).OverviewPanesBadge(count) }
+
+// OverviewPanesBadge says "{count, plural, one {# pane} other {# panes}}"
+// in the language of msgs.
+func (msgs Messages) OverviewPanesBadge(count int) string {
+	return Catalog.Format(msgs.locale, "overviewPanesBadge", map[string]any{"count": count})
+}
+
+// OverviewToggleTip says "Session overview (Mission Control)"
+// in the language the app shows.
+func OverviewToggleTip() string { return In(i18n.Locale()).OverviewToggleTip() }
+
+// OverviewToggleTip says "Session overview (Mission Control)"
+// in the language of msgs.
+func (msgs Messages) OverviewToggleTip() string {
+	return Catalog.Format(msgs.locale, "overviewToggleTip", nil)
+}
+
+// OverviewEmpty says "No active sessions yet"
+// in the language the app shows.
+func OverviewEmpty() string { return In(i18n.Locale()).OverviewEmpty() }
+
+// OverviewEmpty says "No active sessions yet"
+// in the language of msgs.
+func (msgs Messages) OverviewEmpty() string {
+	return Catalog.Format(msgs.locale, "overviewEmpty", nil)
+}
+
+// OverviewConnecting says "Loading snapshot…"
+// in the language the app shows.
+func OverviewConnecting() string { return In(i18n.Locale()).OverviewConnecting() }
+
+// OverviewConnecting says "Loading snapshot…"
+// in the language of msgs.
+func (msgs Messages) OverviewConnecting() string {
+	return Catalog.Format(msgs.locale, "overviewConnecting", nil)
+}

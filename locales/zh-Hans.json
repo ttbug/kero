@@ -737,5 +737,28 @@
   "setShortcutGlobal": "在任何应用中都可用",
   "commonUnlimited": "无限制",
   "setImageLimit": "图片上限",
-  "setImageLimitDetail": "每个窗格中程序显示的图片最多占用多少。"
+  "setImageLimitDetail": "每个窗格中程序显示的图片最多占用多少。",
+  "overviewTitle": "Mission Control.",
+  "overviewActiveCount": "{count} 个活跃会话",
+  "@overviewActiveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "overviewSubtitle": "多 Agent 实时终端快照 · 后台 PTY 零重排 · 点击任意卡片直达终端",
+  "overviewReturn": "返回当前终端",
+  "overviewEnter": "进入 ↵",
+  "overviewPanesBadge": "{count} 分屏",
+  "@overviewPanesBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "overviewToggleTip": "会话卡片总览（Mission Control）",
+  "overviewEmpty": "当前没有活跃会话",
+  "overviewConnecting": "正在加载终端快照…"
 }

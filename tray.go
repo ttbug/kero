@@ -128,6 +128,7 @@ func (a *App) showWindow() {
 // terminals and pages, which a window made anew attaches again.
 func (a *App) windowClosed() {
 	a.winOpen, a.focused = false, false
+	a.closeOverview()
 	for id := range a.terms {
 		a.dropTerm(id)
 	}

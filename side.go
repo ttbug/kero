@@ -200,7 +200,7 @@ const minCards = 420
 // rightShown tells that the right sidebar shows, or comes: shown, and the
 // window wide enough for it, or shown anyway.
 func (a *App) rightShown() bool {
-	return a.prefs.Side != "" && (!a.side.crowded || a.side.forced)
+	return !a.overview.open && a.prefs.Side != "" && (!a.side.crowded || a.side.forced)
 }
 
 // viewOf is what a session's viewer shows, nil while it is closed.

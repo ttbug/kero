@@ -737,5 +737,28 @@
   "setShortcutGlobal": "どのアプリでも使えます",
   "commonUnlimited": "無制限",
   "setImageLimit": "画像の上限",
-  "setImageLimitDetail": "各ペインでプログラムが表示する画像が占める最大量。"
+  "setImageLimitDetail": "各ペインでプログラムが表示する画像が占める最大量。",
+  "overviewTitle": "Mission Control.",
+  "overviewActiveCount": "{count} 件のアクティブなセッション",
+  "@overviewActiveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "overviewSubtitle": "マルチエージェントのリアルタイムスナップショット · バックグラウンド PTY リフローなし · カードをクリックして移動",
+  "overviewReturn": "ターミナルに戻る",
+  "overviewEnter": "開く ↵",
+  "overviewPanesBadge": "{count} 分割",
+  "@overviewPanesBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "overviewToggleTip": "セッション一覧（Mission Control）",
+  "overviewEmpty": "アクティブなセッションはまだありません",
+  "overviewConnecting": "スナップショットを読み込み中…"
 }

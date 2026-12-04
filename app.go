@@ -179,10 +179,11 @@ type App struct {
 	peek         peek // the image a path Command hovers shows
 	// from is the host whose program asked for the action being run (kero
 	// do), nil for the user's.
-	from   *host
-	picker folderPicker // the folders of a host, to open a project in
-	side   sideState    // the side panel, beside a session's panes
-	quick  quickTerm    // the terminal the global shortcut drops down
+	from     *host
+	picker   folderPicker  // the folders of a host, to open a project in
+	side     sideState     // the side panel, beside a session's panes
+	quick    quickTerm     // the terminal the global shortcut drops down
+	overview overviewState // Mission Control tiled session overview
 }
 
 // confirmation is a question the app asks before something it cannot undo.
@@ -370,6 +371,7 @@ func (a *App) setState(h *host, st proto.State) {
 			a.dropTerm(id)
 		}
 	}
+	a.pruneOverviewTerms()
 	for id := range a.webs {
 		if !live[id] {
 			a.dropWeb(id)
@@ -621,6 +623,9 @@ func (a *App) selectSession(id string) {
 	}
 	changed := a.selected != id
 	a.selected = id
+	if a.overview.open {
+		a.closeOverview()
+	}
 	s := a.session(id)
 	for _, p := range s.Panes {
 		a.ensureTerm(p.ID)
@@ -641,7 +646,7 @@ func (a *App) selectSession(id string) {
 // stops being the active one, so the window's focus has to tell
 // elsewhere.
 func (a *App) watching(id string) bool {
-	return id != "" && id == a.selected && a.active && a.focused
+	return !a.overview.open && id != "" && id == a.selected && a.active && a.focused
 }
 
 // reportView tells each host's kerod which of its sessions the user looks
@@ -1050,6 +1055,7 @@ func (a *App) apply(s settings.Settings, save bool) error {
 		}
 		retune(e.term)
 	}
+	a.retuneOverviewTerms(font, themes, old.MinContrast != s.MinContrast)
 	if t := a.quickTermFor(a.quick.pane); t != nil {
 		if anew {
 			a.dropQuick()

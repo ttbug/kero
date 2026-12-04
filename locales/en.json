@@ -1326,5 +1326,28 @@
   "setShortcutGlobal": "Works in every app",
   "commonUnlimited": "Unlimited",
   "setImageLimit": "Image Limit",
-  "setImageLimitDetail": "The most the images programs show take in a pane."
+  "setImageLimitDetail": "The most the images programs show take in a pane.",
+  "overviewTitle": "Mission Control.",
+  "overviewActiveCount": "{count, plural, one {# active session} other {# active sessions}}",
+  "@overviewActiveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "overviewSubtitle": "Live multi-agent terminal snapshots · zero background PTY reflow · click any card to jump in",
+  "overviewReturn": "Back to Terminal",
+  "overviewEnter": "Open ↵",
+  "overviewPanesBadge": "{count, plural, one {# pane} other {# panes}}",
+  "@overviewPanesBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "overviewToggleTip": "Session overview (Mission Control)",
+  "overviewEmpty": "No active sessions yet",
+  "overviewConnecting": "Loading snapshot…"
 }
