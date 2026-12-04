@@ -71,6 +71,7 @@ var (
 	archiveIcon      = icon(`<rect x="2" y="3" width="12" height="3" rx="1"/><path d="M3 6v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.5 9h3"/>`)
 	reviewShieldIcon = icon(`<path d="M8 2.1L3.3 4.1v3.7c0 3.1 2 5.4 4.7 6.3 2.7-.9 4.7-3.2 4.7-6.3V4.1L8 2.1z"/><path d="M5.9 8.1l1.5 1.5 2.9-3"/>`)
 	reviewPlanIcon   = icon(`<path d="M4.2 2.2h5.1l2.5 2.5v9.1a1 1 0 0 1-1 1H4.2a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1z"/><path d="M9.2 2.2v2.6h2.6"/><path d="M5.4 7.7h5.2M5.4 10.3h5.2M5.4 12.8h3.4"/>`)
+	wheelIcon        = icon(`<circle cx="8" cy="8" r="5.2" stroke-width="1.45"/><circle cx="8" cy="8" r="2.0" fill="currentColor" stroke="none"/>`)
 )
 
 // programIcons are the logos of programs a pane may run, by the name kerod

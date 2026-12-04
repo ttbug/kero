@@ -151,6 +151,7 @@ type App struct {
 	wtAsk      *worktreeAsk
 	handoffAsk *handoffDialog
 	reviewAsk  *reviewDialog
+	wheel      *wheelState
 	// endedAll shows all of the sidebar's Ended; skillMissing tells, as
 	// of skillsAt, that no kind of agent has Kero's skill (ended.go).
 	endedAll     bool
@@ -623,6 +624,7 @@ func (a *App) selectSession(id string) {
 	}
 	changed := a.selected != id
 	a.selected = id
+	a.wheel = nil
 	if a.overview.open {
 		a.closeOverview()
 	}
@@ -1317,13 +1319,8 @@ func (a *App) newSession(projectID string) {
 	a.newSessionOn(h, projectID)
 }
 
-// newSessionOn starts a session on a host, in a project of its, "" for
-// the one of the session shown there, else the first.
-func (a *App) newSessionOn(h *host, projectID string) {
-	if h.cl == nil {
-		return
-	}
-	p := proto.CreateParams{Project: projectID}
+func (a *App) newSessionParams(h *host, projectID string, command []string) proto.CreateParams {
+	p := proto.CreateParams{Project: projectID, Command: slices.Clone(command)}
 	if cur := a.session(a.selected); cur != nil && a.hostOf(cur.ID) == h {
 		if projectID == "" || cur.Project == projectID {
 			p.Project, p.After = cur.Project, cur.ID
@@ -1334,7 +1331,7 @@ func (a *App) newSessionOn(h *host, projectID string) {
 		p.Cols, p.Rows = cur.Cols, cur.Rows
 	}
 	home := proto.Home()
-	if h.remote() {
+	if h != nil && h.remote() {
 		home = "~" // the host's, as kerod there takes it
 	}
 	switch a.set.NewSessionDir {
@@ -1342,17 +1339,30 @@ func (a *App) newSessionOn(h *host, projectID string) {
 		p.Dir = home
 	case "custom":
 		p.Dir = home
-		if !h.remote() {
+		if h == nil || !h.remote() {
 			dir := expandHome(a.set.NewSessionPath)
 			if isDir, err := isDir(dir); isDir || err != nil && !errors.Is(err, os.ErrNotExist) {
 				p.Dir = dir
 			}
 		}
 	}
-	if p.Project == "" && len(a.projectsOf(h)) == 0 && a.set.NewSessionDir != "custom" {
+	if p.Project == "" && h != nil && len(a.projectsOf(h)) == 0 && a.set.NewSessionDir != "custom" {
 		p.Dir = home
 	}
-	a.create(h, p, "")
+	return p
+}
+
+// newSessionOn starts a session on a host, in a project of its, "" for
+// the one of the session shown there, else the first.
+func (a *App) newSessionOn(h *host, projectID string) {
+	a.newSessionOnWithCommand(h, projectID, "", nil)
+}
+
+func (a *App) newSessionOnWithCommand(h *host, projectID, expand string, command []string) {
+	if h == nil || h.cl == nil {
+		return
+	}
+	a.create(h, a.newSessionParams(h, projectID, command), expand)
 }
 
 // expandHome makes a path of ~/… this machine's home's.

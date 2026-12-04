@@ -760,5 +760,7 @@
   },
   "overviewToggleTip": "セッション一覧（Mission Control）",
   "overviewEmpty": "アクティブなセッションはまだありません",
-  "overviewConnecting": "スナップショットを読み込み中…"
+  "overviewConnecting": "スナップショットを読み込み中…",
+  "wheelShell": "Shell",
+  "wheelLaunch": "起動 ↵"
 }

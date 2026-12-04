@@ -134,7 +134,7 @@ func (a *App) view(c *ui.Context) {
 	row.Children(func() {
 		w := a.chrome.sideW
 		side := ui.Row(c).Width(w).Shrink(0).AlignItems(ui.Stretch).ClipX()
-		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && !a.picker.open && (a.confirm == nil || !a.confirm.open) && (a.handoffAsk == nil || !a.handoffAsk.open) && (a.reviewAsk == nil || !a.reviewAsk.open) {
+		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && !a.picker.open && (a.confirm == nil || !a.confirm.open) && (a.handoffAsk == nil || !a.handoffAsk.open) && (a.reviewAsk == nil || !a.reviewAsk.open) && (a.wheel == nil || !a.wheel.open) {
 			if files := side.DroppedFiles(); len(files) > 0 {
 				go a.openProjectDirs(h, h.cl, slices.Clone(files), true)
 			}
@@ -183,6 +183,7 @@ func (a *App) view(c *ui.Context) {
 	a.worktreeView(c, pal)
 	a.handoffView(c, pal)
 	a.reviewView(c, pal)
+	a.wheelView(c, pal)
 	// A preview that showed no more fades in anew next time.
 	if !a.previewShown {
 		a.previewKey = ""
@@ -605,15 +606,21 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 					a.confirmCloseProject(g)
 				}
 			}
-			add := ui.ButtonBase(c.Key("add")).Size(22, 22).Radius(6).Center().
-				TextColor(pal.textMuted).
+			addRef := a.paneRef("add-" + key)
+			add := ui.ButtonBase(c.Key("add")).Size(22, 22).Radius(6).Center().Bind(addRef).
 				Label(locales.NewSessionIn(g.project.Name)).Tooltip(locales.ActionNewSession())
-			if add.Hovered() {
+			switch {
+			case a.wheel != nil && a.wheel.open && a.wheel.projectKey == key:
+				add.Background(pal.accent.Alpha(0.16)).Border(0.5, pal.accent.Alpha(0.45)).TextColor(pal.accent)
+			case add.Hovered():
 				add.Background(pal.rowHover).Border(0.5, pal.divider).TextColor(pal.text)
+			default:
+				add.Background(pal.chip).TextColor(pal.textMuted)
 			}
-			add.Children(func() { ui.Icon(c, plusIcon).Size(12, 12) })
+			add.Children(func() { ui.Icon(c, wheelIcon).Size(13, 13) })
 			if add.Clicked() {
-				a.newSessionOn(g.host, id)
+				rect := addRef.Bounds(c)
+				a.defer_(func() { a.openWheel(g.host, id, key, g.project.Name, rect) })
 			}
 		})
 		if collapsed {
@@ -937,21 +944,28 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		iconWrap.Children(func() {
 			iconBox := ui.Box(c).Size(26, 26).Radius(7).Center().Background(iconBg).Border(0.5, iconBorder)
 			if pulse.active {
+				agent := s.Pane.Agent
+				if agent == "" {
+					if fp := s.FocusPane(); fp != nil {
+						agent = fp.Agent
+					}
+				}
+				glowCol := agentGlowColor(pal, agent)
 				iconBox.Draw(func(p *ui.Painter, r ui.Rect) {
 					p.AnimationFrame()
 					glow := treeFlowArrivalGlow(float64(p.Now().UnixMilli())/1000.0, pulse.idx, pulse.midY)
 					if glow <= 0.001 {
 						return
 					}
-					hi := pal.accent.Mix(ui.Hex("#ffffff"), 0.55)
+					hi := glowCol.Mix(ui.Hex("#ffffff"), 0.55)
 					outerAlpha, innerAlpha, fillAlpha, rimAlpha := float32(0.32), float32(0.40), float32(0.13), float32(0.75)
 					if pal.dark {
 						outerAlpha, innerAlpha, fillAlpha, rimAlpha = 0.45, 0.60, 0.18, 0.85
 					}
-					p.Shadow(r, 7, 0, 0, 8+4*glow, 0.5+1.0*glow, pal.accent.Alpha(outerAlpha*glow))
-					p.Shadow(r, 7, 0, 0, 3+2*glow, 0.5*glow, pal.accent.Alpha(innerAlpha*glow))
-					p.Fill(r, pal.accent.Alpha(fillAlpha*glow), 7)
-					p.Stroke(r, pal.accent.Alpha(rimAlpha*glow), 7, 1.25)
+					p.Shadow(r, 7, 0, 0, 8+4*glow, 0.5+1.0*glow, glowCol.Alpha(outerAlpha*glow))
+					p.Shadow(r, 7, 0, 0, 3+2*glow, 0.5*glow, glowCol.Alpha(innerAlpha*glow))
+					p.Fill(r, glowCol.Alpha(fillAlpha*glow), 7)
+					p.Stroke(r, glowCol.Alpha(rimAlpha*glow), 7, 1.25)
 					if spec := glow * glow; spec > 0.05 {
 						p.Stroke(r, hi.Alpha(0.55*spec), 7, 0.75)
 					}

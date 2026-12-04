@@ -7365,3 +7365,23 @@ func OverviewConnecting() string { return In(i18n.Locale()).OverviewConnecting()
 func (msgs Messages) OverviewConnecting() string {
 	return Catalog.Format(msgs.locale, "overviewConnecting", nil)
 }
+
+// WheelShell says "Shell"
+// in the language the app shows.
+func WheelShell() string { return In(i18n.Locale()).WheelShell() }
+
+// WheelShell says "Shell"
+// in the language of msgs.
+func (msgs Messages) WheelShell() string {
+	return Catalog.Format(msgs.locale, "wheelShell", nil)
+}
+
+// WheelLaunch says "Launch ↵"
+// in the language the app shows.
+func WheelLaunch() string { return In(i18n.Locale()).WheelLaunch() }
+
+// WheelLaunch says "Launch ↵"
+// in the language of msgs.
+func (msgs Messages) WheelLaunch() string {
+	return Catalog.Format(msgs.locale, "wheelLaunch", nil)
+}

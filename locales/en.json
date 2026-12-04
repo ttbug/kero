@@ -1349,5 +1349,7 @@
   },
   "overviewToggleTip": "Session overview (Mission Control)",
   "overviewEmpty": "No active sessions yet",
-  "overviewConnecting": "Loading snapshot…"
+  "overviewConnecting": "Loading snapshot…",
+  "wheelShell": "Shell",
+  "wheelLaunch": "Launch ↵"
 }

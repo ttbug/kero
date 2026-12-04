@@ -364,6 +364,136 @@ func TestSidebarPulseArrivalIconGlow(t *testing.T) {
 	}
 }
 
+func TestAgentGlowColorMatchesWheel(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pal  *palette
+	}{
+		{"dark", &darkPalette},
+		{"light", &lightPalette},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			items := wheelItems(tc.pal)
+			for _, item := range items {
+				if got := agentGlowColor(tc.pal, item.id); got != item.accent {
+					t.Errorf("agentGlowColor(%s, %q) = %v, want wheel accent %v", tc.name, item.id, got, item.accent)
+				}
+			}
+			if agentGlowColor(tc.pal, "agy") != agentGlowColor(tc.pal, "antigravity") {
+				t.Errorf("agy alias color differs from antigravity")
+			}
+			if agentGlowColor(tc.pal, "claude") == agentGlowColor(tc.pal, "codex") {
+				t.Errorf("claude and codex should have distinct glow colors")
+			}
+			if agentGlowColor(tc.pal, "codex") == agentGlowColor(tc.pal, "antigravity") {
+				t.Errorf("codex and antigravity should have distinct glow colors")
+			}
+		})
+	}
+}
+
+func TestSidebarPulseArrivalPerAgentColors(t *testing.T) {
+	abs := func(v int) int {
+		if v < 0 {
+			return -v
+		}
+		return v
+	}
+
+	for _, dark := range []bool{true, false} {
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		t.Run(mode, func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			a.st.Projects = []proto.Project{{ID: "p1", Name: "agents", Dir: "/tmp/agents"}}
+			a.st.Sessions = []proto.Session{
+				{ID: "s1", Project: "p1", Name: "Claude 任务", Pane: proto.Pane{Shell: "zsh", Agent: "claude", Status: proto.Idle}},
+				{ID: "s2", Project: "p1", Name: "Codex 任务", Pane: proto.Pane{Shell: "zsh", Agent: "codex", Status: proto.Idle}},
+				{ID: "s3", Project: "p1", Name: "OpenCode 任务", Pane: proto.Pane{Shell: "zsh", Agent: "opencode", Status: proto.Idle}},
+				{ID: "s4", Project: "p1", Name: "Antigravity 任务", Pane: proto.Pane{Shell: "zsh", Agent: "antigravity", Process: "antigravity", Status: proto.Idle}},
+			}
+			a.selected = ""
+			tt := ui.NewTester(a.view, 1100, 700)
+			tt.SetDark(dark)
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+
+			names := []string{"Claude 任务", "Codex 任务", "OpenCode 任务", "Antigravity 任务"}
+			type pt struct{ x, y int }
+			var samplePts []pt
+			var idleCols []color.RGBA
+			idleImg := tt.Image()
+			for _, name := range names {
+				r, ok := tt.Find(name)
+				if !ok {
+					t.Fatalf("missing row %q", name)
+				}
+				rightX := int(r.X) - 8
+				cy := int(r.Y) + 2 + 13
+				p := pt{rightX + 2, cy}
+				samplePts = append(samplePts, p)
+				idleCols = append(idleCols, idleImg.RGBAAt(p.x, p.y))
+			}
+
+			for i := range a.st.Sessions {
+				a.st.Sessions[i].Status = proto.Working
+			}
+			tt.Frame()
+
+			type peakDelta struct {
+				sR, sG, sB int // signed delta relative to idle baseline
+				sum        int
+			}
+			peaks := make([]peakDelta, len(names))
+			bestFrameSum := 0
+			for step := range 30 {
+				if step > 0 {
+					tt.Advance(50 * time.Millisecond)
+					tt.Frame()
+				}
+				img := tt.Image()
+				frameSum := 0
+				for i, p := range samplePts {
+					c := img.RGBAAt(p.x, p.y)
+					b := idleCols[i]
+					sR, sG, sB := int(c.R)-int(b.R), int(c.G)-int(b.G), int(c.B)-int(b.B)
+					sum := abs(sR) + abs(sG) + abs(sB)
+					frameSum += sum
+					if sum > peaks[i].sum {
+						peaks[i] = peakDelta{sR, sG, sB, sum}
+					}
+				}
+				if frameSum > bestFrameSum {
+					bestFrameSum = frameSum
+					shot(t, tt, "sidebar-pulse-per-agent-"+mode)
+				}
+			}
+
+			for i, name := range names {
+				if peaks[i].sum < 15 {
+					t.Fatalf("%s did not glow cleanly: peak=%+v", name, peaks[i])
+				}
+			}
+			// Claude (#d97757): warm orange-red shifts Red higher relative to Blue in both dark and light modes.
+			if !(peaks[0].sR > peaks[0].sB) {
+				t.Errorf("Claude peak delta %+v does not shift warm/red vs blue", peaks[0])
+			}
+			// Codex (#67e8f9 / #06b6d4): cyan shifts Green & Blue higher relative to Red.
+			if !(peaks[1].sG > peaks[1].sR && peaks[1].sB > peaks[1].sR) {
+				t.Errorf("Codex peak delta %+v does not shift cyan vs red", peaks[1])
+			}
+			// OpenCode (#8b5cf6): violet shifts Blue & Red higher relative to Green.
+			if !(peaks[2].sB > peaks[2].sG && peaks[2].sR > peaks[2].sG) {
+				t.Errorf("OpenCode peak delta %+v does not shift purple vs green", peaks[2])
+			}
+		})
+	}
+}
+
 // Clicking a project card's Files & Diff or Files row opens the corresponding
 // right sidebar tab, switching to that project's session when needed; folding
 // the project hides the row.

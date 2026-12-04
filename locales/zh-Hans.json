@@ -760,5 +760,7 @@
   },
   "overviewToggleTip": "会话卡片总览（Mission Control）",
   "overviewEmpty": "当前没有活跃会话",
-  "overviewConnecting": "正在加载终端快照…"
+  "overviewConnecting": "正在加载终端快照…",
+  "wheelShell": "Shell",
+  "wheelLaunch": "启动 ↵"
 }

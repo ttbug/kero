@@ -463,7 +463,7 @@ func confirmDialog(c *ui.Context, pal *palette, pending **confirmation) bool {
 
 // shortcuts are the window's keys that no menu item has.
 func (a *App) shortcuts(c *ui.Context) {
-	if a.pal.open || a.picker.open || a.confirm != nil || a.wtAsk != nil || a.handoffAsk != nil || a.reviewAsk != nil {
+	if a.pal.open || a.picker.open || a.confirm != nil || a.wtAsk != nil || a.handoffAsk != nil || a.reviewAsk != nil || a.wheel != nil {
 		return
 	}
 	if a.overview.open && a.renaming == "" && a.renamingProject == "" && c.Shortcut(0, ui.KeyEscape) {
