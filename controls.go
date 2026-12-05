@@ -126,7 +126,7 @@ func menuSpot(c *ui.Context, key string, b ui.Rect, at, n int) (ui.Element, floa
 
 // menuPanel styles a menu: rounded, lifted off the window.
 func menuPanel(panel ui.Element, pal *palette) ui.Element {
-	return menu(panel.Padding(menuPad).Radius(13), pal)
+	return menu(panel.Padding(menuPad).Radius(radXL), pal)
 }
 
 // menuItem styles an item of a menu: a check by the current one, and the
@@ -136,7 +136,7 @@ func menuItem(c *ui.Context, item ui.Element, label string, current bool, pal *p
 }
 
 func menuRow(c *ui.Context, item ui.Element, label string, current, highlighted bool, pal *palette) {
-	item.Height(menuItemH).Padding(0, 12, 0, 6).Gap(5).Radius(7).AlignItems(ui.Center)
+	item.Height(menuItemH).Padding(0, 12, 0, 6).Gap(5).Radius(radSM).AlignItems(ui.Center)
 	fg := pal.text
 	if highlighted {
 		item.Background(pal.accent)
@@ -281,18 +281,18 @@ func (a *App) searchPopup(c *ui.Context, key, value string, options []string, wi
 
 // field styles a text field's frame, around its input.
 func field(c *ui.Context, frame ui.Element, focused bool, pal *palette) ui.Element {
-	frame.Height(controlH+2).Padding(0, 8).Gap(6).Radius(7).AlignItems(ui.Center)
-	stroke := ui.RGBA(0, 0, 0, 0.13)
-	bg := ui.Hex("#ffffff")
+	frame.Height(controlH+2).Padding(0, 8).Gap(6).Radius(radSM).AlignItems(ui.Center)
+	stroke := ui.RGBA(20, 24, 40, 0.10)
+	bg := ui.RGBA(255, 255, 255, 0.78)
 	if pal.dark {
-		stroke, bg = ui.RGBA(255, 255, 255, 0.13), ui.RGBA(255, 255, 255, 0.06)
+		stroke, bg = ui.RGBA(255, 255, 255, 0.10), ui.RGBA(255, 255, 255, 0.055)
 	}
-	frame.Background(bg).InsetShadow(0, 0, 0, 1, stroke)
 	glow := frame.Animate("glow", b2f(focused), 120*time.Millisecond)
 	if glow > 0 {
-		frame.Shadow(0, 0, 0, 3.5*glow, pal.accent.Alpha(0.32*glow)).InsetShadow(0, 0, 0, 1, pal.accent.Alpha(0.75*glow))
+		stroke = stroke.Mix(pal.accent.Alpha(0.65), glow)
+		frame.Shadow(0, 0, 0, 2.5*glow, pal.accent.Alpha(0.22*glow))
 	}
-	return frame
+	return frame.Background(bg).InsetShadow(0, 0, 0, 0.5, stroke)
 }
 
 // textField edits *value in a field, returning its input, for

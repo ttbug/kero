@@ -3,31 +3,48 @@ package main
 import (
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
 
-// Surfaces stand out by their color and an edge, crisp, on whole pixels.
-// In the light, the edge is a small soft shadow and no line, but for the
-// panes', a hairline (paned); in the dark,
-// where shadows hardly show, a hairline a little lighter than the
-// surface, over a dark shadow, as a lit edge. These are kero's levels.
+// frostedSurface paints a restrained translucent backdrop blur with a tinted
+// overlay, falling back to an opaque fill when ReduceTransparency is enabled.
+type frostedSurface struct {
+	blur   float32
+	tint   ui.Color
+	opaque ui.Color
+}
 
-// raised lifts a surface off what is under it a little: the card, the
-// selected row, buttons.
-func raised(e ui.Element, pal *palette) ui.Element {
-	if pal.dark {
-		return darkShadow(litEdge(e, pal))
+func (f frostedSurface) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	if p.Preferences().ReduceTransparency {
+		col := f.opaque
+		if col == (ui.Color{}) {
+			col = f.tint.Alpha(1)
+		}
+		p.FillRadii(box, radii, col)
+		return
 	}
-	return e.Shadow(0, 1, 2, 0, pal.cardShadow).Shadow(0, 1, 6, 0, pal.cardShadow2)
+	if f.blur > 0 {
+		glass.Blur{Radius: f.blur}.PaintMaterial(p, box, radii)
+	}
+	p.FillRadii(box, radii, f.tint)
+}
+
+// Surfaces stand out by tonal fills and whisper-thin 0.5px hairlines:
+// flat, calm, and gently translucent over the window wash.
+
+// raised gives preview swatches and thumbnails a flat hairline edge.
+func raised(e ui.Element, pal *palette) ui.Element {
+	return paned(e, pal)
 }
 
 // paned edges a pane's card and the settings' card, flat and translucent on
 // the wash with a whisper-thin hairline and no heavy drop shadow.
 func paned(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return e.Border(0.5, pal.text.Alpha(0.055))
+		return e.Border(0.5, pal.text.Alpha(0.06))
 	}
-	return e.Border(0.5, ui.RGBA(20, 24, 40, 0.055))
+	return e.Border(0.5, ui.RGBA(20, 24, 40, 0.06))
 }
 
 // panedAt edges a pane card in a split layout, receding unfocused panes with
@@ -35,89 +52,65 @@ func paned(e ui.Element, pal *palette) ui.Element {
 func panedAt(e ui.Element, pal *palette, focused, multi bool) ui.Element {
 	if multi && !focused {
 		if pal.dark {
-			return e.Border(0.5, pal.text.Alpha(0.03))
+			return e.Border(0.5, pal.text.Alpha(0.035))
 		}
-		return e.Border(0.5, ui.RGBA(20, 24, 40, 0.03))
+		return e.Border(0.5, ui.RGBA(20, 24, 40, 0.035))
 	}
 	if multi && focused {
 		if pal.dark {
-			return e.Border(0.5, pal.text.Alpha(0.075))
+			return e.Border(0.5, pal.text.Alpha(0.11))
 		}
-		return e.Border(0.5, ui.RGBA(20, 24, 40, 0.07))
+		return e.Border(0.5, ui.RGBA(20, 24, 40, 0.09))
 	}
 	return paned(e, pal)
 }
 
-// sideCardSurface styles a sidebar project group card as a flat, translucent
-// surface with a soft hairline border.
+// sideCardSurface keeps sidebar project group cards borderless with an
+// ultra-light tonal tint over the sidebar surface.
 func sideCardSurface(e ui.Element, pal *palette, active bool) ui.Element {
-	if active {
-		return e.Border(0.5, pal.accent.Alpha(0.16))
-	}
-	return e.Border(0.5, pal.sideCardBorder)
+	return e
 }
 
-// chosen styles the selected row of a list flatly with a soft hairline.
+// chosen styles the selected row of a list flatly by tonal fill alone.
 func chosen(e ui.Element, pal *palette) ui.Element {
-	return e.Border(0.5, pal.rowSelBorder)
+	return e
 }
 
-// menu lifts a menu as macOS 27 does, measured from its own: a fill a
-// shade off white, lighter at the top; a dark hairline, a pixel of about
-// 30% black, with a pixel of white inside it top and bottom; and a soft
-// shadow, a little
-// below, darkening what is under the menu's edge by about 9% at its sides
-// and 16% under it, gone some 9 DIPs out.
+// menu lifts a menu gently over the window with a subtle frosted glass surface,
+// a crisp 0.5px hairline, and a single diffused shadow.
 func menu(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return e.Background(pal.popover).InsetShadow(0, 0, 0, 1, ui.RGBA(255, 255, 255, 0.12)).
-			Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.25)).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, 0.4))
+		return e.Material(frostedSurface{blur: 14, tint: pal.popoverGlass, opaque: pal.popover}).
+			Border(0.5, pal.text.Alpha(0.09)).
+			Shadow(0, 6, 18, -2, ui.RGBA(0, 0, 0, 0.28))
 	}
-	return e.LinearGradient(ui.LinearGradient{Angle: 180, From: ui.Hex("#fbfbfb"), To: ui.Hex("#f4f4f5")}).
-		InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.9)).InsetShadow(0, -1, 0, 0, ui.RGBA(255, 255, 255, 0.9)).
-		InsetShadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.3)).
-		Shadow(0, 5, 10, 0, ui.RGBA(0, 0, 0, 0.22))
+	return e.Material(frostedSurface{blur: 14, tint: pal.popoverGlass, opaque: pal.popover}).
+		Border(0.5, ui.RGBA(20, 24, 40, 0.08)).
+		Shadow(0, 6, 16, -2, ui.RGBA(20, 24, 40, 0.12))
 }
 
-// floating lifts a surface above the window: the palette, dialogs.
+// floating lifts a surface above the window: the palette, dialogs, find bar.
 func floating(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return darkShadow(e.Border(0.75, pal.text.Alpha(0.10)).BorderLinearGradient(ui.LinearGradient{
-			Angle: 180, From: pal.text.Alpha(0.15), To: pal.text.Alpha(0.035),
-		}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.06))).Shadow(0, 16, 40, 0, pal.floatShadow)
+		return e.Material(frostedSurface{blur: 14, tint: pal.popoverGlass, opaque: pal.popover}).
+			Border(0.5, pal.text.Alpha(0.09)).
+			Shadow(0, 12, 32, -4, ui.RGBA(0, 0, 0, 0.34))
 	}
-	return e.Border(0.5, ui.RGBA(0, 0, 0, 0.06)).
-		InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.9)).
-		Shadow(0, 2, 6, 0, ui.RGBA(20, 24, 40, 0.06)).
-		Shadow(0, 18, 44, -4, pal.floatShadow)
+	return e.Material(frostedSurface{blur: 14, tint: pal.popoverGlass, opaque: pal.popover}).
+		Border(0.5, ui.RGBA(20, 24, 40, 0.08)).
+		Shadow(0, 10, 28, -4, ui.RGBA(20, 24, 40, 0.12))
 }
 
-// litEdge draws a dark surface's edge: a fine translucent border lit subtly
-// from above and fading gently toward the bottom.
-func litEdge(e ui.Element, pal *palette) ui.Element {
-	return e.Border(0.75, pal.text.Alpha(0.07)).BorderLinearGradient(ui.LinearGradient{
-		Angle: 180, From: pal.text.Alpha(0.11), To: pal.text.Alpha(0.025),
-	}).InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.045))
-}
-
-func litEdgeDim(e ui.Element, pal *palette) ui.Element {
-	return e.Border(0.75, pal.text.Alpha(0.045)).BorderLinearGradient(ui.LinearGradient{
-		Angle: 180, From: pal.text.Alpha(0.065), To: pal.text.Alpha(0.015),
-	})
-}
-
-// darkShadow is a diffused two-layer shadow for dark surfaces.
-func darkShadow(e ui.Element) ui.Element {
-	return e.Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.16)).Shadow(0, 6, 18, -4, ui.RGBA(0, 0, 0, 0.22))
-}
-
-// face styles a control's face: see palette.control.
-func face(e ui.Element, pal *palette, bg ui.Color) ui.Element {
+// face styles a control's face flatly with optional 0.5px hairline outline.
+func face(e ui.Element, pal *palette, bg ui.Color, outline bool) ui.Element {
 	e.Background(bg)
-	if pal.controlShadow {
-		return e.Shadow(0, 0.5, 1.5, 0, ui.RGBA(0, 0, 0, 0.13)).Shadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.05))
+	if !outline {
+		return e
 	}
-	return darkShadow(litEdge(e, pal))
+	if pal.dark {
+		return e.Border(0.5, pal.text.Alpha(0.08))
+	}
+	return e.Border(0.5, ui.RGBA(20, 24, 40, 0.08))
 }
 
 // button is kero's button: a raised surface, or the accent's for the
@@ -159,7 +152,7 @@ func sizedButtonAt(c *ui.Context, key, label, keys string, primary bool, height,
 	case b.Hovered():
 		bg = pal.controlHover
 	}
-	face(b, pal, b.AnimateColor("bg", bg, ui.Animation{Duration: 90e6})).TextColor(fg)
+	face(b, pal, b.AnimateColor("bg", bg, ui.Animation{Duration: 90e6}), !primary).TextColor(fg)
 	b.Children(func() {
 		ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine()
 		if keys != "" {
@@ -199,7 +192,7 @@ func toggle(c *ui.Context, on *bool, pal *palette) ui.Element {
 	x := sw.AnimateTo("knob", b2f(*on)*16, ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.15}})
 	sw.Children(func() {
 		ui.Box(c).Size(18, 18).Radius(9).Background(ui.Hex("#ffffff")).Translate(x, 0).
-			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.22)).Shadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.06))
+			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.14))
 	})
 	return sw
 }

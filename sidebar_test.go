@@ -862,6 +862,12 @@ func TestPaneSurfaceTranslucency(t *testing.T) {
 		if pal.cardDim.A == 0 || pal.cardDim.A >= pal.paneBg.A {
 			t.Errorf("%s (dark=%v): pal.cardDim alpha = %d, want < paneBg alpha %d", tc.theme, tc.dark, pal.cardDim.A, pal.paneBg.A)
 		}
+		if pal.popover.A != 255 {
+			t.Errorf("%s (dark=%v): pal.popover alpha = %d, want 255", tc.theme, tc.dark, pal.popover.A)
+		}
+		if pal.popoverGlass.A == 0 || pal.popoverGlass.A >= 255 {
+			t.Errorf("%s (dark=%v): pal.popoverGlass alpha = %d, want translucent (0 < A < 255)", tc.theme, tc.dark, pal.popoverGlass.A)
+		}
 	}
 
 	a := testApp(t)

@@ -141,7 +141,7 @@ func (a *App) view(c *ui.Context) {
 			}
 			if side.FileDragOver() {
 				side.Background(pal.accent.Alpha(0.08)).Draw(func(p *ui.Painter, r ui.Rect) {
-					p.Stroke(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: r.W - 8, H: r.H - 8}, pal.accent.Alpha(0.55), 8, 1)
+					p.Stroke(ui.Rect{X: r.X + 4, Y: r.Y + 4, W: r.W - 8, H: r.H - 8}, pal.accent.Alpha(lineStrong), radMD, 1)
 				})
 			}
 		}
@@ -240,7 +240,7 @@ func (a *App) resizeHandle(c *ui.Context, pal *palette) {
 
 // iconButton is a quiet square button with an icon, as in a toolbar.
 func iconButton(c *ui.Context, key string, svg *ui.SVG, label string, pal *palette, fn func()) {
-	b := ui.ButtonBase(c.Key(key)).Size(28, 26).Radius(6).Center().TextColor(pal.textMuted).Label(label).Tooltip(label)
+	b := ui.ButtonBase(c.Key(key)).Size(28, 26).Radius(radSM).Center().TextColor(pal.textMuted).Label(label).Tooltip(label)
 	if b.Pressed() {
 		b.Background(pal.rowHover.Alpha(0.12))
 	} else if b.Hovered() {
@@ -302,7 +302,7 @@ func pointerTooltip(c *ui.Context, el ui.Element, key, s string) {
 }
 
 func kbd(c *ui.Context, pal *palette, keys string) {
-	ui.Text(c, keys).FontSize(11).TextColor(pal.textMuted).Padding(1, 5).Radius(4).
+	ui.Text(c, keys).FontSize(11).TextColor(pal.textMuted).Padding(1, 5).Radius(radXS).
 		Background(pal.kbd).SingleLine()
 }
 
@@ -428,16 +428,16 @@ func (a *App) sidebarProjectSection(c *ui.Context, pal *palette, projects, sessi
 	ui.Row(c).Height(28).Padding(0, 4).Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(pal.textMuted).SingleLine()
 		ui.Text(c, itoa(projects)).FontSize(10.5).FontWeight(600).FontFeatures("tnum").
-			TextColor(pal.textMuted).Padding(1, 6).Radius(5).Background(pal.chip).SingleLine()
+			TextColor(pal.textMuted).Padding(1, 6).Radius(radSM).Background(pal.chip).SingleLine()
 		ui.Spacer(c)
-		b := ui.ButtonBase(c.Key("overview-toggle")).Height(22).Padding(0, 7).Radius(6).
+		b := ui.ButtonBase(c.Key("overview-toggle")).Height(22).Padding(0, 7).Radius(radSM).
 			Center().Cursor(ui.CursorPointer).
 			Label(count).Tooltip(locales.OverviewToggleTip())
 		fg := pal.textFaint
 		switch {
 		case a.overview.open:
 			fg = pal.accent
-			b.Background(pal.accent.Alpha(0.14)).Border(0.5, pal.accent.Alpha(0.45))
+			b.Background(pal.accent.Alpha(0.14))
 		case b.Hovered():
 			fg = pal.text
 			b.Background(pal.rowHover)
@@ -493,7 +493,7 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 	if gi == 0 {
 		top = 4
 	}
-	card := sideCardSurface(ui.Column(c.Key("card-"+key)).Margin(top, 0, 0, 0).Radius(11).
+	card := sideCardSurface(ui.Column(c.Key("card-"+key)).Margin(top, 0, 0, 0).Radius(radLG).
 		Background(pal.sideCard).Clip(), pal, hasSelected)
 	card.Children(func() {
 		hdr := ui.Row(c.Key("project-"+key)).Height(34).Padding(0, 8, 0, 8).Gap(6).AlignItems(ui.Center)
@@ -507,7 +507,7 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			hdr.Drag(projectDrag{g.host, id})
 			if hdr.Dragging() {
 				a.projMove.host, a.projMove.id = g.host, id
-				floating(hdr.Background(pal.popover), pal)
+				floating(hdr, pal)
 			} else if moving {
 				a.defer_(func() {
 					if a.projMove.id == id {
@@ -583,7 +583,7 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			ui.Text(c, g.project.Name).FontSize(13).FontWeight(650).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 			// The branch its sessions share: a chip past the name, in the branch color.
 			if b := groupBranch(g); b != "" {
-				chip := ui.Row(c.Key("branch")).Height(18).Padding(0, 5).Gap(3).Radius(5).Background(pal.branchChip).AlignItems(ui.Center).Shrink(1).MinWidth(0)
+				chip := ui.Row(c.Key("branch")).Height(18).Padding(0, 5).Gap(3).Radius(radSM).Background(pal.branchChip).AlignItems(ui.Center).Shrink(1).MinWidth(0)
 				chip.Children(func() {
 					ui.Icon(c, branchIcon).Size(9, 9).TextColor(pal.branchText).Shrink(0)
 					ui.Text(c, b).FontSize(10.5).TextColor(pal.branchText).SingleLine().Ellipsis("…").MaxWidth(80)
@@ -605,7 +605,7 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 				ui.Textf(c, "%d", len(g.sessions)).FontSize(11.5).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
 			}
 			if hovered && id != "" {
-				cl := ui.ButtonBase(c.Key("close")).Size(20, 20).Radius(5).Center().TextColor(pal.textMuted).Label(locales.SidebarCloseProject()).Tooltip(locales.SidebarCloseProject())
+				cl := ui.ButtonBase(c.Key("close")).Size(20, 20).Radius(radSM).Center().TextColor(pal.textMuted).Label(locales.SidebarCloseProject()).Tooltip(locales.SidebarCloseProject())
 				if cl.Hovered() {
 					cl.Background(pal.rowHover).TextColor(pal.text)
 				}
@@ -615,13 +615,13 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 				}
 			}
 			addRef := a.paneRef("add-" + key)
-			add := ui.ButtonBase(c.Key("add")).Size(22, 22).Radius(6).Center().Bind(addRef).
+			add := ui.ButtonBase(c.Key("add")).Size(22, 22).Radius(radSM).Center().Bind(addRef).
 				Label(locales.NewSessionIn(g.project.Name)).Tooltip(locales.ActionNewSession())
 			switch {
 			case a.wheel != nil && a.wheel.open && a.wheel.projectKey == key:
-				add.Background(pal.accent.Alpha(0.16)).Border(0.5, pal.accent.Alpha(0.45)).TextColor(pal.accent)
+				add.Background(pal.accent.Alpha(0.14)).TextColor(pal.accent)
 			case add.Hovered():
-				add.Background(pal.rowHover).Border(0.5, pal.divider).TextColor(pal.text)
+				add.Background(pal.rowHover).TextColor(pal.text)
 			default:
 				add.Background(pal.chip).TextColor(pal.textMuted)
 			}
@@ -767,7 +767,7 @@ func (a *App) projectFilesRow(c *ui.Context, pal *palette, g group) {
 	row := ui.Row(c.Key("files-"+g.key())).Height(28).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center)
 	for _, s := range g.sessions {
 		if a.side.workspace && s.ID == a.selected {
-			row.Background(pal.rowSelected).Border(0.5, pal.rowSelBorder).Radius(6)
+			row.Background(pal.rowSelected).Radius(radSM)
 			break
 		}
 	}
@@ -792,12 +792,12 @@ func (a *App) projectFilesRow(c *ui.Context, pal *palette, g group) {
 			a.lineCounts(c, pal, gg.Added, gg.Removed, 11)
 			if gg.Files > 0 {
 				ui.Text(c, itoa(gg.Files)).FontSize(10.5).FontWeight(600).FontFeatures("tnum").
-					TextColor(pal.attention).Padding(1, 5).Radius(4).Background(pal.attnSoft).SingleLine().Shrink(0)
+					TextColor(pal.attention).Padding(1, 5).Radius(radXS).Background(pal.attnSoft).SingleLine().Shrink(0)
 			}
 		}
 		if len(g.sessions) > 0 && shortcut != "" {
 			ui.Text(c, shortcut).FontSize(10.5).TextColor(pal.textFaint).
-				Padding(1, 5).Radius(4).Background(pal.chip).SingleLine().Shrink(0)
+				Padding(1, 5).Radius(radXS).Background(pal.chip).SingleLine().Shrink(0)
 		}
 	})
 }
@@ -873,11 +873,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 	if detailed {
 		height = rowH2
 	}
-	borderCol := ui.Transparent
-	if selected {
-		borderCol = pal.rowSelBorder
-	}
-	row := ui.Row(c.Key(s.ID)).Height(height).Padding(0, 8, 0, 0.5).AlignItems(ui.Stretch).Radius(8).Border(0.5, borderCol)
+	row := ui.Row(c.Key(s.ID)).Height(height).Padding(1, 8, 1, 1).AlignItems(ui.Stretch).Radius(radMD)
 	hovered := row.Hovered()
 	bg := ui.Transparent
 	switch {
@@ -941,18 +937,16 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		if s.Process == "" && !s.Browser() && s.Status != proto.Exited {
 			col = pal.accent
 		}
-		iconBorder := pal.divider
 		iconBg := pal.sideIconBg
 		if selected {
-			iconBorder = pal.accent.Alpha(0.24)
-			iconBg = pal.accent.Alpha(0.06)
+			iconBg = pal.accent.Alpha(0.10)
 		}
 		iconWrap := ui.Column(c).Shrink(0).Padding(0, 8, 0, 0).Justify(ui.Center)
 		if detailed {
 			iconWrap.Justify(ui.Start).Padding(11, 8, 0, 0)
 		}
 		iconWrap.Children(func() {
-			iconBox := ui.Box(c).Size(26, 26).Radius(7).Center().Background(iconBg).Border(0.5, iconBorder)
+			iconBox := ui.Box(c).Size(26, 26).Radius(radSM).Center().Background(iconBg)
 			if pulse.active {
 				agent := s.Pane.Agent
 				if agent == "" {
@@ -998,8 +992,8 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 				}
 				if rv.childCount > 0 {
 					ui.Text(c, locales.ReviewCountBadge(rv.childCount)).FontSize(10.5).FontWeight(600).
-						TextColor(pal.success).Padding(1, 5).Radius(4).
-						Background(pal.success.Alpha(0.14)).Border(1, pal.success.Alpha(0.45)).
+						TextColor(pal.success).Padding(1, 5).Radius(radXS).
+						Background(pal.success.Alpha(0.12)).
 						SingleLine().Shrink(0)
 				}
 				if len(s.Panes) > 1 {
@@ -1007,7 +1001,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 				}
 				ui.Spacer(c)
 				if hovered {
-					cl := ui.ButtonBase(c.Key("close")).Size(18, 18).Radius(5).Center().TextColor(pal.textMuted).Label(locales.ActionCloseSession()).Tooltip(locales.ActionCloseSession())
+					cl := ui.ButtonBase(c.Key("close")).Size(18, 18).Radius(radSM).Center().TextColor(pal.textMuted).Label(locales.ActionCloseSession()).Tooltip(locales.ActionCloseSession())
 					if cl.Hovered() {
 						cl.Background(pal.rowHover).TextColor(pal.text)
 					}
@@ -1095,7 +1089,7 @@ func (a *App) panesToggle(c *ui.Context, pal *palette, s *proto.Session, expande
 	if expanded {
 		label = locales.SidebarHidePanes()
 	}
-	b := ui.ButtonBase(c.Key("panes")).Height(18).Padding(0, 4).Gap(2).Radius(5).AlignItems(ui.Center).Shrink(0).
+	b := ui.ButtonBase(c.Key("panes")).Height(18).Padding(0, 4).Gap(2).Radius(radSM).AlignItems(ui.Center).Shrink(0).
 		TextColor(pal.textFaint).Label(label).Tooltip(label)
 	if b.Hovered() {
 		b.Background(pal.chip).TextColor(pal.text)
@@ -1119,7 +1113,7 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	h := a.hostOf(sid)
 	// Indent the pane beneath its session in the project tree.
 	inset := float32(46)
-	row := ui.Row(c.Key(sid+"/"+pid)).Height(28).Padding(0, 10, 0, inset).Gap(8).AlignItems(ui.Center).Radius(7).Margin(0, 0, 1, 0)
+	row := ui.Row(c.Key(sid+"/"+pid)).Height(28).Padding(0, 10, 0, inset).Gap(8).AlignItems(ui.Center).Radius(radSM).Margin(0, 0, 1, 0)
 	if !last {
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
 			x := r.X + 9
@@ -1132,9 +1126,6 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 		row.Background(pal.rowSelected)
 	case row.Hovered():
 		row.Background(pal.rowHover)
-	}
-	if pal.dark {
-		row.Border(1, ui.Transparent)
 	}
 	if h.remote() && h.conn != connReady {
 		row.Opacity(0.55)
@@ -1310,28 +1301,25 @@ func (a *App) sessionHandoffBadge(c *ui.Context, pal *palette, s *proto.Session)
 		return
 	}
 	var label string
-	var fg, bg, border ui.Color
+	var fg, bg ui.Color
 	switch {
 	case s.Handoff.Pending:
 		label = locales.HandoffPendingBadge()
 		fg = pal.accent
-		bg = pal.accent.Alpha(0.14)
-		border = pal.accent.Alpha(0.45)
+		bg = pal.accent.Alpha(0.12)
 	case s.Handoff.HandedOff:
 		label = locales.HandoffDoneBadge()
 		fg = pal.textMuted
 		bg = pal.chip
-		border = pal.divider
 	case s.Handoff.Seq >= 2:
 		label = locales.HandoffRelayBadge(s.Handoff.Seq)
 		fg = pal.success
-		bg = pal.success.Alpha(0.14)
-		border = pal.success.Alpha(0.45)
+		bg = pal.success.Alpha(0.12)
 	default:
 		return
 	}
 	ui.Text(c, label).FontSize(10.5).FontWeight(600).TextColor(fg).
-		Padding(1, 5).Radius(4).Background(bg).Border(1, border).SingleLine().Shrink(0)
+		Padding(1, 5).Radius(radXS).Background(bg).SingleLine().Shrink(0)
 }
 
 func (a *App) sessionReviewBadge(c *ui.Context, pal *palette, s *proto.Session) {
@@ -1339,23 +1327,21 @@ func (a *App) sessionReviewBadge(c *ui.Context, pal *palette, s *proto.Session) 
 		return
 	}
 	var label string
-	var fg, bg, border ui.Color
+	var fg, bg ui.Color
 	switch {
 	case s.Review.Pending:
 		label = locales.HandoffPendingBadge()
 		fg = pal.accent
-		bg = pal.accent.Alpha(0.14)
-		border = pal.accent.Alpha(0.45)
+		bg = pal.accent.Alpha(0.12)
 	case s.Review.Parent != "":
 		label = locales.ReviewBadge()
 		fg = pal.success
-		bg = pal.success.Alpha(0.14)
-		border = pal.success.Alpha(0.45)
+		bg = pal.success.Alpha(0.12)
 	default:
 		return
 	}
 	ui.Text(c, label).FontSize(10.5).FontWeight(600).TextColor(fg).
-		Padding(1, 5).Radius(4).Background(bg).Border(1, border).SingleLine().Shrink(0)
+		Padding(1, 5).Radius(radXS).Background(bg).SingleLine().Shrink(0)
 }
 
 type treePulse struct {
@@ -1756,13 +1742,13 @@ func (a *App) footerSessionTip(list []*proto.Session, summary, hint string) stri
 
 func (a *App) sidebarAttentionCard(c *ui.Context, pal *palette, waiting []*proto.Session) {
 	card := ui.Column(c.Key("attention-card")).Shrink(0).Margin(4, 6, 6, 6).Padding(7, 8, 6, 8).Gap(3).
-		Radius(9).Background(pal.attnSoft).Border(0.5, pal.attention.Alpha(0.14))
+		Radius(radLG).Background(pal.attnSoft)
 	card.Children(func() {
 		ui.Row(c).Height(18).Gap(6).AlignItems(ui.Center).Children(func() {
 			statusPulseDot(c, pal.attention, 8)
 			ui.Text(c, locales.StatusNeedsYou()).FontSize(11).FontWeight(650).TextColor(pal.attention).SingleLine()
 			ui.Text(c, itoa(len(waiting))).FontSize(10).FontWeight(650).FontFeatures("tnum").
-				TextColor(pal.attention).Padding(0, 5).Radius(4).Background(pal.attention.Alpha(0.16)).SingleLine()
+				TextColor(pal.attention).Padding(0, 5).Radius(radXS).Background(pal.attention.Alpha(0.16)).SingleLine()
 			ui.Spacer(c)
 			if k := a.keys("session.attention"); k != "" {
 				ui.Text(c, k).FontSize(10).TextColor(pal.attention.Alpha(0.8)).SingleLine()
@@ -1780,7 +1766,7 @@ func (a *App) sidebarAttentionCard(c *ui.Context, pal *palette, waiting []*proto
 			} else if k := waitingKindText(s.Kind); k != "" {
 				tip += "\n" + k
 			}
-			b := ui.ButtonBase(c.Key("attn-"+id)).Height(24).Padding(0, 6).Gap(6).Radius(6).AlignItems(ui.Center).
+			b := ui.ButtonBase(c.Key("attn-"+id)).Height(24).Padding(0, 6).Gap(6).Radius(radSM).AlignItems(ui.Center).
 				Label(name + " · " + prog).Tooltip(tip)
 			if b.Hovered() {
 				b.Background(pal.rowHover)
@@ -1805,7 +1791,7 @@ func (a *App) sidebarAttentionCard(c *ui.Context, pal *palette, waiting []*proto
 			}
 		}
 		if len(waiting) > shown {
-			more := ui.ButtonBase(c.Key("attn-more")).Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).
+			more := ui.ButtonBase(c.Key("attn-more")).Height(20).Padding(0, 6).Radius(radSM).AlignItems(ui.Center).
 				Label(locales.FooterNeedsYou(len(waiting)))
 			if more.Hovered() {
 				more.Background(pal.rowHover)
@@ -2035,7 +2021,7 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 		return
 	}
 	// No session: one card, for what the app has to say.
-	card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(10).Background(pal.paneBg), pal).Clip()
+	card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(radLG).Background(pal.paneBg), pal).Clip()
 	card.Children(func() {
 		left := a.chrome.headerPad
 		ui.Row(c).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, left).DragWindow().Children(func() {
@@ -2097,7 +2083,7 @@ func (a *App) emptyState(c *ui.Context, pal *palette) {
 				a.openProject()
 			}
 		})
-		ui.Column(c).Margin(40, 0, 0, 0).Padding(14, 16).Gap(6).Radius(10).Background(pal.chip).MaxWidth(420).Children(func() {
+		ui.Column(c).Margin(40, 0, 0, 0).Padding(14, 16).Gap(6).Radius(radLG).Background(pal.chip).MaxWidth(420).Children(func() {
 			ui.Text(c, locales.EmptyForAgents()).FontSize(11.5).FontWeight(600).TextColor(pal.textMuted)
 			ui.Text(c, "kero new -n review -- claude\nkero prompt review \"run the tests and fix them\"\nkero wait review && kero read review").
 				Font("monospace").FontSize(12).TextColor(pal.text).LineHeight(1.5).Selectable()

@@ -268,7 +268,7 @@ func (a *App) settingsView(c *ui.Context) {
 			}
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Padding(cardGap, cardGap, cardGap, 0).Children(func() {
-			card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(10).Background(pal.card), pal).Clip()
+			card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(radLG).Background(pal.card), pal).Clip()
 			card.Children(func() {
 				page := settingsPages[0]
 				for _, p := range settingsPages {
@@ -411,9 +411,6 @@ func (a *App) settingsSearch(c *ui.Context, pal *palette) {
 func (a *App) settingsNav(c *ui.Context, pal *palette, p settingsPage) {
 	sel := a.ss.page == p.id
 	item := ui.Row(c.Key(p.id)).Height(32).Padding(0, 10).Gap(10).AlignItems(ui.Center).Radius(8)
-	if pal.dark {
-		item.Border(1, ui.Transparent) // room for the chosen item's edge
-	}
 	bg := ui.Transparent
 	switch {
 	case sel:
@@ -1614,7 +1611,7 @@ func (a *App) shortcutRow(c *ui.Context, pal *palette, act actions.Action) {
 		case chip.Hovered():
 			bg = pal.controlHover
 		}
-		face(chip, pal, bg)
+		face(chip, pal, bg, !recording)
 		if chip.Clicked() && !recording {
 			a.setRecording(act.ID)
 			a.ss.recordRef.Focus()

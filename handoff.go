@@ -91,7 +91,7 @@ func (a *App) handoffView(c *ui.Context, pal *palette) {
 	submit := false
 	ui.DialogBase(c.Key("handoff"), &d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.overlay)
-		floating(panel.Width(520).Padding(22).Gap(12).Radius(14).Background(pal.popover), pal).Label(locales.HandoffDialogTitle())
+		floating(panel.Width(520).Padding(22).Gap(12).Radius(14), pal).Label(locales.HandoffDialogTitle())
 
 		srcName := proto.AgentNames[d.sourceAgent]
 		if srcName == "" {
@@ -100,7 +100,7 @@ func (a *App) handoffView(c *ui.Context, pal *palette) {
 		ui.Text(c, locales.HandoffDialogTitle()).FontSize(16).FontWeight(650).TextColor(pal.text)
 		ui.Text(c, locales.HandoffDialogSubtitle(srcName, d.projectName)).FontSize(13).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
 
-		hint := ui.Column(c.Key("hint")).Padding(10, 12).Radius(9).Background(pal.chip).Border(1, pal.divider)
+		hint := ui.Column(c.Key("hint")).Padding(10, 12).Radius(9).Background(pal.chip)
 		hint.Children(func() {
 			ui.Text(c, locales.HandoffDialogHint()).FontSize(12).TextColor(pal.textMuted).LineHeight(1.45)
 		})
@@ -121,9 +121,9 @@ func (a *App) handoffView(c *ui.Context, pal *palette) {
 					}
 					btn := ui.ButtonBase(c.Key("agent-"+ag)).Height(34).Padding(0, 12).Gap(7).Radius(8).AlignItems(ui.Center).KeepFocus().Label(label)
 					if selected {
-						btn.Background(pal.success.Alpha(0.14)).Border(1, pal.success.Alpha(0.65))
+						btn.Background(pal.success.Alpha(0.14)).Border(0.5, pal.success.Alpha(0.55))
 					} else {
-						btn.Background(pal.chip).Border(1, pal.divider)
+						btn.Background(pal.chip)
 						if btn.Hovered() {
 							btn.Background(pal.rowHover)
 						}
@@ -384,20 +384,18 @@ func (a *App) paneHandoffBanner(c *ui.Context, pal *palette, s *proto.Session, p
 		ui.Row(c.Key("row1")).Height(36).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(row1Bg).Children(func() {
 			// Left relay/status badge.
 			var badgeLabel string
-			var fg, bg, border ui.Color
+			var fg, bg ui.Color
 			if isRelay {
 				badgeLabel = locales.HandoffRelayBadge(h.Seq)
 				fg = pal.success
 				bg = pal.success.Alpha(0.14)
-				border = pal.success.Alpha(0.45)
 			} else {
 				badgeLabel = locales.HandoffDoneBadge()
 				fg = pal.textMuted
 				bg = pal.chip
-				border = pal.divider
 			}
 			ui.Text(c, badgeLabel).FontSize(11).FontWeight(600).TextColor(fg).
-				Padding(2, 7).Radius(5).Background(bg).Border(0.5, border).SingleLine().Shrink(0)
+				Padding(2, 7).Radius(5).Background(bg).SingleLine().Shrink(0)
 
 			// Summary text.
 			summary := a.handoffBannerSummary(s, p)
@@ -455,11 +453,11 @@ func (a *App) paneHandoffBanner(c *ui.Context, pal *palette, s *proto.Session, p
 						AlignItems(ui.Center).MaxWidth(220).Shrink(1).MinWidth(56).Label(stepText)
 					switch {
 					case node.current:
-						pill.Background(pal.success.Alpha(0.14)).Border(0.75, pal.success.Alpha(0.55))
+						pill.Background(pal.success.Alpha(0.14)).Border(0.5, pal.success.Alpha(0.45))
 					case !node.alive:
-						pill.Background(pal.sideIconBg).Border(0.5, pal.divider).Opacity(0.55)
+						pill.Background(pal.sideIconBg).Opacity(0.55)
 					default:
-						pill.Background(pal.sideIconBg).Border(0.5, pal.divider)
+						pill.Background(pal.sideIconBg)
 						if pill.Hovered() {
 							pill.Background(pal.rowHover)
 						}
@@ -492,7 +490,7 @@ func (a *App) paneHandoffBanner(c *ui.Context, pal *palette, s *proto.Session, p
 
 func (a *App) bannerButton(c *ui.Context, key string, lead, trail *ui.SVG, label, tip string, pal *palette) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Height(24).Padding(0, 9).Gap(5).Radius(7).AlignItems(ui.Center).Shrink(0).
-		Background(pal.sideIconBg).Border(0.5, pal.divider).Label(label).Tooltip(tip)
+		Background(pal.sideIconBg).Label(label).Tooltip(tip)
 	if b.Hovered() {
 		b.Background(pal.rowHover)
 	}

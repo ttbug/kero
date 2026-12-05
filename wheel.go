@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -280,36 +281,38 @@ func (a *App) wheelView(c *ui.Context, pal *palette) {
 		mx, my := r.X+r.W/2, r.Y+r.H/2
 		chassis := ui.Rect{X: mx - wheelOuterRad, Y: my - wheelOuterRad, W: wheelOuterRad * 2, H: wheelOuterRad * 2}
 
-		chassisBg := ui.RGBA(249, 251, 254, 0.97)
-		hubBg := ui.RGBA(241, 245, 251, 0.98)
-		rimAlpha := float32(0.45)
-		innerRimCol := ui.RGBA(0, 0, 0, 0.06)
+		chassisBg := ui.RGBA(249, 251, 254, 0.86)
+		hubBg := ui.RGBA(241, 245, 251, 0.90)
+		rimAlpha := float32(0.38)
+		innerRimCol := ui.RGBA(0, 0, 0, 0.05)
 		orbitCol := ui.RGBA(15, 23, 42, 0.14)
-		nodeFill := ui.RGBA(255, 255, 255, 0.98)
-		nodeStroke := ui.RGBA(15, 23, 42, 0.14)
-		dashedStroke := ui.RGBA(15, 23, 42, 0.28)
-		shadowCol := ui.RGBA(15, 23, 42, 0.18)
+		nodeFill := ui.RGBA(255, 255, 255, 0.90)
+		nodeStroke := ui.RGBA(15, 23, 42, 0.12)
+		dashedStroke := ui.RGBA(15, 23, 42, 0.25)
+		shadowCol := ui.RGBA(15, 23, 42, 0.12)
 		if pal.dark {
-			chassisBg = ui.RGBA(18, 22, 30, 0.96)
-			hubBg = ui.RGBA(14, 17, 24, 0.98)
-			rimAlpha = 0.55
-			innerRimCol = ui.RGBA(255, 255, 255, 0.06)
+			chassisBg = ui.RGBA(18, 22, 30, 0.84)
+			hubBg = ui.RGBA(14, 17, 24, 0.88)
+			rimAlpha = 0.45
+			innerRimCol = ui.RGBA(255, 255, 255, 0.05)
 			orbitCol = ui.RGBA(255, 255, 255, 0.14)
-			nodeFill = ui.RGBA(26, 31, 42, 0.98)
-			nodeStroke = ui.RGBA(255, 255, 255, 0.14)
-			dashedStroke = ui.RGBA(255, 255, 255, 0.28)
-			shadowCol = ui.RGBA(0, 0, 0, 0.52)
+			nodeFill = ui.RGBA(26, 31, 42, 0.88)
+			nodeStroke = ui.RGBA(255, 255, 255, 0.12)
+			dashedStroke = ui.RGBA(255, 255, 255, 0.25)
+			shadowCol = ui.RGBA(0, 0, 0, 0.36)
 		}
 
-		// 1. Outer elevation shadow & subtle accent aura.
-		p.Shadow(chassis, wheelOuterRad, 0, 10, 28, -2, shadowCol)
-		p.Shadow(chassis, wheelOuterRad, 0, 0, 14, 0, activeAccent.Alpha(0.14))
+		// 1. Soft outer elevation shadow & backdrop blur.
+		p.Shadow(chassis, wheelOuterRad, 0, 6, 20, -2, shadowCol)
+		if !p.Preferences().ReduceTransparency {
+			glass.Blur{Radius: 14}.PaintMaterial(p, chassis, [4]float32{wheelOuterRad, wheelOuterRad, wheelOuterRad, wheelOuterRad})
+		}
 
-		// 2. Circular chassis fill + outer accent rim + inner hairline.
+		// 2. Circular chassis fill + soft accent rim + inner hairline.
 		p.Fill(chassis, chassisBg, wheelOuterRad)
-		p.Stroke(chassis, activeAccent.Alpha(rimAlpha), wheelOuterRad, 1.5)
+		p.Stroke(chassis, activeAccent.Alpha(rimAlpha), wheelOuterRad, 1.0)
 		innerRing := ui.Rect{X: chassis.X + 2, Y: chassis.Y + 2, W: chassis.W - 4, H: chassis.H - 4}
-		p.Stroke(innerRing, innerRimCol, wheelOuterRad-2, 0.75)
+		p.Stroke(innerRing, innerRimCol, wheelOuterRad-2, 0.5)
 
 		// 3. Dashed orbital ring.
 		var orbit ui.Path

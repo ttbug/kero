@@ -381,7 +381,7 @@ func (a *App) addressBar(c *ui.Context, pal *palette, s *proto.Session, p *proto
 			dragging = grip.Dragging()
 			switch {
 			case dragging:
-				floating(grip.Background(pal.popover), pal)
+				floating(grip, pal)
 			case grip.Hovered():
 				grip.Background(pal.rowHover).TextColor(pal.textMuted).Cursor(ui.CursorGrab)
 			}
@@ -443,7 +443,7 @@ func (a *App) addressBar(c *ui.Context, pal *palette, s *proto.Session, p *proto
 // browserError shows why the page failed to load, over its top.
 func (a *App) browserError(c *ui.Context, pal *palette, e *webEntry) {
 	bar := ui.Row(c.Key("error")).Absolute().Top(8).Left(12).Right(12).Padding(8, 8, 8, 12).Gap(8).
-		AlignItems(ui.Center).Radius(10).Background(pal.popover)
+		AlignItems(ui.Center).Radius(10)
 	floating(bar, pal).Children(func() {
 		ui.Text(c, e.err).FontSize(12.5).TextColor(pal.danger).Grow(1).MinWidth(0).Ellipsis("…").SingleLine()
 		if button(c, "retry", locales.CommonTryAgain(), "", false, pal) {
@@ -460,7 +460,7 @@ func (a *App) browserFind(c *ui.Context, pal *palette, e *webEntry) {
 		a.findInPage(e, false, false)
 	}
 	bar := ui.Row(c.Key("find")).Absolute().Top(8).Right(12).Height(36).Padding(0, 4, 0, 12).Gap(4).
-		AlignItems(ui.Center).Radius(10).Background(pal.popover).Label(locales.FindLabel())
+		AlignItems(ui.Center).Radius(10).Label(locales.FindLabel())
 	floating(bar, pal).Children(func() {
 		ui.Icon(c, searchIcon).Size(13, 13).TextColor(pal.textMuted).Shrink(0)
 		in := ui.TextInputBase(c.Key("q"), &f.query).Width(180).FontSize(13).Placeholder(locales.FindPlaceholder()).Bind(&f.input)

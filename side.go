@@ -358,10 +358,6 @@ func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session) {
 // in the same weight as the others.
 func (a *App) tabButton(c *ui.Context, pal *palette, id, label, tab string) {
 	b := ui.ButtonBase(c.Key("tab-"+id)).Height(26).Padding(0, 10).Radius(7).Center().Label(label)
-	if pal.dark {
-		// Room for the chosen tab's edge in every tab.
-		b.Border(1, ui.Transparent)
-	}
 	bg, fg := ui.Transparent, pal.textMuted
 	switch {
 	case id == tab:
@@ -428,7 +424,7 @@ func (a *App) sideEdge(c *ui.Context, pal *palette, row float32) {
 // the window's right edge, whose header keeps room for the window's
 // controls (controlsRoom).
 func (a *App) viewerCard(c *ui.Context, pal *palette, s *proto.Session, v *sideView, width float32) {
-	card := paned(ui.Column(c.Key("side")).Width(width).Shrink(0).MinHeight(0).Radius(10).Clip().Background(pal.card), pal).
+	card := paned(ui.Column(c.Key("side")).Width(width).Shrink(0).MinHeight(0).Radius(radLG).Clip().Background(pal.card), pal).
 		Focusable().Bind(a.paneRef("side-card"))
 	if a.side.workspace {
 		card.Grow(1)

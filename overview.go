@@ -378,13 +378,13 @@ func (a *App) overviewView(c *ui.Context, pal *palette, bar ui.TitleBar, shown f
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, locales.OverviewTitle()).FontSize(20).FontWeight(700).TextColor(pal.text).SingleLine()
 					ui.Text(c, locales.OverviewActiveCount(len(items))).FontSize(11.5).FontWeight(550).FontFeatures("tnum").
-						TextColor(pal.textMuted).Padding(3, 9).Radius(6).Background(pal.chip).Border(0.5, pal.divider).SingleLine().Shrink(0)
+						TextColor(pal.textMuted).Padding(3, 9).Radius(6).Background(pal.chip).SingleLine().Shrink(0)
 				})
 				ui.Text(c, locales.OverviewSubtitle()).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0)
 			})
 			ui.Spacer(c)
 			ret := ui.ButtonBase(c.Key("overview-return")).Height(30).Padding(0, 10).Gap(7).Radius(8).
-				AlignItems(ui.Center).Shrink(0).Background(pal.sideCard).Border(0.5, pal.sideCardBorder).
+				AlignItems(ui.Center).Shrink(0).Background(pal.sideCard).
 				Label(locales.OverviewReturn())
 			if ret.Hovered() {
 				ret.Background(pal.rowHover)
@@ -437,17 +437,17 @@ func (a *App) overviewCard(c *ui.Context, pal *palette, item overviewItem, termB
 		cardBg = pal.paneBg
 	}
 	card := ui.ButtonBase(c.Key("ov-card-"+s.ID)).Column().AlignItems(ui.Stretch).
-		Padding(10, 12, 9, 12).Gap(8).Radius(10).MinWidth(0).
+		Padding(10, 12, 9, 12).Gap(8).Radius(radLG).MinWidth(0).
 		Cursor(ui.CursorPointer).Background(cardBg).Label(title)
 
 	hovered := card.Hovered()
 	switch {
 	case selected:
-		card.Border(0.75, pal.accent.Alpha(0.52))
+		card.Border(0.5, pal.accent.Alpha(0.55))
 	case hovered:
-		hoverBorder := pal.text.Alpha(0.16)
+		hoverBorder := pal.text.Alpha(0.12)
 		if !pal.dark {
-			hoverBorder = pal.accent.Alpha(0.32)
+			hoverBorder = pal.accent.Alpha(0.28)
 		}
 		card.Border(0.5, hoverBorder)
 	default:

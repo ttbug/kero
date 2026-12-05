@@ -85,13 +85,13 @@ func (a *App) reviewView(c *ui.Context, pal *palette) {
 	submit := false
 	ui.DialogBase(c.Key("review"), &d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.overlay)
-		floating(panel.Width(540).Padding(22).Gap(12).Radius(14).Background(pal.popover), pal).Label(locales.ReviewDialogTitle())
+		floating(panel.Width(540).Padding(22).Gap(12).Radius(14), pal).Label(locales.ReviewDialogTitle())
 
 		srcName := agentDisplayName(d.sourceAgent)
 		ui.Text(c, locales.ReviewDialogTitle()).FontSize(16).FontWeight(650).TextColor(pal.text)
 		ui.Text(c, locales.ReviewDialogSubtitle(srcName, d.projectName)).FontSize(13).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
 
-		hint := ui.Column(c.Key("hint")).Padding(10, 12).Radius(9).Background(pal.chip).Border(1, pal.divider)
+		hint := ui.Column(c.Key("hint")).Padding(10, 12).Radius(9).Background(pal.chip)
 		hint.Children(func() {
 			ui.Text(c, locales.ReviewDialogHint()).FontSize(12).TextColor(pal.textMuted).LineHeight(1.45)
 		})
@@ -109,9 +109,9 @@ func (a *App) reviewView(c *ui.Context, pal *palette) {
 					label := agentDisplayName(ag)
 					btn := ui.ButtonBase(c.Key("review-agent-"+ag)).Height(34).Padding(0, 12).Gap(7).Radius(8).AlignItems(ui.Center).KeepFocus().Label(label)
 					if selected {
-						btn.Background(pal.success.Alpha(0.14)).Border(1, pal.success.Alpha(0.65))
+						btn.Background(pal.success.Alpha(0.14)).Border(0.5, pal.success.Alpha(0.55))
 					} else {
-						btn.Background(pal.chip).Border(1, pal.divider)
+						btn.Background(pal.chip)
 						if btn.Hovered() {
 							btn.Background(pal.rowHover)
 						}
@@ -323,7 +323,7 @@ func (a *App) paneReviewBanner(c *ui.Context, pal *palette, s *proto.Session, p 
 		ui.Row(c.Key("row")).Height(38).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(bg).Children(func() {
 			// Left status badge.
 			ui.Row(c.Key("badge")).Height(22).Padding(0, 8).Gap(5).Radius(6).AlignItems(ui.Center).Shrink(0).
-				Background(pal.success.Alpha(0.14)).Border(0.75, pal.success.Alpha(0.45)).Children(func() {
+				Background(pal.success.Alpha(0.14)).Children(func() {
 				ui.Icon(c, reviewShieldIcon).Size(12, 12).TextColor(pal.success).Shrink(0)
 				ui.Text(c, locales.ReviewBannerBadge()).FontSize(11.5).FontWeight(600).TextColor(pal.success).SingleLine()
 			})
@@ -397,16 +397,15 @@ func (a *App) paneReviewBanner(c *ui.Context, pal *palette, s *proto.Session, p 
 					})
 				}
 
-				sendBg := pal.success.Alpha(0.18)
-				sendBorder := pal.success.Alpha(0.55)
+				sendBg := pal.success.Alpha(0.16)
 				sendFg := pal.success
 				if pal.dark {
 					sendFg = pal.success.Mix(ui.Hex("#ffffff"), 0.25)
 				}
 				sendBtn := ui.ButtonBase(c.Key("review-send-back")).Height(24).Padding(0, 10).Gap(5).Radius(7).AlignItems(ui.Center).Shrink(0).
-					Background(sendBg).Border(0.75, sendBorder).Label(locales.ReviewSendBack()).Tooltip(locales.ReviewSendBackTip())
+					Background(sendBg).Label(locales.ReviewSendBack()).Tooltip(locales.ReviewSendBackTip())
 				if sendBtn.Hovered() {
-					sendBtn.Background(pal.success.Alpha(0.28))
+					sendBtn.Background(pal.success.Alpha(0.24))
 				}
 				sendBtn.Children(func() {
 					ui.Icon(c, returnIcon).Size(11, 11).TextColor(sendFg).Shrink(0)

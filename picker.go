@@ -138,7 +138,7 @@ func (a *App) pickerView(c *ui.Context, pal *palette) {
 	var goTo, openDir string
 	ui.DialogBase(c.Key("picker"), &p.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.overlay).Justify(ui.Start).Padding(84, 0, 0, 0)
-		floating(panel.Width(600).MaxHeight(500).Radius(14).Background(pal.popover), pal).Clip().
+		floating(panel.Width(600).MaxHeight(500).Radius(14), pal).Clip().
 			Label(locales.PickerTitle(h.label()))
 		ui.Row(c).Height(42).Shrink(0).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, hostIcon).Size(14, 14).TextColor(pal.hostColor(h))

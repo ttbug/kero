@@ -8,6 +8,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// Corner radii: chips and keycaps, buttons and rows, cards, panes and
+// sidebar cards, menus and popovers. Pills use half their height.
+const (
+	radXS = 4
+	radSM = 6
+	radMD = 8
+	radLG = 10
+	radXL = 13
+)
+
+// Alphas of an accent, success or attention color used as an outline:
+// a quiet hint, a chip or badge, and focus or a drop target.
+const (
+	lineSoft   = 0.16
+	lineMid    = 0.35
+	lineStrong = 0.55
+)
+
 // palette is kero's colors, for the light and the dark appearance.
 type palette struct {
 	dark bool
@@ -63,10 +81,11 @@ type palette struct {
 	branchChip ui.Color
 	branchText ui.Color
 
-	overlay   ui.Color // behind dialogs
-	popover   ui.Color
-	kbd       ui.Color
-	kbdBorder ui.Color
+	overlay      ui.Color // behind dialogs
+	popover      ui.Color
+	popoverGlass ui.Color
+	kbd          ui.Color
+	kbdBorder    ui.Color
 }
 
 var lightPalette = palette{
@@ -75,27 +94,27 @@ var lightPalette = palette{
 	textMuted:      ui.Hex("#6e6e78"),
 	textFaint:      ui.Hex("#a3a3ad"),
 	rowHover:       ui.RGBA(0, 0, 0, 0.04),
-	rowSelected:    ui.RGBA(255, 255, 255, 0.82),
-	rowSelBorder:   ui.RGBA(20, 24, 40, 0.04),
+	rowSelected:    ui.RGBA(255, 255, 255, 0.78),
+	rowSelBorder:   ui.RGBA(20, 24, 40, 0.045),
 	rowShadow:      ui.RGBA(20, 20, 50, 0.08),
-	sideCard:       ui.RGBA(255, 255, 255, 0.52),
+	sideCard:       ui.RGBA(255, 255, 255, 0.44),
 	sideCardBorder: ui.RGBA(20, 24, 40, 0.045),
-	sideIconBg:     ui.RGBA(0, 0, 0, 0.035),
+	sideIconBg:     ui.RGBA(0, 0, 0, 0.03),
 	sideTree:       ui.RGBA(0, 0, 0, 0.13),
 
 	card:          ui.Hex("#ffffff"),
-	paneBg:        ui.RGBA(255, 255, 255, 0.80),
+	paneBg:        ui.RGBA(255, 255, 255, 0.76),
 	cardBorder:    ui.RGBA(0, 0, 0, 0.07),
 	cardShadow:    ui.RGBA(0, 0, 0, 0.07),
 	cardShadow2:   ui.RGBA(0, 0, 0, 0.035),
 	floatShadow:   ui.RGBA(20, 20, 40, 0.14),
-	cardDim:       ui.RGBA(255, 255, 255, 0.52),
+	cardDim:       ui.RGBA(255, 255, 255, 0.48),
 	veil:          ui.RGBA(246, 247, 251, 0.18),
 	buttonBg:      ui.Hex("#ffffff"),
-	control:       ui.Hex("#ffffff"),
-	controlHover:  ui.Hex("#f7f7f9"),
-	controlShadow: true,
-	divider:       ui.RGBA(0, 0, 0, 0.04),
+	control:       ui.RGBA(255, 255, 255, 0.88),
+	controlHover:  ui.RGBA(255, 255, 255, 0.96),
+	controlShadow: false,
+	divider:       ui.RGBA(0, 0, 0, 0.045),
 	chip:          ui.RGBA(0, 0, 0, 0.045),
 
 	attention: ui.Hex("#c27b0f"),
@@ -109,10 +128,11 @@ var lightPalette = palette{
 	branchChip: ui.RGBA(99, 91, 255, 0.10),
 	branchText: ui.Hex("#6b5ce7"),
 
-	overlay:   ui.RGBA(10, 10, 30, 0.12),
-	popover:   ui.Hex("#ffffff"),
-	kbd:       ui.RGBA(0, 0, 0, 0.04),
-	kbdBorder: ui.RGBA(0, 0, 0, 0.09),
+	overlay:      ui.RGBA(10, 10, 30, 0.12),
+	popover:      ui.Hex("#ffffff"),
+	popoverGlass: ui.RGBA(252, 252, 254, 0.84),
+	kbd:          ui.RGBA(0, 0, 0, 0.04),
+	kbdBorder:    ui.RGBA(0, 0, 0, 0.09),
 }
 
 var darkPalette = palette{
@@ -122,29 +142,29 @@ var darkPalette = palette{
 	textMuted:      ui.Hex("#a9a9b4"),
 	textFaint:      ui.Hex("#83838f"),
 	rowHover:       ui.RGBA(255, 255, 255, 0.05),
-	rowSelected:    ui.RGBA(255, 255, 255, 0.068),
-	rowSelBorder:   ui.RGBA(255, 255, 255, 0.045),
+	rowSelected:    ui.RGBA(255, 255, 255, 0.08),
+	rowSelBorder:   ui.RGBA(255, 255, 255, 0.05),
 	rowShadow:      ui.RGBA(0, 0, 0, 0.25),
-	sideCard:       ui.RGBA(255, 255, 255, 0.028),
+	sideCard:       ui.RGBA(255, 255, 255, 0.032),
 	sideCardBorder: ui.RGBA(255, 255, 255, 0.045),
-	sideIconBg:     ui.RGBA(255, 255, 255, 0.048),
+	sideIconBg:     ui.RGBA(255, 255, 255, 0.05),
 	sideTree:       ui.RGBA(255, 255, 255, 0.13),
 
 	card:         ui.Hex("#232328"),
-	paneBg:       ui.RGBA(35, 35, 42, 0.72),
+	paneBg:       ui.RGBA(35, 35, 42, 0.68),
 	cardBorder:   ui.RGBA(255, 255, 255, 0.08),
 	cardShadow:   ui.RGBA(0, 0, 0, 0.35),
 	cardShadow2:  ui.RGBA(0, 0, 0, 0.2),
 	floatShadow:  ui.RGBA(0, 0, 0, 0.45),
-	cardDim:      ui.RGBA(35, 35, 42, 0.44),
+	cardDim:      ui.RGBA(35, 35, 42, 0.42),
 	veil:         ui.RGBA(14, 13, 18, 0.24),
 	edge:         ui.RGBA(255, 255, 255, 0.075),
 	edgeHigh:     ui.RGBA(255, 255, 255, 0.11),
 	buttonBg:     ui.Hex("#404047"),
-	control:      ui.Hex("#404047"),
-	controlHover: ui.Hex("#4a4a52"),
+	control:      ui.RGBA(255, 255, 255, 0.08),
+	controlHover: ui.RGBA(255, 255, 255, 0.13),
 	controlLight: ui.RGBA(255, 255, 255, 0.09),
-	divider:      ui.RGBA(255, 255, 255, 0.04),
+	divider:      ui.RGBA(255, 255, 255, 0.045),
 	chip:         ui.RGBA(255, 255, 255, 0.07),
 
 	attention: ui.Hex("#f0a33a"),
@@ -158,10 +178,11 @@ var darkPalette = palette{
 	branchChip: ui.RGBA(139, 124, 246, 0.18),
 	branchText: ui.Hex("#a99bf5"),
 
-	overlay:   ui.RGBA(0, 0, 0, 0.35),
-	popover:   ui.Hex("#232327"),
-	kbd:       ui.RGBA(255, 255, 255, 0.06),
-	kbdBorder: ui.RGBA(255, 255, 255, 0.1),
+	overlay:      ui.RGBA(0, 0, 0, 0.35),
+	popover:      ui.Hex("#232327"),
+	popoverGlass: ui.RGBA(32, 32, 38, 0.80),
+	kbd:          ui.RGBA(255, 255, 255, 0.06),
+	kbdBorder:    ui.RGBA(255, 255, 255, 0.1),
 }
 
 // paletteFor is the colors of the window c draws, from its theme.
@@ -211,16 +232,20 @@ func backdrop(c *ui.Context, row ui.Element) {
 		// letting the desktop show a little.
 		bg := l.pal.sidebar
 		if c.Vibrancy() {
-			bg = bg.Alpha(0.82)
+			bg = bg.Alpha(0.76)
 		}
 		c.Root().Background(bg)
 		return
 	}
 	base := l.base
 	if c.Vibrancy() {
+		alpha := float32(0.80)
+		if l.pal.dark {
+			alpha = 0.84
+		}
 		stops := make([]ui.GradientStop, len(base.Stops))
 		for i, st := range base.Stops {
-			stops[i] = ui.GradientStop{Color: st.Color.Alpha(0.95), At: st.At}
+			stops[i] = ui.GradientStop{Color: st.Color.Alpha(alpha), At: st.At}
 		}
 		base.Stops = stops
 	}
@@ -393,29 +418,35 @@ func tinted(th *terminal.Theme, accent ui.Color) *palette {
 	p.done, p.onDone = fg, bg
 	p.accent = accent
 	if p.dark {
-		p.paneBg = bg.Alpha(0.76)
-		p.cardDim = bg.Alpha(0.46)
+		p.paneBg = bg.Alpha(0.72)
+		p.cardDim = bg.Alpha(0.44)
 		p.veil = bg.Mix(ui.Hex("#000000"), 0.55).Alpha(0.24)
 		p.popover = bg.Mix(white, 0.04)
-		p.sideCard = bg.Mix(white, 0.035).Alpha(0.46)
-		p.sideCardBorder = fg.Alpha(0.05)
+		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.82)
+		p.sideCard = fg.Alpha(0.032)
+		p.sideCardBorder = fg.Alpha(0.045)
 		p.sideIconBg = fg.Alpha(0.05)
 		p.sideTree = fg.Alpha(0.14)
 		p.divider = fg.Alpha(0.045)
-		p.rowSelected = fg.Alpha(0.068)
-		p.rowSelBorder = fg.Alpha(0.045)
+		p.rowSelected = fg.Alpha(0.08)
+		p.rowSelBorder = fg.Alpha(0.05)
+		p.control = fg.Alpha(0.08)
+		p.controlHover = fg.Alpha(0.13)
 	} else {
-		p.paneBg = bg.Alpha(0.82)
-		p.cardDim = bg.Alpha(0.54)
+		p.paneBg = bg.Alpha(0.78)
+		p.cardDim = bg.Alpha(0.50)
 		p.veil = bg.Alpha(0.18)
-		p.rowSelected = bg.Mix(white, 0.72).Alpha(0.84)
-		p.rowSelBorder = fg.Alpha(0.04)
+		p.rowSelected = bg.Mix(white, 0.80).Alpha(0.80)
+		p.rowSelBorder = fg.Alpha(0.045)
 		p.popover = bg.Mix(white, 0.6)
-		p.sideCard = bg.Mix(white, 0.65).Alpha(0.56)
+		p.popoverGlass = bg.Mix(white, 0.6).Alpha(0.84)
+		p.sideCard = bg.Mix(white, 0.70).Alpha(0.46)
 		p.sideCardBorder = fg.Alpha(0.045)
-		p.sideIconBg = fg.Alpha(0.04)
+		p.sideIconBg = fg.Alpha(0.035)
 		p.sideTree = fg.Alpha(0.14)
-		p.divider = fg.Alpha(0.04)
+		p.divider = fg.Alpha(0.045)
+		p.control = bg.Mix(white, 0.75).Alpha(0.88)
+		p.controlHover = bg.Mix(white, 0.90).Alpha(0.96)
 	}
 	return &p
 }

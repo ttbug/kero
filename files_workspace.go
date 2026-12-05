@@ -32,8 +32,8 @@ func (a *App) filesWorkspace(c *ui.Context, pal *palette, s *proto.Session, widt
 	ui.Row(c.Key("files-workspace")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).
 		Bind(a.paneRef("files-workspace")).Children(func() {
 		c.OnShortcut(0, ui.KeyEscape, func() { a.selectSession(a.selected) })
-		ui.Column(c.Key("file-tree")).Width(tree).Shrink(0).MinHeight(0).AlignItems(ui.Stretch).
-			Background(pal.card).Radius(10).Clip().Bind(a.paneRef("workspace-tree")).Children(func() {
+		paned(ui.Column(c.Key("file-tree")).Width(tree).Shrink(0).MinHeight(0).AlignItems(ui.Stretch).
+			Background(pal.paneBg).Radius(radLG).Clip(), pal).Bind(a.paneRef("workspace-tree")).Children(func() {
 			a.rightSidebar(c, pal, s)
 		})
 		d := ui.Box(c.Key("workspace-edge")).Width(paneGap).Shrink(0).Cursor(ui.CursorResizeColumn)

@@ -12,7 +12,7 @@ import (
 	"kero/locales"
 )
 
-const paneGap = 5 // between panes, where the divider is
+const paneGap = 4 // between panes, where the divider is
 
 // paneRef returns the handle a pane's terminal binds, which its focus
 // follows.
@@ -305,7 +305,7 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 	} else if multi && !focused && a.set.DimUnfocused {
 		bg = pal.cardDim
 	}
-	card := ui.Column(c.Key("pane-" + p.ID)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(10).Clip().Bind(a.paneRef("card-" + p.ID))
+	card := ui.Column(c.Key("pane-" + p.ID)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(radLG).Clip().Bind(a.paneRef("card-" + p.ID))
 	panedAt(card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond})), pal, focused, multi)
 	hovered := card.Hovered()
 	if a.set.FocusFollowsMouse && multi {
@@ -479,7 +479,7 @@ func (a *App) dropPreview(c *ui.Context, pal *palette, target string, zone dropZ
 	o.LeftPercent(o.AnimateTo("l", r[0], spring)).TopPercent(o.AnimateTo("t", r[1], spring)).
 		WidthPercent(o.AnimateTo("w", r[2], spring)).HeightPercent(o.AnimateTo("h", r[3], spring))
 	o.Children(func() {
-		room := ui.Column(c).Grow(1).Radius(10).AlignItems(ui.Center).
+		room := ui.Column(c).Grow(1).Radius(radLG).AlignItems(ui.Center).
 			Background(pal.accent.Alpha(0.10)).InsetShadow(0, 0, 28, 0, pal.accent.Alpha(0.22))
 		room.Children(func() {
 			// The label sits high in the room, clear of the title the
@@ -536,14 +536,14 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 		}
 		// The title is the pane's handle: dragged, it takes the pane to
 		// another place in the session.
-		grip := ui.Row(c.Key("grip")).Gap(8).AlignItems(ui.Center).Shrink(1).MinWidth(0).Height(28).Padding(0, 8).Margin(0, 0, 0, -8).Radius(8)
+		grip := ui.Row(c.Key("grip")).Gap(8).AlignItems(ui.Center).Shrink(1).MinWidth(0).Height(28).Padding(0, 8).Margin(0, 0, 0, -8).Radius(radMD)
 		if multi {
 			grip.Drag(paneDrag{s.ID, p.ID}).Tooltip(locales.PaneDragTip())
 			dragging = grip.Dragging()
 			switch {
 			case dragging:
 				// What follows the pointer is a copy of the grip: a chip.
-				floating(grip.Background(pal.popover), pal)
+				floating(grip, pal)
 			case grip.Hovered():
 				grip.Background(pal.rowHover).Cursor(ui.CursorGrab)
 			}
@@ -737,8 +737,8 @@ func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *pro
 		if fileOver {
 			// Over the terminal, drawn after it.
 			defer func() {
-				ui.Box(c.Key("file-over")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(10).
-					Background(pal.accent.Alpha(0.06)).Border(2, pal.accent.Alpha(0.55))
+				ui.Box(c.Key("file-over")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(radLG).
+					Background(pal.accent.Alpha(0.06)).Border(2, pal.accent.Alpha(lineStrong))
 			}()
 		}
 		switch {
