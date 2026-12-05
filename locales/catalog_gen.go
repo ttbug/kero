@@ -36,6 +36,216 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// PageNetwork says "Network"
+// in the language the app shows.
+func PageNetwork() string { return In(i18n.Locale()).PageNetwork() }
+
+// PageNetwork says "Network"
+// in the language of msgs.
+func (msgs Messages) PageNetwork() string {
+	return Catalog.Format(msgs.locale, "pageNetwork", nil)
+}
+
+// ProxyTitle says "Network proxy"
+// in the language the app shows.
+func ProxyTitle() string { return In(i18n.Locale()).ProxyTitle() }
+
+// ProxyTitle says "Network proxy"
+// in the language of msgs.
+func (msgs Messages) ProxyTitle() string {
+	return Catalog.Format(msgs.locale, "proxyTitle", nil)
+}
+
+// ProxyScope says "Applies to new local terminals and all programs they launch. Existing sessions must be reopened. Shell configuration …"
+// in the language the app shows.
+func ProxyScope() string { return In(i18n.Locale()).ProxyScope() }
+
+// ProxyScope says "Applies to new local terminals and all programs they launch. Existing sessions must be reopened. Shell configuration …"
+// in the language of msgs.
+func (msgs Messages) ProxyScope() string {
+	return Catalog.Format(msgs.locale, "proxyScope", nil)
+}
+
+// ProxySystem says "Follow system"
+// in the language the app shows.
+func ProxySystem() string { return In(i18n.Locale()).ProxySystem() }
+
+// ProxySystem says "Follow system"
+// in the language of msgs.
+func (msgs Messages) ProxySystem() string {
+	return Catalog.Format(msgs.locale, "proxySystem", nil)
+}
+
+// ProxyCustom says "Custom"
+// in the language the app shows.
+func ProxyCustom() string { return In(i18n.Locale()).ProxyCustom() }
+
+// ProxyCustom says "Custom"
+// in the language of msgs.
+func (msgs Messages) ProxyCustom() string {
+	return Catalog.Format(msgs.locale, "proxyCustom", nil)
+}
+
+// ProxyOff says "Off"
+// in the language the app shows.
+func ProxyOff() string { return In(i18n.Locale()).ProxyOff() }
+
+// ProxyOff says "Off"
+// in the language of msgs.
+func (msgs Messages) ProxyOff() string {
+	return Catalog.Format(msgs.locale, "proxyOff", nil)
+}
+
+// ProxyRefreshHint says "Read the current system proxy with Refresh."
+// in the language the app shows.
+func ProxyRefreshHint() string { return In(i18n.Locale()).ProxyRefreshHint() }
+
+// ProxyRefreshHint says "Read the current system proxy with Refresh."
+// in the language of msgs.
+func (msgs Messages) ProxyRefreshHint() string {
+	return Catalog.Format(msgs.locale, "proxyRefreshHint", nil)
+}
+
+// ProxyRefresh says "Refresh"
+// in the language the app shows.
+func ProxyRefresh() string { return In(i18n.Locale()).ProxyRefresh() }
+
+// ProxyRefresh says "Refresh"
+// in the language of msgs.
+func (msgs Messages) ProxyRefresh() string {
+	return Catalog.Format(msgs.locale, "proxyRefresh", nil)
+}
+
+// ProxyEnvironmentFallback says "Native system proxy detection currently supports macOS. On this platform, system mode reads proxy environment variables."
+// in the language the app shows.
+func ProxyEnvironmentFallback() string { return In(i18n.Locale()).ProxyEnvironmentFallback() }
+
+// ProxyEnvironmentFallback says "Native system proxy detection currently supports macOS. On this platform, system mode reads proxy environment variables."
+// in the language of msgs.
+func (msgs Messages) ProxyEnvironmentFallback() string {
+	return Catalog.Format(msgs.locale, "proxyEnvironmentFallback", nil)
+}
+
+// ProxyAddress says "Proxy address"
+// in the language the app shows.
+func ProxyAddress() string { return In(i18n.Locale()).ProxyAddress() }
+
+// ProxyAddress says "Proxy address"
+// in the language of msgs.
+func (msgs Messages) ProxyAddress() string {
+	return Catalog.Format(msgs.locale, "proxyAddress", nil)
+}
+
+// ProxyProtocols says "Supports HTTP, HTTPS and SOCKS5 with an explicit port. Proxy credentials and PAC/WPAD scripts are not supported."
+// in the language the app shows.
+func ProxyProtocols() string { return In(i18n.Locale()).ProxyProtocols() }
+
+// ProxyProtocols says "Supports HTTP, HTTPS and SOCKS5 with an explicit port. Proxy credentials and PAC/WPAD scripts are not supported."
+// in the language of msgs.
+func (msgs Messages) ProxyProtocols() string {
+	return Catalog.Format(msgs.locale, "proxyProtocols", nil)
+}
+
+// ProxyBypass says "Bypass addresses (optional)"
+// in the language the app shows.
+func ProxyBypass() string { return In(i18n.Locale()).ProxyBypass() }
+
+// ProxyBypass says "Bypass addresses (optional)"
+// in the language of msgs.
+func (msgs Messages) ProxyBypass() string {
+	return Catalog.Format(msgs.locale, "proxyBypass", nil)
+}
+
+// ProxyLoopback says "localhost, 127.0.0.0/8 and ::1 bypass the proxy. Separate domains, IPs or CIDRs with commas."
+// in the language the app shows.
+func ProxyLoopback() string { return In(i18n.Locale()).ProxyLoopback() }
+
+// ProxyLoopback says "localhost, 127.0.0.0/8 and ::1 bypass the proxy. Separate domains, IPs or CIDRs with commas."
+// in the language of msgs.
+func (msgs Messages) ProxyLoopback() string {
+	return Catalog.Format(msgs.locale, "proxyLoopback", nil)
+}
+
+// ProxyInvalid says "Invalid proxy configuration: {reason}"
+// in the language the app shows.
+func ProxyInvalid(reason string) string { return In(i18n.Locale()).ProxyInvalid(reason) }
+
+// ProxyInvalid says "Invalid proxy configuration: {reason}"
+// in the language of msgs.
+func (msgs Messages) ProxyInvalid(reason string) string {
+	return Catalog.Format(msgs.locale, "proxyInvalid", map[string]any{"reason": reason})
+}
+
+// ProxyApply says "Apply proxy"
+// in the language the app shows.
+func ProxyApply() string { return In(i18n.Locale()).ProxyApply() }
+
+// ProxyApply says "Apply proxy"
+// in the language of msgs.
+func (msgs Messages) ProxyApply() string {
+	return Catalog.Format(msgs.locale, "proxyApply", nil)
+}
+
+// ProxyTest says "Test connection"
+// in the language the app shows.
+func ProxyTest() string { return In(i18n.Locale()).ProxyTest() }
+
+// ProxyTest says "Test connection"
+// in the language of msgs.
+func (msgs Messages) ProxyTest() string {
+	return Catalog.Format(msgs.locale, "proxyTest", nil)
+}
+
+// ProxySaved says "Proxy settings applied. Reopen existing terminals to use them."
+// in the language the app shows.
+func ProxySaved() string { return In(i18n.Locale()).ProxySaved() }
+
+// ProxySaved says "Proxy settings applied. Reopen existing terminals to use them."
+// in the language of msgs.
+func (msgs Messages) ProxySaved() string {
+	return Catalog.Format(msgs.locale, "proxySaved", nil)
+}
+
+// ProxyChecking says "Checking…"
+// in the language the app shows.
+func ProxyChecking() string { return In(i18n.Locale()).ProxyChecking() }
+
+// ProxyChecking says "Checking…"
+// in the language of msgs.
+func (msgs Messages) ProxyChecking() string {
+	return Catalog.Format(msgs.locale, "proxyChecking", nil)
+}
+
+// ProxyTestOK says "HTTPS test succeeded ({ms} ms). Only the test destination was checked."
+// in the language the app shows.
+func ProxyTestOK(ms string) string { return In(i18n.Locale()).ProxyTestOK(ms) }
+
+// ProxyTestOK says "HTTPS test succeeded ({ms} ms). Only the test destination was checked."
+// in the language of msgs.
+func (msgs Messages) ProxyTestOK(ms string) string {
+	return Catalog.Format(msgs.locale, "proxyTestOK", map[string]any{"ms": ms})
+}
+
+// ProxyDirect says "No system proxy is enabled. Connections will be direct."
+// in the language the app shows.
+func ProxyDirect() string { return In(i18n.Locale()).ProxyDirect() }
+
+// ProxyDirect says "No system proxy is enabled. Connections will be direct."
+// in the language of msgs.
+func (msgs Messages) ProxyDirect() string {
+	return Catalog.Format(msgs.locale, "proxyDirect", nil)
+}
+
+// ProxyFailed says "Proxy check failed: {reason}"
+// in the language the app shows.
+func ProxyFailed(reason string) string { return In(i18n.Locale()).ProxyFailed(reason) }
+
+// ProxyFailed says "Proxy check failed: {reason}"
+// in the language of msgs.
+func (msgs Messages) ProxyFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "proxyFailed", map[string]any{"reason": reason})
+}
+
 // EndedUngrouped says "Ungrouped"
 // in the language the app shows.
 func EndedUngrouped() string { return In(i18n.Locale()).EndedUngrouped() }

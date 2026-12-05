@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"kero/internal/netproxy"
 )
 
 // Source is a filter list kero downloads: one of Catalog, by its ID, or
@@ -111,6 +113,8 @@ func Load(ctx context.Context, dir string, sources []Source) ([]string, error) {
 
 // download saves url's body at path, unless it did not change since a
 // copy of that time, which then counts as downloaded now.
+var downloadClient = &http.Client{Transport: netproxy.NewTransport(nil)}
+
 func download(ctx context.Context, rawURL, path string, since time.Time) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -121,7 +125,7 @@ func download(ctx context.Context, rawURL, path string, since time.Time) error {
 	if !since.IsZero() {
 		req.Header.Set("If-Modified-Since", since.UTC().Format(http.TimeFormat))
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := downloadClient.Do(req)
 	if err != nil {
 		return err
 	}

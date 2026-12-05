@@ -47,6 +47,7 @@ var settingsPages = []settingsPage{
 	{"appearance", locales.PageAppearance, glyph("f7-paintbrush"), false},
 	{"terminal", locales.PageTerminal, terminalIcon, false},
 	{"shell", locales.PageShell, glyph("f7-chevron-left-slash-chevron-right"), false},
+	{"network", locales.PageNetwork, globeIcon, false},
 	{"browser", locales.PageBrowser, globeIcon, false},
 	{"notifications", locales.PageNotifications, glyph("f7-bell"), false},
 	{"keyboard", locales.PageKeyboard, glyph("f7-keyboard"), false},
@@ -67,6 +68,7 @@ type settingsState struct {
 	draft      map[string]string
 	envDraft   string
 	shellDraft string
+	proxy      *proxyForm
 	// dirBefore is where new sessions started before Custom was picked,
 	// to go back to when its dialog is cancelled; choosingDir, that the
 	// dialog is open.
@@ -133,6 +135,10 @@ func (a *App) openSettings(page string) {
 		Content:  ui.View(a.settingsView),
 	}))
 	a.setWin.OnClosed(func() {
+		if a.ss.proxy != nil && a.ss.proxy.cancel != nil {
+			a.ss.proxy.cancel()
+		}
+		a.ss.proxy = nil
 		offUpdates()
 		if a.ss.preview != nil {
 			a.ss.preview.Close()
@@ -303,6 +309,8 @@ func (a *App) settingsView(c *ui.Context) {
 								a.terminalPage(c, pal)
 							case "shell":
 								a.shellPage(c, pal)
+							case "network":
+								a.networkPage(c, pal)
 							case "browser":
 								a.browserPage(c, pal)
 							case "notifications":

@@ -20,6 +20,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"kero/internal/netproxy"
 	"kero/internal/proto"
 )
 
@@ -212,7 +213,7 @@ if (location.protocol.startsWith('http')) out.push(location.origin + '/favicon.i
 return [...new Set(out)];
 `
 
-var faviconClient = &http.Client{Timeout: 10 * time.Second}
+var faviconClient = &http.Client{Timeout: 10 * time.Second, Transport: netproxy.NewTransport(nil)}
 
 // fetchFavicon downloads the first of urls that decodes, and returns its
 // URL, its bytes and its image.

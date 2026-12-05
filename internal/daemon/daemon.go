@@ -6,6 +6,7 @@ package daemon
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,7 @@ import (
 	"kero/internal/detach"
 	"kero/internal/detect"
 	"kero/internal/heapdump"
+	"kero/internal/netproxy"
 	"kero/internal/proto"
 	"kero/internal/settings"
 	"kero/internal/shell"
@@ -568,7 +570,7 @@ func gitPath(dir, path string) string {
 // terminal plugin's libghostty-vt, is built from (its build.zig.zon).
 const ghosttyVersion = "1.3.2-dev"
 
-func (d *Daemon) environment(sid, pid, shell string, extra []string) []string {
+func (d *Daemon) environment(sid, pid, shell string, extra []string) ([]string, error) {
 	env := make([]string, 0, len(os.Environ())+8)
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
@@ -632,7 +634,11 @@ func (d *Daemon) environment(sid, pid, shell string, extra []string) []string {
 		k, _, _ := strings.Cut(kv, "=")
 		return strings.EqualFold(k, "OSC7577_TOKEN")
 	})
-	return env
+	p, err := netproxy.Resolve(context.Background(), settings.Load().Proxy)
+	if err != nil {
+		return nil, fmt.Errorf("network proxy: %w", err)
+	}
+	return p.Environment(env), nil
 }
 
 // userShell returns the shell of new panes: the one Settings names, else

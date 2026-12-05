@@ -26,7 +26,7 @@ func TestSettingsPages(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 820, 900)
 	want := map[string]string{
 		"general": "Restore sessions after a restart", "appearance": "Translucent window", "terminal": "Line height",
-		"shell": "Scrollback", "notifications": "A session needs me", "keyboard": "Split Right",
+		"shell": "Scrollback", "network": "Network proxy", "notifications": "A session needs me", "keyboard": "Split Right",
 		"agents": "Let commands drive this window", "hosts": "Experimental", "advanced": "Background service",
 	}
 	for _, p := range settingsPages {

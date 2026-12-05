@@ -71,6 +71,7 @@ func settingsIndex() []searchEntry {
 		{"shell", locales.SetScrollback(), "scrollback-limit history buffer lines memory"},
 		{"shell", locales.SetImageLimit(), "image-storage-limit image-limit kitty graphics images pictures memory"},
 		{"shell", locales.SetEnvironment(), "env variables path"},
+		{"network", locales.ProxyTitle(), "proxy-mode proxy-url proxy-bypass network system http https socks5 bypass 网络 代理 系统"},
 
 		{"browser", locales.SetBlockAds(), "browser-block-ads browser-filter-list ad blocker adblock trackers filter lists easylist easyprivacy peter lowe fanboy cookie annoyances social china privacy web"},
 

@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"kero/internal/adblock"
+	"kero/internal/netproxy"
 	"kero/internal/proto"
 	"kero/internal/remote"
 )
@@ -23,6 +24,8 @@ import (
 // Settings are the user's choices. The zero value of a field is never a
 // choice of its own: Load fills defaults in.
 type Settings struct {
+	// Network applies to this host's new panes and application HTTP requests.
+	Proxy netproxy.Config `json:"proxy"`
 	// General
 	NewSessionDir     string `json:"newSessionDir"`     // "current", "project", "home" or "custom", NewSessionPath
 	NewSessionPath    string `json:"newSessionPath"`    // the folder new sessions start in when NewSessionDir is "custom", as ~/… or absolute
@@ -156,6 +159,7 @@ func (s *Settings) Host(name string) *Host {
 // Default returns the settings of a new install.
 func Default() Settings {
 	return Settings{
+		Proxy:           netproxy.Config{Mode: "system"},
 		NewSessionDir:   "current",
 		SessionName:     proto.NameFocused,
 		SidebarRows:     "compact",
@@ -569,6 +573,7 @@ func (s *Settings) normalize() {
 		*v = def
 	}
 	oneOf(&s.NewSessionDir, d.NewSessionDir, "current", "project", "home", "custom")
+	oneOf(&s.Proxy.Mode, d.Proxy.Mode, "system", "custom", "off")
 	if s.NewSessionDir == "custom" && !IsFolderPath(s.NewSessionPath) {
 		s.NewSessionDir = d.NewSessionDir
 	}

@@ -12,6 +12,7 @@ import (
 
 	"kero/internal/actions"
 	"kero/internal/adblock"
+	"kero/internal/netproxy"
 	"kero/internal/proto"
 	"kero/internal/remote"
 )
@@ -175,6 +176,27 @@ func IsFolderPath(p string) bool {
 // keys are the configuration's keys, in the order a new file and
 // `kero config show` list them.
 var keys = []key{
+	choiceKey("proxy-mode", "network proxy for new terminals and application HTTP requests", func(s *Settings) *string { return &s.Proxy.Mode }, "system", "custom", "off"),
+	{name: "proxy-url", doc: "custom HTTP/HTTPS/SOCKS5 proxy URL with explicit port; credentials are not supported",
+		get: func(s *Settings) []string { return []string{s.Proxy.URL} },
+		set: func(s *Settings, v []string) error {
+			u, err := netproxy.ParseURL(v[len(v)-1])
+			if err != nil {
+				return err
+			}
+			s.Proxy.URL = u.String()
+			return nil
+		}},
+	{name: "proxy-bypass", doc: "comma-separated hosts, IP addresses or CIDRs that bypass the proxy",
+		get: func(s *Settings) []string { return []string{s.Proxy.Bypass} },
+		set: func(s *Settings, v []string) error {
+			c := netproxy.Config{Mode: "off", Bypass: v[len(v)-1]}
+			if err := netproxy.Validate(c); err != nil {
+				return err
+			}
+			s.Proxy.Bypass = c.Bypass
+			return nil
+		}},
 	newSessionDirKey,
 	choiceKey("session-name", "what names a session you or an agent didn't: the program in the pane you're in, else in the one that most needs you; the program in the one that most needs you; or the first pane's folder",
 		func(s *Settings) *string { return &s.SessionName }, proto.NameFocused, proto.NameLead, proto.NameFolder),
@@ -653,6 +675,14 @@ func parse(data string) (Settings, []string) {
 // second one a setting of its own — the font size, where the user asked
 // for an environment variable.
 func checkWritable(s Settings) error {
+	if err := netproxy.Validate(s.Proxy); err != nil {
+		return err
+	}
+	if s.Proxy.URL != "" {
+		if _, err := netproxy.ParseURL(s.Proxy.URL); err != nil {
+			return err
+		}
+	}
 	for i := range keys {
 		k := &keys[i]
 		for _, v := range k.get(&s) {

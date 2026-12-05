@@ -209,7 +209,10 @@ func (s *pane) start(command []string, env []string) error {
 			dir = proto.Home()
 		}
 	}
-	environment := s.d.environment(s.sid, s.info.ID, shell, env)
+	environment, err := s.d.environment(s.sid, s.info.ID, shell, env)
+	if err != nil {
+		return err
+	}
 	token := ""
 	if resumeSupported(shell) {
 		token = newResumeToken()
