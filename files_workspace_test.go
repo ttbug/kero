@@ -1,0 +1,214 @@
+package main
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"kero/internal/git"
+	"kero/internal/proto"
+	"kero/locales"
+)
+
+func TestFilesWorkspaceLayoutAndSelection(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{640, 900, 1280} {
+			t.Run(fmt.Sprintf("dark=%t/width=%d", dark, width), func(t *testing.T) {
+				a := testApp(t)
+				a.prefs.Side = ""
+				s := &a.st.Sessions[0]
+				g := &proto.GitInfo{Root: "/tmp/demo", Branch: "main", Default: "main", Files: 2}
+				s.Panes[0].Git, s.Panes[1].Git = g, g
+				ch := &a.side.changes
+				scope := changesScope(&s.Panes[0], git.BaseHead)
+				ch.base, ch.scope, ch.stamp = git.BaseHead, scope, gitStamp(g)
+				ch.res = &proto.GitChanges{Root: g.Root, Files: []proto.GitFile{
+					{Path: "a.go", Status: "modified", Added: 1},
+					{Path: "b.go", Status: "modified", Added: 1},
+				}}
+				ch.fetched = time.Now()
+				ch.base = git.BaseBranch // a previous visit must not decide the entry default
+				ch.files = map[string]*sideFile{}
+				for _, f := range ch.res.Files {
+					sf := &sideFile{pane: "a", base: git.BaseHead, scope: scope, f: f}
+					a.showText(sf, proto.GitText{Old: "package demo\n", New: "package demo\n// " + f.Path + " changed\n", Hash: f.Path})
+					ch.files[scope+"|"+f.Path] = sf
+				}
+				a.side.files.dirs = map[string]*dirList{filesKey(a.local(), g.Root): {entries: []proto.FSEntry{{Name: "notes.txt"}}}}
+				var tree, preview, area ui.Rect
+				tt := ui.NewTester(func(c *ui.Context) {
+					a.view(c)
+					tree, preview, area = a.paneRef("workspace-tree").Bounds(c), a.paneRef("side-card").Bounds(c), a.paneRef("files-workspace").Bounds(c)
+				}, width, 720)
+				tt.SetDark(dark)
+				tt.Frame()
+				if err := tt.Click("Files & Diff"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				tt.Frame()
+				if a.sideTab() != sideChanges || ch.base != git.BaseHead {
+					t.Fatalf("initial entry did not select Changes / Uncommitted: tab=%q base=%q", a.sideTab(), ch.base)
+				}
+				if !a.side.workspace || tree.W <= 0 || preview.W <= 0 || tree.X < a.chrome.sideW || preview.X <= tree.X+tree.W || math.Abs(float64(preview.X+preview.W-area.X-area.W)) > 1 || preview.H != area.H {
+					t.Fatalf("invalid three-column layout: tree=%+v preview=%+v area=%+v", tree, preview, area)
+				}
+				if a.viewOf(s).change != "a.go" || len(a.side.cf.rows) != 2 {
+					t.Fatalf("preview should show only the first file: view=%+v rows=%d", a.viewOf(s), len(a.side.cf.rows))
+				}
+				if err := tt.Click("b.go"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				tt.Frame()
+				if a.viewOf(s).change != "b.go" || a.side.cf.rows[0].f.Path != "b.go" || len(a.side.cf.list.Files) != 2 {
+					t.Fatal("selecting b.go did not isolate its diff or changed the file list")
+				}
+				tt.Advance(time.Second)
+				tt.Frame()
+				shot(t, tt, fmt.Sprintf("workspace-diff-%t-%d", dark, width))
+				if err := tt.Click(locales.SideFiles()); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				if err := tt.Click("notes.txt"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				fv := a.viewOf(s).file
+				a.showFile(fv, []byte(strings.Repeat("A long note.\n", 150)))
+				tt.Frame()
+				fv.st.SetScrollY(300)
+				tt.Frame()
+				scroll := fv.st.ScrollY()
+				shot(t, tt, fmt.Sprintf("workspace-file-%t-%d", dark, width))
+				if err := tt.Click("Files & Diff"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				tt.Frame()
+				if a.side.workspace || a.viewOf(s) != nil {
+					t.Fatal("clicking Files & Diff again did not return to the terminal")
+				}
+				shot(t, tt, fmt.Sprintf("workspace-collapsed-%t-%d", dark, width))
+				ch.base = git.BaseTurn
+				s.Panes[0].Turn = &proto.Turn{Tree: "turn-tree", Root: g.Root, At: time.Now().UnixMilli()}
+				if err := tt.Click("Files & Diff"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				tt.Frame()
+				if a.viewOf(s).kind != sideChanges || a.sideTab() != sideChanges || ch.base != git.BaseHead {
+					t.Fatalf("Files & Diff did not default to Changes / Uncommitted: kind=%q tab=%q base=%q", a.viewOf(s).kind, a.sideTab(), ch.base)
+				}
+				shot(t, tt, fmt.Sprintf("workspace-default-%t-%d", dark, width))
+				if err := tt.Click(locales.SideFiles()); err != nil {
+					t.Fatal(err)
+				}
+				if a.viewOf(s).file != fv || fv.st.ScrollY() != scroll {
+					t.Fatal("switching back to Files lost the selected file or scroll position")
+				}
+			})
+		}
+	}
+}
+
+func TestFilesWorkspacePreservesTerminal(t *testing.T) {
+	a, sink, _ := pasteApp(t)
+	a.st.Sessions[0].Name = "Live terminal"
+	a.prefs.Side = ""
+	var pane ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.view(c)
+		pane = a.paneRef("card-a").Bounds(c)
+	}, 1280, 720)
+	tt.Frame()
+	tt.Frame()
+	before := pane
+	term := a.terms["a"].term
+	cols, rows := term.Size()
+	if err := tt.Click("Project Files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Type("hidden input")
+	tt.Frame()
+	if got := sink.quiet(); got != "" {
+		t.Fatalf("workspace input reached the hidden terminal: %q", got)
+	}
+	if c, r := term.Size(); c != cols || r != rows || a.terms["a"].term != term {
+		t.Fatal("workspace resized or replaced the terminal")
+	}
+	if err := tt.Click("Live terminal"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if pane != before {
+		t.Fatalf("return changed the terminal layout: before=%+v after=%+v", before, pane)
+	}
+	tt.Type("echo hello")
+	tt.Frame()
+	if got := sink.written(t); got != "echo hello" {
+		t.Fatalf("terminal did not regain input: %q", got)
+	}
+}
+
+func TestFilesWorkspaceResizeAndExit(t *testing.T) {
+	a := testApp(t)
+	a.prefs.SidebarHidden = true
+	a.prefs.Side = ""
+	s := &a.st.Sessions[0]
+	a.openFilesWorkspace(s, sideFiles)
+	var tree, preview ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.view(c)
+		tree, preview = a.paneRef("workspace-tree").Bounds(c), a.paneRef("side-card").Bounds(c)
+	}, 1280, 720)
+	tt.Frame()
+	tt.Frame()
+	width := tree.W
+	x, y := tree.X+tree.W+paneGap/2, tree.Y+300
+	tt.Press(x, y)
+	tt.Move(x+40, y)
+	tt.Release(x+40, y)
+	tt.Frame()
+	if tree.W != width+40 || a.prefs.RightWidth != width+40 {
+		t.Fatalf("divider did not resize the middle column: width=%v saved=%v", tree.W, a.prefs.RightWidth)
+	}
+	for _, w := range []int{640, 900, 1280} {
+		tt.SetSize(w, 720)
+		tt.Frame()
+		if preview.W <= 0 || preview.X+preview.W > float32(w) || tree.W >= float32(w) {
+			t.Fatalf("invalid resized layout at %d: tree=%+v preview=%+v", w, tree, preview)
+		}
+	}
+	if err := tt.Click(a.tip(locales.SidebarShow(), "sidebar.toggle")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if a.prefs.SidebarHidden {
+		t.Fatal("workspace could not restore the project sidebar")
+	}
+	a.focusViewer()
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.side.workspace {
+		t.Fatal("Escape did not return to the terminal")
+	}
+	a.openFilesWorkspace(s, sideFiles)
+	tt.Frame()
+	if err := tt.Click(locales.SideClose()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.side.workspace {
+		t.Fatal("Close did not return to the terminal")
+	}
+}

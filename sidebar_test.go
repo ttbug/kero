@@ -510,7 +510,7 @@ func TestSidebarPulseArrivalPerAgentColors(t *testing.T) {
 }
 
 // Clicking a project card's Files & Diff or Files row opens the corresponding
-// right sidebar tab, switching to that project's session when needed; folding
+// file workspace tab, switching to that project's session when needed; folding
 // the project hides the row.
 func TestSidebarProjectFilesRow(t *testing.T) {
 	a := testApp(t)
@@ -524,14 +524,15 @@ func TestSidebarProjectFilesRow(t *testing.T) {
 		{ID: "s2", Project: "p2", Name: "two", Pane: proto.Pane{ID: "b", Shell: "zsh", Status: proto.Idle, Progress: -1, Git: &proto.GitInfo{Root: "/tmp/beta", Branch: "main", Default: "main", Files: 2, Added: 10, Removed: 3}}},
 	}
 	a.selected = "s1"
+	a.openFilesWorkspace(&a.st.Sessions[0], sideFiles)
 	tt := ui.NewTester(a.view, 1100, 700)
 	tt.Frame()
 	if err := tt.Click("Files & Diff"); err != nil {
 		t.Fatalf("could not click Files & Diff: %v", err)
 	}
 	tt.Frame()
-	if a.selected != "s2" || a.prefs.Side != sideChanges {
-		t.Fatalf("after clicking Files & Diff on p2: selected=%q side=%q, want s2 / changes", a.selected, a.prefs.Side)
+	if a.selected != "s2" || !a.side.workspace || a.sideTab() != sideChanges {
+		t.Fatalf("after clicking Files & Diff on p2: selected=%q workspace=%t tab=%q", a.selected, a.side.workspace, a.sideTab())
 	}
 	a.toggleProject("p2")
 	tt.Frame()

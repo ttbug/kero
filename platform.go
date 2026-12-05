@@ -157,7 +157,11 @@ func (a *App) controlsRoom(c *ui.Context, gap float32) {
 		return
 	}
 	// The gap before the room is in it: it narrows to nothing too.
-	w := max(controlsW+6+gap-a.side.barW, 0)
+	barW := a.side.barW
+	if a.side.workspace {
+		barW = 0
+	}
+	w := max(controlsW+6+gap-barW, 0)
 	ui.Box(c.Key("controls-room")).Width(w).Shrink(0).Margin(0, 0, 0, -gap)
 }
 

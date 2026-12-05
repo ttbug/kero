@@ -623,6 +623,10 @@ func (a *App) selectSession(id string) {
 		return
 	}
 	changed := a.selected != id
+	if a.side.workspace {
+		a.side.focused = false
+	}
+	a.side.workspace = false
 	a.selected = id
 	a.wheel = nil
 	if a.overview.open {
@@ -648,7 +652,7 @@ func (a *App) selectSession(id string) {
 // stops being the active one, so the window's focus has to tell
 // elsewhere.
 func (a *App) watching(id string) bool {
-	return !a.overview.open && id != "" && id == a.selected && a.active && a.focused
+	return !a.overview.open && !a.side.workspace && id != "" && id == a.selected && a.active && a.focused
 }
 
 // reportView tells each host's kerod which of its sessions the user looks

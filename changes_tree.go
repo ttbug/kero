@@ -108,6 +108,11 @@ func (a *App) changesTree(c *ui.Context, pal *palette, s *proto.Session, cf *cha
 			}
 		}
 	}
+	if a.side.workspace {
+		if v := a.viewOf(s); v != nil && v.kind == sideChanges {
+			cur = v.change
+		}
+	}
 
 	if ch.treePlaces == nil {
 		ch.treePlaces = map[string]*ui.ListState{}
@@ -141,6 +146,11 @@ func (a *App) changesTree(c *ui.Context, pal *palette, s *proto.Session, cf *cha
 		a.treeFile(c, pal, it, f, f.Path == cur, func() {
 			ch.picked = f.Path
 			a.focusViewer()
+			if a.side.workspace {
+				a.openView(s, sideChanges, nil)
+				a.viewOf(s).change = f.Path
+				return
+			}
 			if cf.ls != nil {
 				cf.ls.ScrollTo(cf.heads[it.file], ui.Start)
 				return

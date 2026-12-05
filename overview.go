@@ -69,6 +69,7 @@ func (a *App) toggleOverview() {
 }
 
 func (a *App) openOverview() {
+	a.side.workspace = false
 	a.overview.open = true
 	a.reportView()
 }

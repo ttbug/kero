@@ -105,6 +105,7 @@ func (a *App) view(c *ui.Context) {
 	// shows at once as the app opens with it shown, without a session for
 	// a moment, and goes at once with the panes.
 	work := a.workSession()
+	workspace := a.side.workspace && work != nil && !a.overview.open
 	rightW := a.rightWidth()
 	// In a window too narrow for it beside the cards, it gets out of their
 	// way, coming back as the window widens, unless shown anyway.
@@ -118,7 +119,7 @@ func (a *App) view(c *ui.Context) {
 		a.side.forced = false
 	}
 	right := float32(0)
-	if p := row.AnimateTo("right", b2f(a.rightShown()), sidebarMotion); work != nil {
+	if p := row.AnimateTo("right", b2f(a.rightShown() && !workspace), sidebarMotion); work != nil && !workspace {
 		right = float32(math.Round(float64(rightW * min(max(p, 0), 1))))
 	}
 	a.side.barW = right
@@ -153,7 +154,11 @@ func (a *App) view(c *ui.Context) {
 			if shown > 0.01 {
 				a.resizeHandle(c, pal)
 			}
-			a.card(c, pal, bar, shown)
+			if workspace {
+				a.filesWorkspace(c, pal, work, a.side.rowW)
+			} else {
+				a.card(c, pal, bar, shown)
+			}
 		})
 		if right > 0 && work != nil {
 			// Its content stays at its width as it slides in from the
@@ -760,6 +765,12 @@ func (a *App) projectFilesRow(c *ui.Context, pal *palette, g group) {
 	}
 	ui.Box(c).AlignSelf(ui.Stretch).Height(1).Margin(0, 8, 0, 8).Background(pal.divider)
 	row := ui.Row(c.Key("files-"+g.key())).Height(28).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center)
+	for _, s := range g.sessions {
+		if a.side.workspace && s.ID == a.selected {
+			row.Background(pal.rowSelected).Border(0.5, pal.rowSelBorder).Radius(6)
+			break
+		}
+	}
 	if len(g.sessions) > 0 {
 		if row.Hovered() {
 			row.Background(pal.rowHover)
@@ -797,19 +808,17 @@ func (a *App) openProjectSide(g group, tab string) {
 	}
 	for _, s := range g.sessions {
 		if s.ID == a.selected {
-			a.toggleSide(tab)
+			if a.side.workspace {
+				a.selectSession(s.ID)
+			} else {
+				a.openFilesWorkspace(s, tab)
+			}
 			return
 		}
 	}
 	target := g.sessions[0]
 	a.selectSession(target.ID)
-	a.showTab(tab)
-	if tab == sideChanges {
-		a.openView(target, sideChanges, nil)
-		if a.from == nil {
-			a.focusViewer()
-		}
-	}
+	a.openFilesWorkspace(target, tab)
 }
 
 // confirmCloseProject asks before closing a project, which ends its
@@ -857,7 +866,7 @@ type reviewRowInfo struct {
 
 func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, now time.Time, first, last bool, rv reviewRowInfo, pulse treePulse) {
 	*n++
-	selected := s.ID == a.selected
+	selected := s.ID == a.selected && !a.side.workspace
 	detailed := a.set.SidebarRows != "compact"
 	h := a.hostOf(s.ID)
 	height := float32(rowH)
@@ -883,8 +892,13 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 	if h.remote() && h.conn != connReady {
 		row.Opacity(0.55)
 	}
-	if (row.Pressed() || row.Clicked()) && (!selected || a.overview.open) {
-		a.selectSession(s.ID)
+	if (row.Pressed() || row.Clicked()) && (!selected || a.overview.open || a.side.workspace) {
+		if a.side.workspace {
+			sid := s.ID
+			a.defer_(func() { a.selectSession(sid) })
+		} else {
+			a.selectSession(s.ID)
+		}
 	}
 	if row.DoubleClicked() {
 		a.startRename(s.ID)

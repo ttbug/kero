@@ -41,9 +41,10 @@ const (
 // sideState is the right sidebar's and the viewer's, beside the prefs
 // that show them and size them.
 type sideState struct {
-	drag    float32 // the viewer's width as a drag of its edge began, 0 while none
-	barDrag float32 // the sidebar's, as a drag of its edge began
-	barW    float32 // the sidebar's width as it shows this frame, 0 while hidden
+	workspace bool    // the project Files & Diff workspace replaces the terminal view
+	drag      float32 // the viewer's width as a drag of its edge began, 0 while none
+	barDrag   float32 // the sidebar's, as a drag of its edge began
+	barW      float32 // the sidebar's width as it shows this frame, 0 while hidden
 	// crowded tells that the window is too narrow for the sidebar beside
 	// the cards (minCards), which it then leaves to them, shown as it is,
 	// unless the user shows it anyway, forced, until the window widens.
@@ -71,8 +72,10 @@ type sideState struct {
 // sideView is what a session's viewer shows: the diffs of Changes, or a
 // file of Files; kind is "" while it is closed.
 type sideView struct {
-	kind string
-	file *fileView // the file of Files it shows last
+	kind      string
+	file      *fileView // the file of Files it shows last
+	change    string    // the changed file selected in the project workspace
+	workspace bool      // keep the workspace preview when returning to a terminal
 }
 
 // changesState is the Changes tab's: the files changed since a base,
@@ -151,6 +154,12 @@ func (a *App) sideTab() string {
 // showTab shows a tab of the sidebar.
 func (a *App) showTab(tab string) {
 	a.prefs.Side, a.prefs.SideTab = tab, tab
+	if a.side.workspace {
+		a.prefs.Side = ""
+		if s := a.workSession(); s != nil {
+			a.openView(s, tab, nil)
+		}
+	}
 	a.savePrefs()
 }
 
@@ -158,6 +167,10 @@ func (a *App) showTab(tab string) {
 // when the sidebar shows it, hides the sidebar, closing the viewer with
 // what the tab opened in it.
 func (a *App) toggleSide(tab string) {
+	if a.side.workspace {
+		a.showTab(tab)
+		return
+	}
 	s := a.session(a.selected)
 	if a.prefs.Side == tab && a.rightShown() {
 		a.prefs.Side, a.prefs.SideTab = "", tab
@@ -181,6 +194,10 @@ func (a *App) toggleSide(tab string) {
 
 // toggleRight shows the sidebar, on the tab it showed last, or hides it.
 func (a *App) toggleRight() {
+	if a.side.workspace {
+		a.selectSession(a.selected)
+		return
+	}
 	if a.rightShown() {
 		a.prefs.Side, a.prefs.SideTab = "", a.prefs.Side
 		a.side.forced = false
@@ -200,7 +217,7 @@ const minCards = 420
 // rightShown tells that the right sidebar shows, or comes: shown, and the
 // window wide enough for it, or shown anyway.
 func (a *App) rightShown() bool {
-	return !a.overview.open && a.prefs.Side != "" && (!a.side.crowded || a.side.forced)
+	return !a.overview.open && (a.side.workspace || a.prefs.Side != "" && (!a.side.crowded || a.side.forced))
 }
 
 // viewOf is what a session's viewer shows, nil while it is closed.
@@ -208,7 +225,7 @@ func (a *App) viewOf(s *proto.Session) *sideView {
 	if s == nil {
 		return nil
 	}
-	if v := a.side.views[s.ID]; v != nil && v.kind != "" {
+	if v := a.side.views[s.ID]; v != nil && v.kind != "" && (!v.workspace || a.side.workspace) {
 		return v
 	}
 	return nil
@@ -226,6 +243,7 @@ func (a *App) openView(s *proto.Session, kind string, f *fileView) {
 		a.side.views[s.ID] = v
 	}
 	v.kind = kind
+	v.workspace = a.side.workspace
 	if f != nil {
 		v.file = f
 	}
@@ -240,6 +258,10 @@ func (a *App) closeView(s *proto.Session) {
 	}
 	// Asking first to save what the user edited in it.
 	a.askToSave(a.viewTargets(v, s), func() {
+		if a.side.workspace {
+			a.selectSession(a.selected)
+			return
+		}
 		v.kind = ""
 		if a.side.focused {
 			a.side.focused = false
@@ -297,19 +319,29 @@ func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session) {
 	// The bar's tabs and button slide in from the window's edge with the
 	// sidebar, under the window controls, which stay in the window's
 	// corner (mainControls): they show up to the controls, not under them.
+	left := float32(10)
 	w := a.rightWidth() - 10
+	if a.side.workspace {
+		w = a.side.barW - 10
+		left = max(left, lead(c.TitleBar())-a.chrome.sideW-a.chrome.mainPad)
+	}
 	shown := w
-	if showControls && a.win != nil {
+	if showControls && a.win != nil && !a.side.workspace {
 		w -= controlsW + 8
 		shown = min(max(a.side.barW-a.side.edge-10-(controlsW+8), 0), w)
 	}
 	ui.Row(c.Key("right-bar")).Height(topBar).Shrink(0).AlignItems(ui.Stretch).DragWindow().Children(func() {
 		ui.Row(c.Key("shown")).Width(shown).Shrink(0).AlignItems(ui.Stretch).ClipX().Children(func() {
-			ui.Row(c.Key("tabs")).Width(w).Shrink(0).AlignItems(ui.Center).Padding(0, 0, 0, 10).Gap(2).Children(func() {
+			ui.Row(c.Key("tabs")).Width(w).Shrink(0).AlignItems(ui.Center).Padding(0, 0, 0, left).Gap(2).Children(func() {
+				if a.side.workspace && a.prefs.SidebarHidden {
+					iconButton(c, "show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
+				}
 				a.tabButton(c, pal, sideChanges, locales.SideChanges(), tab)
 				a.tabButton(c, pal, sideFiles, locales.SideFiles(), tab)
 				ui.Spacer(c)
-				iconButton(c, "hide-right", sidebarRightIcon, a.tip(locales.RightSidebarHide(), "rightSidebar.toggle"), pal, a.toggleRight)
+				if !a.side.workspace {
+					iconButton(c, "hide-right", sidebarRightIcon, a.tip(locales.RightSidebarHide(), "rightSidebar.toggle"), pal, a.toggleRight)
+				}
 			})
 		})
 	})
@@ -398,16 +430,26 @@ func (a *App) sideEdge(c *ui.Context, pal *palette, row float32) {
 func (a *App) viewerCard(c *ui.Context, pal *palette, s *proto.Session, v *sideView, width float32) {
 	card := paned(ui.Column(c.Key("side")).Width(width).Shrink(0).MinHeight(0).Radius(10).Clip().Background(pal.card), pal).
 		Focusable().Bind(a.paneRef("side-card"))
+	if a.side.workspace {
+		card.Grow(1)
+	}
 	a.side.focused = card.FocusWithin()
 	card.Children(func() {
 		if v.kind == sideFiles && v.file != nil {
 			a.fileViewer(c, pal, s, v.file)
+		} else if a.side.workspace && v.kind == sideFiles {
+			a.viewerHeader(c, pal, s, fileIcon, locales.SideFiles(), false, nil, nil)
+			a.sideMessage(c, pal, locales.SideFiles(), "")
 		} else {
 			a.changesViewer(c, pal, s, width)
 		}
 	})
 	if card.Shortcut(0, ui.KeyEscape) {
-		a.focusTerminal()
+		if a.side.workspace {
+			a.selectSession(a.selected)
+		} else {
+			a.focusTerminal()
+		}
 	}
 	if card.Shortcut(ui.Cmd, ui.KeyS) {
 		a.saveFocused(v)
@@ -750,6 +792,20 @@ func (a *App) changesViewer(c *ui.Context, pal *palette, s *proto.Session, width
 	cf := a.changesFrameOf(c, s)
 	ch := &a.side.changes
 	files := cf.list != nil && len(cf.list.Files) > 0
+	title := locales.SideChanges()
+	var selected []proto.GitFile
+	place := cf.scope
+	if a.side.workspace && files {
+		v := a.viewOf(s)
+		i := slices.IndexFunc(cf.list.Files, func(f proto.GitFile) bool { return f.Path == v.change })
+		if i < 0 {
+			i = 0
+		}
+		v.change = cf.list.Files[i].Path
+		selected = cf.list.Files[i : i+1]
+		title = path.Base(v.change)
+		place += "|workspace|" + v.change
+	}
 	dirty := false
 	for _, sf := range ch.files {
 		if sf.scope != cf.scope {
@@ -758,7 +814,7 @@ func (a *App) changesViewer(c *ui.Context, pal *palette, s *proto.Session, width
 		}
 		dirty = dirty || a.diffTarget(sf).dirty()
 	}
-	a.viewerHeader(c, pal, s, diffIcon, locales.SideChanges(), dirty, func() {
+	a.viewerHeader(c, pal, s, diffIcon, title, dirty, func() {
 		if dir := a.changesDir(s); dir != "" {
 			ui.Text(c, a.hostOf(s.ID).shortDir(dir)).FontSize(13).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(2).MinWidth(0).Tooltip(dir)
 		}
@@ -785,24 +841,28 @@ func (a *App) changesViewer(c *ui.Context, pal *palette, s *proto.Session, width
 		return
 	}
 	res, scope := cf.list, cf.scope
+	displayed := res.Files
+	if selected != nil {
+		displayed = selected
+	}
 	if !cf.held {
-		a.syncFiles(c, scope, cf.pane, res.Root, res.Files)
+		a.syncFiles(c, scope, cf.pane, res.Root, displayed)
 	}
 	if ch.places == nil {
 		ch.places = map[string]*ui.ListState{}
 	}
-	ls := ch.places[scope]
+	ls := ch.places[place]
 	if ls == nil {
 		ls = &ui.ListState{}
-		ch.places[scope] = ls
+		ch.places[place] = ls
 	}
 	// A file is two rows: its header, then its diff while unfolded,
 	// which scrolls under the header as the list pins it at the top,
 	// until the next file's header pushes it out, as the files of a
 	// pull request do.
 	var rows []changeRow
-	heads := make([]int, len(res.Files)) // the row of each file's header
-	for i, f := range res.Files {
+	heads := make([]int, len(displayed)) // the row of each file's header
+	for i, f := range displayed {
 		heads[i] = len(rows)
 		rows = append(rows, changeRow{f: f})
 		if ch.files[scope+"|"+f.Path] != nil && !a.fileCollapsed(scope, f) {
@@ -812,7 +872,7 @@ func (a *App) changesViewer(c *ui.Context, pal *palette, s *proto.Session, width
 	cf.rows, cf.heads, cf.ls = rows, heads, ls
 	// The file chosen in the tree, as the viewer opens on it.
 	if ch.reveal != "" {
-		if i := slices.IndexFunc(res.Files, func(f proto.GitFile) bool { return f.Path == ch.reveal }); i >= 0 {
+		if i := slices.IndexFunc(displayed, func(f proto.GitFile) bool { return f.Path == ch.reveal }); i >= 0 {
 			ls.ScrollTo(heads[i], ui.Start)
 		}
 		ch.reveal = ""
