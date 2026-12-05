@@ -42,10 +42,11 @@ type viewerBackup struct {
 // viewBackup is what a session's viewer shows: the diffs of Changes, or a
 // file of Files.
 type viewBackup struct {
-	Kind string `json:"kind"`
-	Pane string `json:"pane,omitempty"` // the file's
-	Path string `json:"path,omitempty"`
-	Rel  string `json:"rel,omitempty"`
+	Kind      string `json:"kind"`
+	Workspace bool   `json:"workspace,omitempty"`
+	Pane      string `json:"pane,omitempty"` // the file's
+	Path      string `json:"path,omitempty"`
+	Rel       string `json:"rel,omitempty"`
 }
 
 // unsavedText is a text the user edited and didn't save: a file of
@@ -120,7 +121,7 @@ func (a *App) loadBackup() {
 		if a.side.views == nil {
 			a.side.views = map[string]*sideView{}
 		}
-		sv := &sideView{kind: v.Kind}
+		sv := &sideView{kind: v.Kind, workspace: v.Workspace}
 		if v.Path != "" {
 			sv.file = &fileView{pane: v.Pane, path: v.Path, rel: v.Rel}
 		}
@@ -151,7 +152,7 @@ func (a *App) backupNow() viewerBackup {
 		if v.kind == "" {
 			continue
 		}
-		b := viewBackup{Kind: v.kind}
+		b := viewBackup{Kind: v.kind, Workspace: v.workspace}
 		if f := v.file; f != nil {
 			b.Pane, b.Path, b.Rel = f.pane, f.path, f.rel
 		}
@@ -193,7 +194,7 @@ func (a *App) backupSig() string {
 	slices.Sort(sids)
 	for _, sid := range sids {
 		if v := a.side.views[sid]; v.kind != "" {
-			fmt.Fprint(&b, sid, v.kind)
+			fmt.Fprint(&b, sid, v.kind, v.workspace)
 			if v.file != nil {
 				b.WriteString(v.file.path)
 			}

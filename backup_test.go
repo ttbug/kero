@@ -18,6 +18,57 @@ import (
 	"kero/internal/proto"
 )
 
+func TestWorkspacePreviewStaysHiddenAfterRestart(t *testing.T) {
+	for _, kind := range []string{sideChanges, sideFiles} {
+		t.Run(kind, func(t *testing.T) {
+			a := testApp(t)
+			s := &a.st.Sessions[0]
+			a.openFilesWorkspace(s, kind)
+			if kind == sideFiles {
+				a.openView(s, kind, &fileView{pane: "a", path: "/tmp/demo/notes.txt", rel: "notes.txt"})
+			}
+			a.selectSession(s.ID)
+			if a.viewOf(s) != nil {
+				t.Fatal("workspace preview is visible in the terminal before restart")
+			}
+			if err := writeBackup(a.backupNow()); err != nil {
+				t.Fatal(err)
+			}
+			a.side = sideState{}
+			a.loadBackup()
+			if a.viewOf(s) != nil {
+				t.Fatal("workspace preview reopened beside the terminal after restart")
+			}
+			tt := ui.NewTester(a.view, 1280, 720)
+			tt.Frame()
+			tt.Frame()
+			shot(t, tt, "workspace-restarted-"+kind)
+			a.openFilesWorkspace(s, kind)
+			if v := a.viewOf(s); v == nil || v.kind != kind {
+				t.Fatal("workspace preview was lost on restart")
+			}
+		})
+	}
+}
+
+func TestLegacyTerminalPreviewRestores(t *testing.T) {
+	a := testApp(t)
+	s := &a.st.Sessions[0]
+	// Existing backups without workspace metadata still describe terminal previews.
+	if err := os.WriteFile(backupPath(), []byte(`{"views":{"s1":{"kind":"changes"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.loadBackup()
+	if v := a.viewOf(s); v == nil || v.kind != sideChanges {
+		t.Fatal("legacy terminal preview was not restored")
+	}
+	sig := a.backupSig()
+	a.openFilesWorkspace(s, sideChanges)
+	if a.backupSig() == sig {
+		t.Fatal("moving the preview into the workspace did not trigger a backup")
+	}
+}
+
 // An edit of a diff comes back to the diff it was made in: the same file
 // against another base is another text, and keeps its own.
 func TestEditComesBackToItsOwnDiff(t *testing.T) {
