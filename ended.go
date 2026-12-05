@@ -18,8 +18,8 @@ import (
 // conversations that kerod remembers and no pane runs now, to resume in a
 // session of their own, as the palette's Recent Conversations do.
 
-// endedShown is how many of Ended show until Show All.
-const endedShown = 5
+// endedShown is how many recent groups show until Show All.
+const endedShown = 6
 
 type hostEnded struct {
 	h *host
@@ -164,15 +164,19 @@ func (a *App) endedSection(c *ui.Context, pal *palette, key, title string, list 
 	if !*open {
 		return
 	}
-	shown := list
-	if key == "ended" && !a.endedAll && len(list) > endedShown {
-		shown = list[:endedShown]
+	groups := a.endedGroups(list)
+	shown := groups
+	if key == "ended" && !a.endedAll && len(groups) > endedShown {
+		shown = groups[:endedShown]
 	}
 	now := c.Now()
-	for _, g := range a.endedGroups(shown) {
+	for _, g := range shown {
 		groupKey := key + "-group-" + g.key
 		ui.Column(c.Key(groupKey)).Shrink(0).Children(func() {
-			collapsed := a.prefs.Collapsed[groupKey]
+			collapsed, saved := a.prefs.Collapsed[groupKey]
+			if !saved && key == "ended" {
+				collapsed = true
+			}
 			hdr := ui.Row(c.Key("header")).Height(30).Padding(0, 6).Gap(6).AlignItems(ui.Center).Radius(6)
 			pointerTooltip(c, hdr, "directory", g.h.shortDir(g.dir))
 			if hdr.Hovered() {
@@ -204,7 +208,7 @@ func (a *App) endedSection(c *ui.Context, pal *palette, key, title string, list 
 			}
 		})
 	}
-	if len(shown) < len(list) {
+	if len(shown) < len(groups) {
 		more := ui.Row(c.Key("show-all")).Height(26).Padding(0, 6, 0, inset).AlignItems(ui.Center).Radius(6)
 		if more.Hovered() {
 			more.Background(pal.rowHover)
@@ -213,7 +217,7 @@ func (a *App) endedSection(c *ui.Context, pal *palette, key, title string, list 
 			a.endedAll = true
 		}
 		more.Children(func() {
-			ui.Text(c, locales.EndedShowAll(len(list))).FontSize(12.5).TextColor(pal.textFaint).SingleLine()
+			ui.Text(c, locales.EndedShowAll(len(groups))).FontSize(12.5).TextColor(pal.textFaint).SingleLine()
 		})
 	}
 }

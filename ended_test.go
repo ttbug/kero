@@ -102,7 +102,7 @@ func TestEndedGroupedSections(t *testing.T) {
 				tt.SetDark(dark)
 				tt.Frame()
 				tt.Frame()
-				if tt.HasText("Task 5") || !tt.HasText("Task 4") || !tt.HasText("Archived task") || !tt.HasText("demo") {
+				if tt.HasText("Task 0") || tt.HasText("Task 1") || !tt.HasText("Archived task") || !tt.HasText("demo") {
 					t.Fatalf("initial groups: %v", tt.Texts())
 				}
 				shot(t, tt, fmt.Sprintf("ended-groups-%t-%d", dark, width))
@@ -111,23 +111,77 @@ func TestEndedGroupedSections(t *testing.T) {
 				}
 				tt.Frame()
 				tt.Frame()
-				if tt.HasText("Task 0") || !tt.HasText("Task 1") || !tt.HasText("Archived task") {
-					t.Fatal("group collapse affected the other section")
+				if !tt.HasText("Task 0") || !tt.HasText("Task 4") || tt.HasText("Task 1") || !tt.HasText("Archived task") {
+					t.Fatal("group expansion affected the other group or section")
+				}
+				groupKey := "ended-group-" + a.endedGroups([]hostEnded{{h, h.convs[0]}})[0].key
+				if collapsed, saved := a.prefs.Collapsed[groupKey]; !saved || collapsed {
+					t.Fatal("expanded state was not saved")
 				}
 				if err := tt.Click("demo"); err != nil {
 					t.Fatal(err)
 				}
 				tt.Frame()
-				if err := tt.Click(locales.EndedShowAll(6)); err != nil {
+				if err := tt.Click("A second project with a long name"); err != nil {
 					t.Fatal(err)
 				}
 				tt.Frame()
 				tt.Frame()
-				if !tt.HasText("Task 5") {
-					t.Fatal("show all did not reveal the sixth conversation")
+				if tt.HasText("Task 0") || !tt.HasText("Task 5") || tt.HasText(locales.EndedShowAll(6)) {
+					t.Fatal("groups were limited by conversations or failed to collapse")
 				}
 			})
 		}
+	}
+}
+
+func TestEndedSixGroups(t *testing.T) {
+	for _, count := range []int{0, 6, 7} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			a := testApp(t)
+			a.prefs.EndedOpen = true
+			h := a.local()
+			for i := 0; i < count; i++ {
+				for j := 0; j < 2; j++ {
+					h.convs = append(h.convs, proto.Conversation{
+						Agent: "codex", ID: fmt.Sprintf("%d-%d", i, j),
+						Dir: fmt.Sprintf("/work/group-%d", i), Title: fmt.Sprintf("Task %d-%d", i, j),
+						Updated: int64(100 - i*2 - j),
+					})
+				}
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Children(func() { a.endedSections(c, paletteFor(c)) })
+			}, 300, 800)
+			tt.Frame()
+			for i := 0; i < count; i++ {
+				if tt.HasText(fmt.Sprintf("group-%d", i)) != (i < 6) || tt.HasText(fmt.Sprintf("Task %d-0", i)) {
+					t.Fatalf("default groups: %v", tt.Texts())
+				}
+			}
+			if tt.HasText(locales.EndedShowAll(count)) != (count > 6) {
+				t.Fatal("show all must appear only above six groups")
+			}
+			if count == 0 {
+				return
+			}
+			if err := tt.Click("group-0"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !tt.HasText("Task 0-0") || !tt.HasText("Task 0-1") {
+				t.Fatal("expansion must show every conversation in the group")
+			}
+			if count > 6 {
+				if err := tt.Click(locales.EndedShowAll(count)); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				if !tt.HasText("group-6") || tt.HasText("Task 6-0") || !tt.HasText("Task 0-0") {
+					t.Fatal("show all lost the expansion state or expanded a new group")
+				}
+			}
+		})
 	}
 }
 
@@ -148,7 +202,7 @@ func TestEndedGroupsWorkspace(t *testing.T) {
 				tt.Frame()
 				tt.Frame()
 				tt.Advance(time.Second)
-				if !tt.HasText("Review changes") || !tt.HasText("Fix startup") || !tt.HasText("tools") {
+				if tt.HasText("Review changes") || tt.HasText("Fix startup") || !tt.HasText("tools") {
 					t.Fatalf("workspace groups: %v", tt.Texts())
 				}
 				shot(t, tt, fmt.Sprintf("ended-workspace-%d-%t", width, dark))
@@ -168,6 +222,10 @@ func TestEndedGroupsAcrossHosts(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() { a.endedSections(c, paletteFor(c)) })
 	}, 300, 400)
+	tt.Frame()
+	if err := tt.Click("api"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if tt.HasText("Running local") || !tt.HasText("Remote history") || !slices.Contains(tt.Texts(), "api") {
 		t.Fatalf("host isolation: %v", tt.Texts())
@@ -197,6 +255,10 @@ func TestEndedGroupResume(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() { a.endedSections(c, paletteFor(c)) })
 	}, 300, 400)
+	tt.Frame()
+	if err := tt.Click("api"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if err := tt.Click("Resume remote"); err != nil {
 		t.Fatal(err)
