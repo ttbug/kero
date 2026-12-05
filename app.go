@@ -145,13 +145,14 @@ type App struct {
 	renameFrames int
 	chrome       chrome // where the sidebar's animation puts things
 
-	pal        paletteState
-	find       findState
-	confirm    *confirmation
-	wtAsk      *worktreeAsk
-	handoffAsk *handoffDialog
-	reviewAsk  *reviewDialog
-	wheel      *wheelState
+	pal              paletteState
+	find             findState
+	confirm          *confirmation
+	wtAsk            *worktreeAsk
+	handoffAsk       *handoffDialog
+	reviewAsk        *reviewDialog
+	contextDismissed map[string]contextWarningKey
+	wheel            *wheelState
 	// endedAll shows all of the sidebar's Ended; skillMissing tells, as
 	// of skillsAt, that no kind of agent has Kero's skill (ended.go).
 	endedAll     bool

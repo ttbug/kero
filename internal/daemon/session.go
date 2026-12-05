@@ -42,8 +42,10 @@ type pane struct {
 	// mu guards the fields below, and orders the output the emulator and
 	// the clients get with clients attaching. The emulator's callbacks
 	// (OnTitle, OnNotify) run within Feed, with mu held.
-	mu   sync.Mutex
-	info proto.Pane
+	mu             sync.Mutex
+	info           proto.Pane
+	context        contextReader // used only by tickLoop; no transcript I/O under mu
+	contextEpisode uint64        // guarded by mu; survives unknown usage after compaction
 	// cellW and cellH are the size of a cell in pixels on the client
 	// that last resized the pane, 0 until one did.
 	cellW, cellH int

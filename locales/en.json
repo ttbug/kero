@@ -1,5 +1,10 @@
 {
   "@@locale": "en",
+  "contextWarningBadge": "High context usage",
+  "contextWarningSummary": "Context {percent}% ({used} / {limit}) · Consider a new session",
+  "contextWarningHandoff": "Hand Off",
+  "contextWarningDismiss": "Not Now",
+  "@contextWarningSummary": {"placeholders": {"percent": {"type": "int"}, "used": {"type": "String"}, "limit": {"type": "String"}}},
   "actionSettings": "Settings…",
   "actionInstallCli": "Install Command Line Tool…",
   "actionQuitAll": "Quit and End All Sessions…",

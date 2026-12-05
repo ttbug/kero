@@ -211,6 +211,7 @@ type Pane struct {
 	// AgentSession is the coding agent's own session, as its hook told
 	// (kero hook), while the agent runs: what a restore resumes.
 	AgentSession *AgentSession `json:"agentSession,omitempty"`
+	ContextUsage *ContextUsage `json:"contextUsage,omitempty"`
 	// Restored: the daemon restarted (as after a reboot) and this pane's
 	// shell was started again in its directory, under its old scrollback.
 	Restored bool `json:"restored,omitempty"`
@@ -256,6 +257,20 @@ type Turn struct {
 
 // AgentSession is a coding agent's session: Claude Code's or Codex's,
 // by its id.
+// ContextUsage is the latest active context, never accumulated billing usage.
+// Episode changes after usage drops below the warning threshold.
+type ContextUsage struct {
+	Agent   string `json:"agent"`
+	Session string `json:"session"`
+	Used    int64  `json:"used"`
+	Limit   int64  `json:"limit"`
+	Episode uint64 `json:"episode"`
+}
+
+func (u *ContextUsage) High() bool {
+	return u != nil && u.Used >= 0 && u.Limit > 0 && float64(u.Used)/float64(u.Limit) > 0.8
+}
+
 type AgentSession struct {
 	Agent string `json:"agent"` // "claude", "codex", "pi" or "opencode"
 	ID    string `json:"id"`
@@ -1109,6 +1124,12 @@ type (
 		Agent   string `json:"agent"`
 		Session string `json:"session"`
 		Dir     string `json:"dir,omitempty"` // the agent's, to tell its pane by
+	}
+	ContextUsageParams struct {
+		PID     int    `json:"pid"`
+		Session string `json:"session"`
+		Used    int64  `json:"used"`
+		Limit   int64  `json:"limit"`
 	}
 	// ConversationParams names a conversation (Conversation), to resume
 	// in a session after After, of Cols and Rows, to forget, or to

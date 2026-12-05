@@ -36,6 +36,48 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// ContextWarningBadge says "High context usage"
+// in the language the app shows.
+func ContextWarningBadge() string { return In(i18n.Locale()).ContextWarningBadge() }
+
+// ContextWarningBadge says "High context usage"
+// in the language of msgs.
+func (msgs Messages) ContextWarningBadge() string {
+	return Catalog.Format(msgs.locale, "contextWarningBadge", nil)
+}
+
+// ContextWarningSummary says "Context {percent}% ({used} / {limit}) · Consider a new session"
+// in the language the app shows.
+func ContextWarningSummary(percent int, used string, limit string) string {
+	return In(i18n.Locale()).ContextWarningSummary(percent, used, limit)
+}
+
+// ContextWarningSummary says "Context {percent}% ({used} / {limit}) · Consider a new session"
+// in the language of msgs.
+func (msgs Messages) ContextWarningSummary(percent int, used string, limit string) string {
+	return Catalog.Format(msgs.locale, "contextWarningSummary", map[string]any{"percent": percent, "used": used, "limit": limit})
+}
+
+// ContextWarningHandoff says "Hand Off"
+// in the language the app shows.
+func ContextWarningHandoff() string { return In(i18n.Locale()).ContextWarningHandoff() }
+
+// ContextWarningHandoff says "Hand Off"
+// in the language of msgs.
+func (msgs Messages) ContextWarningHandoff() string {
+	return Catalog.Format(msgs.locale, "contextWarningHandoff", nil)
+}
+
+// ContextWarningDismiss says "Not Now"
+// in the language the app shows.
+func ContextWarningDismiss() string { return In(i18n.Locale()).ContextWarningDismiss() }
+
+// ContextWarningDismiss says "Not Now"
+// in the language of msgs.
+func (msgs Messages) ContextWarningDismiss() string {
+	return Catalog.Format(msgs.locale, "contextWarningDismiss", nil)
+}
+
 // ActionSettings says "Settings…"
 // in the language the app shows.
 func ActionSettings() string { return In(i18n.Locale()).ActionSettings() }

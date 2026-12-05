@@ -1,5 +1,9 @@
 {
   "@@locale": "zh-Hans",
+  "contextWarningBadge": "上下文高水位",
+  "contextWarningSummary": "上下文 {percent}%（{used}／{limit}）· 建议交接到新会话",
+  "contextWarningHandoff": "交接至新会话",
+  "contextWarningDismiss": "暂不",
   "actionSettings": "设置…",
   "actionInstallCli": "安装命令行工具…",
   "actionQuitAll": "退出并结束所有会话…",

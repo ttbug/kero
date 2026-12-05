@@ -2,6 +2,7 @@
 
 ## 当前阶段
 
+- 已实现上下文超过 `80%` 的窗格顶部提醒：Codex 按已关联会话增量读取 `last_token_usage.total_tokens / model_context_window`，每两秒最多读取 `2 MiB`，跳过超大记录并等追到文件尾后发布；Claude Code 通过 `kero hook claude-context` 上报显式窗口大小及当前输入／缓存 Token，不使用累计消耗或硬编码模型容量。横幅支持「交接至新会话」与「暂不」，按窗格／会话隔离，压缩或降至阈值后重新允许提醒，窄分屏使用两行布局；新增中英日文与 `docs/context-usage.md`。采集、异常记录／轮转／压缩、阈值、会话隔离、statusLine socket 上报与原输出保留、分屏交接回归通过，`go tool mygo vet .`、i18n 检查、daemon／CLI 专项 race、全量 `env -u CODEX_HOME CGO_ENABLED=0 TMPDIR=/tmp go test ./... -timeout=120s` 均通过，已目视检查深浅色 `640/900/1280` 截图。用户授权后已将本机 Claude statusLine 包装为 `~/.local/libexec/kero-context hook claude-context`，保留原 token-tracker 命令及其他配置，原 statusLine 备份为 `~/.claude/statusline-before-kero-context.json`，安装后输出对比通过。仅构建并安装 CLI helper，未重建／替换 Xview 桌面应用或重启 daemon，真实 Agent 长会话联调待完成；使用提醒需更新应用／daemon。
 - 已修复 Files & Diff 工作区预览在重启后误显示为终端右侧改动／文件窗口的问题：备份保存并恢复 `workspace` 归属，归属变化纳入备份签名；保留旧版普通终端预览恢复逻辑。新增改动／文件预览重启与旧备份兼容回归，专项、`go tool mygo vet .` 和全量 `env -u CODEX_HOME CGO_ENABLED=0 TMPDIR=/tmp go test ./... -timeout=120s` 通过，已检查重启模拟截图。旧备份缺少归属信息，已有误展开需手动关闭一次；未重建或替换安装应用，真实桌面重启验收待完成。
 - Files & Diff 展开默认页固定为「改动 → 未提交」：不再恢复上次停留的文件页、分支或本轮改动页，仍保留再次点击收回；原文件及滚动状态保留，手动切回文件页可继续查看。工作区专项、MyGo 静态检查及全量测试通过，已检查默认页渲染；未重建或替换安装应用。
 - Files & Diff 项目入口已补充点击切换：同一项目首次点击展开三段式工作区，再次点击收回并返回终端，重新展开保留选中文件与滚动位置；点击其他项目切换到对应工作区。深浅色 `640/900/1280` 点击回归、跨项目回归、MyGo 静态检查及全量测试通过，已检查收回后的终端渲染；未构建或替换已安装应用。

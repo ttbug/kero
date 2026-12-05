@@ -348,6 +348,7 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 			dragging = a.paneBrowser(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
 		} else {
 			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
+			a.paneContextBanner(c, pal, s, p)
 			a.paneHandoffBanner(c, pal, s, p, multi)
 			a.paneReviewBanner(c, pal, s, p, multi)
 			a.paneTerminal(c, pal, s, p)

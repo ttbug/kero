@@ -37,6 +37,9 @@ func runHook(args []string, stdin io.Reader, stdout io.Writer) error {
 	if agent == "context" && len(args) >= 3 {
 		return contextCmd(args[1], args[2], len(args) > 3 && args[3] == "wait")
 	}
+	if agent == "claude-context" {
+		return runContextHook(args[1:], stdin, stdout)
+	}
 	pane := os.Getenv("KERO_PANE")
 	var in struct {
 		Event          string   `json:"hook_event_name"`

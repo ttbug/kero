@@ -412,6 +412,9 @@ func (d *Daemon) tickLoop() {
 			if d.follow(s) {
 				changed = true
 			}
+			if s.pollContext(now) {
+				changed = true
+			}
 		}
 		if changed {
 			d.changed()

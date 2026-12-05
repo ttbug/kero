@@ -379,6 +379,31 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		}
 		return d.wait(c, pn, p)
 
+	case "pane.contextUsage":
+		var p proto.ContextUsageParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		if !agentSessionRe.MatchString(p.Session) || p.Used < 0 || p.Limit <= 0 {
+			return nil, errors.New("invalid context usage")
+		}
+		pn, _ := d.agentPane(p.PID, "claude", p.Session, "")
+		if pn == nil {
+			return nil, errors.New("no matching context session")
+		}
+		pn.mu.Lock()
+		as := proto.AgentSession{Agent: "claude", ID: p.Session}
+		if pn.closed || pn.info.Status == proto.Exited || pn.info.Agent != as.Agent || pn.info.AgentSession == nil || *pn.info.AgentSession != as {
+			pn.mu.Unlock()
+			return nil, errors.New("context session changed")
+		}
+		changed := pn.setContextLocked(as, &proto.ContextUsage{Used: p.Used, Limit: p.Limit})
+		pn.mu.Unlock()
+		if changed {
+			d.changed()
+		}
+		return true, nil
+
 	case "pane.agentSession":
 		var p proto.AgentSessionParams
 		if err := decode(&p); err != nil {

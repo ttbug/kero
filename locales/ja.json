@@ -1,5 +1,9 @@
 {
   "@@locale": "ja",
+  "contextWarningBadge": "コンテキスト使用量が高い",
+  "contextWarningSummary": "コンテキスト {percent}%（{used} / {limit}）· 新しいセッションへの引き継ぎを推奨",
+  "contextWarningHandoff": "引き継ぐ",
+  "contextWarningDismiss": "後で",
   "actionSettings": "設定…",
   "actionInstallCli": "コマンドラインツールをインストール…",
   "actionQuitAll": "終了してすべてのセッションを終える…",
