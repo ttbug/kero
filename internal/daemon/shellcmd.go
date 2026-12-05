@@ -28,6 +28,16 @@ func posixShell(name string) bool {
 // with bin first on PATH when set (binFirst), and zsh's startup files from
 // zdot when set (zshDir).
 func shellArgs(shell, bin, zdot string, command []string) []string {
+	return shellArgsFor(shell, bin, zdot, command, nil)
+}
+
+// Resume arguments are data, never shell source. Shell setup is shared with
+// ordinary commands; only the invocation uses positional arguments.
+func resumeShellArgs(shell, bin, zdot, cwd string, command []string) []string {
+	return shellArgsFor(shell, bin, zdot, command, &cwd)
+}
+
+func shellArgsFor(shell, bin, zdot string, command []string, resumeDir *string) []string {
 	name := shellName(shell)
 	switch {
 	case name == "pwsh" || name == "powershell":
@@ -70,16 +80,33 @@ func shellArgs(shell, bin, zdot string, command []string) []string {
 			pre = "PATH=" + shellQuote(name, bin) + `:"$PATH"; `
 		}
 	}
-	script := pre + shellJoin(name, command) + `; printf '\033]133;D;%s\007' ` + status + "; " + again
+	var invoke string
+	if resumeDir == nil {
+		invoke = shellJoin(name, command)
+	} else if name == "fish" {
+		invoke = `cd -- $argv[1]; and command $argv[2..-1]`
+	} else {
+		invoke = `cd -- "$1" && shift && command "$@"`
+	}
+	script := pre + invoke + `; printf '\033]133;D;%s\007' ` + status + "; " + again
+	args := []string{name, "-l", "-i"}
 	if name == "fish" {
 		// fish leaves job control off for -c, so the command would run in
 		// the shell's process group, where tick doesn't see it.
 		script = "status job-control full; " + script
 		if bin != "" {
-			return []string{name, "-l", "-i", "-C", fishBinFirst(bin), "-c", script}
+			args = append(args, "-C", fishBinFirst(bin))
 		}
 	}
-	return []string{name, "-l", "-i", "-c", script}
+	args = append(args, "-c", script)
+	if resumeDir != nil {
+		if name != "fish" {
+			args = append(args, name) // -c's $0, before $1 and the rest
+		}
+		args = append(args, *resumeDir)
+		args = append(args, command...)
+	}
+	return args
 }
 
 // marksExit tells whether shellArgs has the shell tell when the command

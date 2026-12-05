@@ -69,14 +69,21 @@ type pane struct {
 	seen     detect.State
 	looked   bool
 	idleFrom time.Time
-	// osc finds OSC 7501, 133 and 9;4 in the output; records are the
+	// osc finds OSC 7501, 7577, 133 and 9;4 in the output; records are the
 	// programs' status reports (OSC 7501), by id, and reported tells that
 	// one came; progress is the last OSC 9;4 after "9;", as "4;1;40",
 	// which only agents' rules read.
-	osc      oscScanner
-	records  map[string]proto.Record
-	reported bool
-	progress string
+	osc           oscScanner
+	records       map[string]proto.Record
+	reported      bool
+	progress      string
+	resumeToken   string
+	resume        *programResume
+	resumeManaged bool // a verified report supersedes legacy restoration, including clear/reject
+	resumeOwner   resumeOwner
+	resumeTimes   map[int]resumeOwner
+	resumeDirty   bool
+	resuming      bool
 	// awaiting tells that the command the pane started with runs, whose
 	// end its shell will tell (OSC 133;D, see shellArgs).
 	awaiting bool
@@ -169,6 +176,9 @@ func (s *pane) start(command []string, env []string) error {
 		zdot = s.d.zshDir()
 	}
 	args := shellArgs(shell, bin, zdot, command)
+	if s.resuming && len(command) > 0 {
+		args = resumeShellArgs(shell, bin, zdot, s.info.Dir, command)
+	}
 	if zdot != "" {
 		env = append(env[:len(env):len(env)], zshEnv(zdot)...)
 	}
@@ -197,9 +207,15 @@ func (s *pane) start(command []string, env []string) error {
 			dir = proto.Home()
 		}
 	}
+	environment := s.d.environment(s.sid, s.info.ID, shell, env)
+	token := ""
+	if resumeSupported(shell) {
+		token = newResumeToken()
+		environment = append(environment, "OSC7577_TOKEN="+token)
+	}
 	proc, err := startPTY(ptyOptions{
 		Path: shell, Args: args, Dir: dir,
-		Env:  s.d.environment(s.sid, s.info.ID, shell, env),
+		Env:  environment,
 		Cols: s.info.Cols, Rows: s.info.Rows,
 		// The pane's terminal answers the console's question of where
 		// its cursor is: under a restored pane's history.
@@ -223,6 +239,16 @@ func (s *pane) start(command []string, env []string) error {
 		return fmt.Errorf("session %s is running", s.info.ID)
 	}
 	s.proc = proc
+	s.resumeToken = token
+	s.resumeTimes = nil
+	if s.resuming {
+		if s.resume != nil {
+			s.resumeOwner = resumeOwner{PID: proc.PID(), Identity: procResumeIdentity(proc.PID())}
+		}
+	} else {
+		s.resume = nil
+		s.resumeManaged = false
+	}
 	s.shellPID = proc.PID()
 	s.info.PID = s.shellPID
 	s.info.Dir = dir
@@ -271,7 +297,12 @@ func (s *pane) output(p []byte) {
 	s.looked = false
 	s.frameSoon()
 	changed := s.info.Status != before
+	resumeChanged := s.resumeDirty
+	s.resumeDirty = false
 	s.mu.Unlock()
+	if resumeChanged {
+		s.d.saveSerialized(s.d.saveState)
+	}
 	if changed {
 		s.d.changed()
 	}
@@ -507,6 +538,9 @@ func (s *pane) probeAgentLocked() {
 	s.info.Process, s.info.Agent, s.info.Runtime = proc, agent, runtime
 	if s.info.AgentSession == nil && inferred != nil {
 		s.info.AgentSession = inferred
+		if s.resume == nil && (member != s.resumeOwner.PID || procResumeIdentity(member) != s.resumeOwner.Identity) {
+			s.resumeManaged = false
+		}
 	}
 	s.seen, s.looked = "", false
 	if dir := procCwd(s.shellPID); dir != "" {
@@ -521,7 +555,16 @@ func (s *pane) probeAgentLocked() {
 // work that went quiet.
 func (s *pane) tick(now time.Time) bool {
 	s.mu.Lock()
-	if s.closed || s.proc == nil || s.info.Status == proto.Exited {
+	if s.closed {
+		s.mu.Unlock()
+		return false
+	}
+	s.checkResumeOwner(now)
+	if s.resumeDirty {
+		s.resumeDirty = false
+		s.d.save()
+	}
+	if s.proc == nil || s.info.Status == proto.Exited {
 		s.mu.Unlock()
 		return false
 	}
@@ -573,6 +616,9 @@ func (s *pane) tick(now time.Time) bool {
 	}
 	if proc != "" && s.info.AgentSession == nil && inferred != nil {
 		s.info.AgentSession = inferred
+		if s.resume == nil && (member != s.resumeOwner.PID || procResumeIdentity(member) != s.resumeOwner.Identity) {
+			s.resumeManaged = false
+		}
 		changed = true
 		if s.d != nil {
 			s.d.save()

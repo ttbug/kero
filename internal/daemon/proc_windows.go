@@ -10,6 +10,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// OSC 7577 is advertised only on supported local POSIX shells for now.
+func procResumeIdentity(pid int) string { return "" }
+
 // procName returns the name of a process's executable, without .exe.
 func procName(pid int) string {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))

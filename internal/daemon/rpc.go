@@ -401,6 +401,11 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		pn.mu.Lock()
 		unchanged := pn.info.AgentSession != nil && *pn.info.AgentSession == *as
 		if !unchanged {
+			// A newly associated conversation may use legacy recovery again;
+			// repeating the revoked conversation must not undo its clear.
+			if pn.resume == nil {
+				pn.resumeManaged = false
+			}
 			if pn.info.AgentSession != nil || pn.info.Agent != as.Agent || pn.agentTitleKind != agentTitlePrompt {
 				pn.resetAgentTitleLocked()
 			}

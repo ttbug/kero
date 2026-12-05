@@ -7,6 +7,32 @@ import (
 	"strings"
 )
 
+func procResumeIdentity(pid int) string {
+	dir := "/proc/" + strconv.Itoa(pid)
+	b, err := os.ReadFile(dir + "/status")
+	if err != nil {
+		return ""
+	}
+	uid := strconv.Itoa(os.Geteuid())
+	owned := false
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 3 && f[0] == "Uid:" {
+			owned = f[1] == uid && f[2] == uid
+		}
+	}
+	b, err = os.ReadFile(dir + "/stat")
+	i := bytes.LastIndexByte(b, ')')
+	if !owned || err != nil || i < 0 {
+		return ""
+	}
+	f := strings.Fields(string(b[i+1:]))
+	if len(f) < 20 || f[0] == "Z" {
+		return ""
+	}
+	return f[19]
+}
+
 func procName(pid int) string {
 	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
 	if err != nil {

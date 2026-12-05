@@ -14,7 +14,7 @@ import (
 )
 
 // oscScanner finds, in a program's output, the OSC sequences the daemon
-// handles itself, which the emulator ignores: OSC 7501 (program status),
+// handles itself, which the emulator ignores: OSC 7501 (program status), 7577 (resume),
 // OSC 133 (shell prompts) and OSC 9;4 (progress), and full resets (RIS).
 // It follows them across reads.
 type oscScanner struct {
@@ -23,9 +23,9 @@ type oscScanner struct {
 	buf   []byte
 }
 
-const maxOSC = 4096 // OSC 7501's limit on a whole sequence
+const maxOSC = 4096 // bounded parser storage; also the full-sequence resume limit
 
-// scan calls fn with the body of each OSC 7501, 133 and 9;4 in p (what is
+// scan calls fn with the body of each OSC 7501, 7577, 133 and 9;4 in p (what is
 // between "ESC ]" and the terminator), and reset at each RIS (ESC c).
 func (o *oscScanner) scan(p []byte, fn func(body []byte), reset func()) {
 	for _, b := range p {
@@ -95,7 +95,7 @@ func (o *oscScanner) end(fn func([]byte)) {
 
 // wanted reports whether what was collected may still be an OSC kept.
 func (o *oscScanner) wanted() bool {
-	for _, pre := range [][]byte{[]byte("7501;"), []byte("133;"), []byte("9;4;")} {
+	for _, pre := range [][]byte{[]byte("7501;"), []byte("7577;"), []byte("133;"), []byte("9;4;")} {
 		n := min(len(o.buf), len(pre))
 		if bytes.Equal(o.buf[:n], pre[:n]) {
 			return true
@@ -221,6 +221,8 @@ const statusQueryReply = "\x1b]7501;?\x1b\\"
 // handleOSC acts on an OSC the scanner found; s.mu is held.
 func (s *pane) handleOSC(body []byte) {
 	switch {
+	case bytes.HasPrefix(body, []byte("7577;")):
+		s.handleResume(string(body[5:]))
 	case bytes.HasPrefix(body, []byte("7501;")):
 		rep, ok := parseStatus(string(body[5:]))
 		if !ok {

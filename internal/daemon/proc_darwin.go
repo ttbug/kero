@@ -3,12 +3,22 @@ package daemon
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
+	"os"
 	"sync"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
 	"golang.org/x/sys/unix"
 )
+
+func procResumeIdentity(pid int) string {
+	kp, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil || int(kp.Eproc.Ucred.Uid) != os.Geteuid() || kp.Proc.P_stat == 5 {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d", kp.Proc.P_starttime.Sec, kp.Proc.P_starttime.Usec)
+}
 
 // procName returns the name of a process, as ps shows it.
 func procName(pid int) string {

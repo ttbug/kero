@@ -84,6 +84,10 @@ kero report done "Deployed to staging"
 
 A `blocked` report turns the session to *waiting* and notifies you, so agents should use it only when they can't continue without you.
 
+## Program resume
+
+Pi can also report its session's resume command through OSC 7577. Kero validates and saves the command, then uses it after kerod restarts. Existing session hooks remain supported. See [Program resume](./program-resume.md) for supported arguments and the process for adding another program.
+
 ## Remote Control
 
 With **Remote Control** on (the default, in **Settings › Agents**), agents can also drive the app itself: show a session with `kero focus`, run menu actions with `kero do`, or drive a browser pane with `kero browser`. Turn it off with `remote-control = false` to keep agents to their own sessions.

@@ -53,6 +53,8 @@ type savedPane struct {
 	Agent          *proto.AgentSession `json:"agent,omitempty"`
 	AgentTitle     string              `json:"agentTitle,omitempty"`
 	AgentTitleKind uint8               `json:"agentTitleKind,omitempty"`
+	Resume         *programResume      `json:"resume,omitempty"`
+	ResumeManaged  bool                `json:"resumeManaged,omitempty"`
 	Turn           *proto.Turn         `json:"turn,omitempty"`
 	Created        int64               `json:"created"`
 	Cols           int                 `json:"cols"`
@@ -129,6 +131,12 @@ func (s *session) saved() savedSession {
 		p.mu.Lock()
 		sp := savedPane{ID: p.info.ID, Dir: p.info.Dir, Command: p.info.Command, URL: p.info.URL,
 			Agent: p.info.AgentSession, Turn: p.info.Turn, Created: p.info.Created, Cols: p.info.Cols, Rows: p.info.Rows}
+		sp.ResumeManaged = p.resumeManaged
+		if p.resume != nil {
+			r := *p.resume
+			r.Argv = slices.Clone(r.Argv)
+			sp.Resume = &r
+		}
 		if p.info.Agent != "" || p.info.AgentSession != nil {
 			sp.AgentTitle = p.info.AgentTitle
 			sp.AgentTitleKind = p.agentTitleKind
@@ -229,6 +237,29 @@ func (d *Daemon) restore() {
 		return
 	}
 	d.projects = st.Projects
+	// Consume protocol records on disk before executing anything. A launch that
+	// crashes kerod, or never reports again, must not loop on the next restart.
+	pending := map[string]*programResume{}
+	for si := range st.Sessions {
+		for pi := range st.Sessions[si].Panes {
+			sp := &st.Sessions[si].Panes[pi]
+			if sp.Resume != nil && !sp.Resume.Attempted {
+				r := *sp.Resume
+				pending[sp.ID] = &r
+				sp.Resume.Attempted = true
+			}
+		}
+	}
+	if len(pending) > 0 {
+		data, err := json.MarshalIndent(st, "", "  ")
+		if err == nil {
+			err = writeAtomic(d.statePath(), data)
+		}
+		if err != nil {
+			d.log.Printf("program resume records could not be consumed; restoring shells only")
+			clear(pending)
+		}
+	}
 	when := time.UnixMilli(st.Saved).Format("Mon Jan 2 15:04")
 	for _, ss := range st.Sessions {
 		h := ss.Handoff.Clone()
@@ -241,10 +272,16 @@ func (d *Daemon) restore() {
 		}
 		s := &session{id: ss.ID, project: ss.Project, name: ss.Name, agentNamed: ss.AgentNamed, created: ss.Created, restored: true, focus: ss.Focus, worktree: ss.Worktree, handoff: h, review: rv}
 		for _, sp := range ss.Panes {
+			if r := pending[sp.ID]; r != nil {
+				sp.Resume = r
+			}
 			if p := d.restorePane(s.id, sp, when, set.ResumeAgents); p != nil {
 				s.panes = append(s.panes, p)
 				d.panes[p.info.ID] = p
 			} else {
+				if sp.Resume != nil {
+					sp.Resume.Attempted = true
+				}
 				s.lost = append(s.lost, sp)
 			}
 		}
@@ -293,7 +330,13 @@ func (d *Daemon) restorePane(sid string, sp savedPane, when string, resumeAgents
 	}
 	var command []string
 	var reason string
-	if resumeAgents || sp.Agent == nil {
+	protocol := sp.ResumeManaged || sp.Resume != nil
+	if protocol {
+		command, reason = sp.programResumeCommand(resumeAgents)
+		if len(command) > 0 {
+			sp.Dir = sp.Resume.Cwd
+		}
+	} else if resumeAgents || sp.Agent == nil {
 		command, reason = resumeCommandWithReason(sp.Agent)
 	} else {
 		sp.Agent = nil
@@ -317,6 +360,13 @@ func (d *Daemon) restorePane(sid string, sp savedPane, when string, resumeAgents
 		return nil
 	}
 	p.agentTitleKind = agentTitleKind
+	p.resuming = protocol
+	p.resumeManaged = protocol
+	if sp.Resume != nil {
+		r := *sp.Resume
+		r.Attempted = true
+		p.resume = &r
+	}
 	// What the session showed, down to where its cursor was, with the
 	// new shell under it: what a program drew below the cursor, as an
 	// agent's status bar, goes, rather than show under the new shell's

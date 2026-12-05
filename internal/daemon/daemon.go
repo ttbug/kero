@@ -624,6 +624,11 @@ func (d *Daemon) environment(sid, pid, shell string, extra []string) []string {
 	for _, kv := range extra {
 		set(kv)
 	}
+	// Nested terminals and configured environments cannot supply our token.
+	env = slices.DeleteFunc(env, func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return strings.EqualFold(k, "OSC7577_TOKEN")
+	})
 	return env
 }
 
