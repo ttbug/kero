@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "endedUngrouped": "Ungrouped",
   "contextWarningBadge": "High context usage",
   "contextWarningSummary": "Context {percent}% ({used} / {limit}) · Consider a new session",
   "contextWarningHandoff": "Hand Off",

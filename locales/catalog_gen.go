@@ -36,6 +36,16 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// EndedUngrouped says "Ungrouped"
+// in the language the app shows.
+func EndedUngrouped() string { return In(i18n.Locale()).EndedUngrouped() }
+
+// EndedUngrouped says "Ungrouped"
+// in the language of msgs.
+func (msgs Messages) EndedUngrouped() string {
+	return Catalog.Format(msgs.locale, "endedUngrouped", nil)
+}
+
 // ContextWarningBadge says "High context usage"
 // in the language the app shows.
 func ContextWarningBadge() string { return In(i18n.Locale()).ContextWarningBadge() }

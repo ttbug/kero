@@ -1,5 +1,6 @@
 {
   "@@locale": "zh-Hans",
+  "endedUngrouped": "未分组",
   "contextWarningBadge": "上下文高水位",
   "contextWarningSummary": "上下文 {percent}%（{used}／{limit}）· 建议交接到新会话",
   "contextWarningHandoff": "交接至新会话",

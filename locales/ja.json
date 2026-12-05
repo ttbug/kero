@@ -1,5 +1,6 @@
 {
   "@@locale": "ja",
+  "endedUngrouped": "未分類",
   "contextWarningBadge": "コンテキスト使用量が高い",
   "contextWarningSummary": "コンテキスト {percent}%（{used} / {limit}）· 新しいセッションへの引き継ぎを推奨",
   "contextWarningHandoff": "引き継ぐ",

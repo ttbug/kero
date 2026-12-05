@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +24,42 @@ const endedShown = 5
 type hostEnded struct {
 	h *host
 	c proto.Conversation
+}
+
+type endedGroup struct {
+	key, name, dir string
+	h              *host
+	list           []hostEnded
+}
+
+// The input is newest first, so both groups and their rows keep that order.
+func (a *App) endedGroups(list []hostEnded) []endedGroup {
+	var groups []endedGroup
+	indices := map[string]int{}
+	for _, he := range list {
+		kind, id := "dir", he.c.Dir
+		name, dir := proto.DirName(he.c.Dir), he.c.Dir
+		if he.c.Project != "" {
+			for _, p := range a.projectsOf(he.h) {
+				if p.ID == he.c.Project {
+					kind, id, name, dir = "project", p.ID, p.Name, p.Dir
+					break
+				}
+			}
+		}
+		if name == "" {
+			name = locales.EndedUngrouped()
+		}
+		key := fmt.Sprintf("%q/%s/%q", he.h.name, kind, id)
+		i, ok := indices[key]
+		if !ok {
+			i = len(groups)
+			indices[key] = i
+			groups = append(groups, endedGroup{key: key, name: name, dir: dir, h: he.h})
+		}
+		groups[i].list = append(groups[i].list, he)
+	}
+	return groups
 }
 
 // askConversations asks the hosts whose conversations changed for them,
@@ -68,16 +105,16 @@ func (a *App) conversationsAnswered(h *host, list []proto.Conversation, gen uint
 func (a *App) endedSections(c *ui.Context, pal *palette) {
 	a.askConversations()
 	// Those a pane runs now show as their sessions.
-	running := map[proto.AgentSession]bool{}
-	for _, s := range a.st.Sessions {
-		for _, p := range s.Panes {
-			if p.AgentSession != nil {
-				running[*p.AgentSession] = true
-			}
-		}
-	}
 	var ended, archived []hostEnded
 	for _, h := range a.hosts {
+		running := map[proto.AgentSession]bool{}
+		for _, s := range a.sessionsOf(h) {
+			for _, p := range s.Panes {
+				if p.AgentSession != nil {
+					running[*p.AgentSession] = true
+				}
+			}
+		}
 		for _, cv := range h.convs {
 			if running[proto.AgentSession{Agent: cv.Agent, ID: cv.ID}] {
 				continue
@@ -132,8 +169,40 @@ func (a *App) endedSection(c *ui.Context, pal *palette, key, title string, list 
 		shown = list[:endedShown]
 	}
 	now := c.Now()
-	for _, he := range shown {
-		a.endedRow(c, pal, he.h, he.c, now)
+	for _, g := range a.endedGroups(shown) {
+		groupKey := key + "-group-" + g.key
+		ui.Column(c.Key(groupKey)).Shrink(0).Children(func() {
+			collapsed := a.prefs.Collapsed[groupKey]
+			hdr := ui.Row(c.Key("header")).Height(30).Padding(0, 6).Gap(6).AlignItems(ui.Center).Radius(6)
+			pointerTooltip(c, hdr, "directory", g.h.shortDir(g.dir))
+			if hdr.Hovered() {
+				hdr.Background(pal.rowHover)
+			}
+			if hdr.Clicked() {
+				if a.prefs.Collapsed == nil {
+					a.prefs.Collapsed = map[string]bool{}
+				}
+				a.prefs.Collapsed[groupKey] = !collapsed
+				a.savePrefs()
+			}
+			hdr.Children(func() {
+				chev := ui.Icon(c, chevronIcon).Size(10, 10).TextColor(pal.textFaint).Shrink(0)
+				chev.Rotate(chev.AnimateTo("turn", 90*b2f(!collapsed), ui.Snappy))
+				ui.Icon(c, folderIcon).Size(13, 13).TextColor(pal.textFaint).Shrink(0)
+				ui.Text(c, g.name).FontSize(12.5).FontWeight(600).TextColor(pal.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+				if g.h.remote() {
+					a.hostTag(c, pal, g.h)
+				}
+				ui.Textf(c, "%d", len(g.list)).FontSize(12).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
+			})
+			if !collapsed {
+				ui.Column(c.Key("rows")).Padding(0, 0, 0, 12).Children(func() {
+					for _, he := range g.list {
+						a.endedRow(c, pal, he.h, he.c, now)
+					}
+				})
+			}
+		})
 	}
 	if len(shown) < len(list) {
 		more := ui.Row(c.Key("show-all")).Height(26).Padding(0, 6, 0, inset).AlignItems(ui.Center).Radius(6)
