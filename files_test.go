@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"slices"
@@ -945,6 +946,18 @@ func TestRightSidebarMakesRoom(t *testing.T) {
 	if a.side.barW != 0 || a.prefs.Side != sideFiles {
 		t.Fatalf("a narrow window left the sidebar %v wide, shown %q", a.side.barW, a.prefs.Side)
 	}
+	before, ok := tt.Find(show)
+	if !ok {
+		t.Fatal("missing sidebar button")
+	}
+	tt.Move(before.X+before.W/2, before.Y+before.H/2)
+	tt.Frame()
+	after, ok := tt.Find(show)
+	if !ok || before != after || after.W != 28 {
+		t.Fatalf("hover moved or clipped the sidebar button: before=%+v after=%+v", before, after)
+	}
+	tt.Move(0, 700)
+	tt.Frame()
 	if err := tt.Click(show); err != nil {
 		t.Fatal(err)
 	}
@@ -967,6 +980,46 @@ func TestRightSidebarMakesRoom(t *testing.T) {
 	settle()
 	if a.side.barW != a.rightWidth() {
 		t.Error("widening the window didn't show the sidebar again")
+	}
+}
+
+func TestPaneHeaderSidebarButtonHover(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{640, 900, 1280} {
+			mode := map[bool]string{false: "light", true: "dark"}[dark]
+			t.Run(fmt.Sprintf("%s-%d", mode, width), func(t *testing.T) {
+				a := testApp(t)
+				a.prefs.Side = ""
+				tt := ui.NewTester(a.view, width, 720)
+				tt.SetDark(dark)
+				tt.Frame()
+				tt.Advance(time.Second)
+				tt.Frame()
+				show := a.tip("Show Right Sidebar", "rightSidebar.toggle")
+				before, ok := tt.Find(show)
+				if !ok || before.W != 28 {
+					t.Fatalf("sidebar button missing or clipped: %+v", before)
+				}
+				shot(t, tt, fmt.Sprintf("pane-header-%s-%d-idle", mode, width))
+				tt.Move(before.X+before.W/2, before.Y+before.H/2)
+				tt.Frame()
+				tt.Advance(time.Second)
+				tt.Frame()
+				after, ok := tt.Find(show)
+				if !ok || before != after {
+					t.Fatalf("hover moved sidebar button: before=%+v after=%+v", before, after)
+				}
+				shot(t, tt, fmt.Sprintf("pane-header-%s-%d-hover", mode, width))
+				if err := tt.Click(show); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(time.Second)
+				tt.Frame()
+				if a.side.barW == 0 {
+					t.Fatal("sidebar did not open")
+				}
+			})
+		}
 	}
 }
 

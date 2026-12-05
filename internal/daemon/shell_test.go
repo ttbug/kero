@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -105,7 +107,12 @@ func TestCommandTellsExit(t *testing.T) {
 
 func testEnv(t *testing.T) []string {
 	if runtime.GOOS != "windows" {
-		return []string{"HOME=" + t.TempDir(), "TERM=xterm-256color"}
+		home := t.TempDir()
+		// An empty HOME makes Homebrew Zsh enter its first-run wizard.
+		if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte("# test shell\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return []string{"HOME=" + home, "TERM=xterm-256color"}
 	}
 	// Windows' programs need its own variables to start.
 	return append(exec.Command("cmd").Environ(), "TERM=xterm-256color")

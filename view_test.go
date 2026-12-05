@@ -366,12 +366,20 @@ func TestHeaderPadBelowTopLeft(t *testing.T) {
 // not from a press on a pane, which focuses it.
 func TestWindowDragRegions(t *testing.T) {
 	a := testApp(t)
-	tt := ui.NewTester(a.view, 1100, 640)
+	var drag ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.view(c)
+		drag = a.paneRef("header-drag-b").Bounds(c)
+	}, 1100, 640)
+	tt.Frame()
 	tt.Frame()
 	// Pane b's header, past its title: it moves the window, and leaves
 	// the focus where it was.
 	b, _ := tt.Find("zsh")
-	tt.ClickAt(b.X+200, b.Y+b.H/2)
+	if drag.W <= 0 || drag.H <= 0 {
+		t.Fatalf("missing header drag region: %+v", drag)
+	}
+	tt.ClickAt(drag.X+drag.W/2, drag.Y+drag.H/2)
 	tt.Frame()
 	if f := a.focusOf(&a.st.Sessions[0]); f != "a" {
 		t.Errorf("a press on a header's empty stretch moved the focus to %q", f)

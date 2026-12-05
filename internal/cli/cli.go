@@ -430,6 +430,14 @@ func run(args []string, host string) error {
 		if dir == "" && f.vals["project"] == "" && host == "" {
 			var err error
 			dir, err = os.Getwd()
+			if err == nil {
+				// On macOS Getwd can still name a directory after it was removed.
+				var st os.FileInfo
+				st, err = os.Stat(dir)
+				if err == nil && !st.IsDir() {
+					err = fmt.Errorf("%s is not a directory", dir)
+				}
+			}
 			if err != nil {
 				// The directory the command ran from is gone: starting
 				// the session in the home instead would put it somewhere

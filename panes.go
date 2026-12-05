@@ -588,14 +588,14 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 		// The header's empty stretch moves the window, as a title bar
 		// does, and zooms it on a double click: the header around it
 		// takes clicks, which focus the pane.
-		gap := ui.Box(c.Key("drag")).Grow(1).AlignSelf(ui.Stretch)
+		gap := ui.Box(c.Key("drag")).Bind(a.paneRef("header-drag-" + p.ID)).Grow(1).AlignSelf(ui.Stretch)
 		if top {
 			gap.DragWindow()
 		}
 		a.paneChips(c, pal, p, !multi)
 		// The button that shows the right sidebar sits by the pane's own,
 		// as one row of buttons.
-		ui.Row(c.Key("buttons")).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("buttons")).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			a.paneControls(c, pal, s, p, (hovered || focused && multi) && !dragging, multi)
 			if top && right {
 				a.showRightButton(c, pal)
@@ -623,7 +623,12 @@ func (a *App) sidebarButtons(c *ui.Context, pal *palette, bar ui.TitleBar, shown
 // paneControls are a header's buttons acting on its pane, which show while
 // the pointer is over it.
 func (a *App) paneControls(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, show, multi bool) {
-	ctl := ui.Row(c.Key("controls")).Gap(0).AlignItems(ui.Center)
+	width := float32(56)
+	if multi {
+		width = 112
+	}
+	// Keep their slot while hidden so hovering cannot move adjacent buttons.
+	ctl := ui.Row(c.Key("controls")).Width(width).MinWidth(0).ClipX().Gap(0).AlignItems(ui.Center)
 	ctl.Opacity(ctl.Animate("shown", b2f(show), 120*time.Millisecond)).Children(func() {
 		if !show {
 			return

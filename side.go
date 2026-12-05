@@ -439,7 +439,9 @@ func (a *App) viewerHeader(c *ui.Context, pal *palette, s *proto.Session, svg *u
 // shows it.
 func (a *App) showRightButton(c *ui.Context, pal *palette) {
 	if !a.rightShown() {
-		iconButton(c, "show-right", sidebarRightIcon, a.tip(locales.RightSidebarShow(), "rightSidebar.toggle"), pal, a.toggleRight)
+		ui.Box(c.Key("show-right-slot")).Width(28).Shrink(0).Children(func() {
+			iconButton(c, "show-right", sidebarRightIcon, a.tip(locales.RightSidebarShow(), "rightSidebar.toggle"), pal, a.toggleRight)
+		})
 	}
 }
 
