@@ -46,6 +46,9 @@ type pane struct {
 	info           proto.Pane
 	context        contextReader // used only by tickLoop; no transcript I/O under mu
 	contextEpisode uint64        // guarded by mu; survives unknown usage after compaction
+	// restartMu keeps a failed restart from restoring state over another
+	// restart's new shell. It does not hold up a pane's close.
+	restartMu sync.Mutex
 	// cellW and cellH are the size of a cell in pixels on the client
 	// that last resized the pane, 0 until one did.
 	cellW, cellH int
@@ -91,9 +94,13 @@ type pane struct {
 	awaiting bool
 	// ended tells that the command ended, but its shell did not tell its
 	// status: the marker said it ended, and not how.
-	ended   bool
-	closed  bool
-	changed chan struct{} // closed and replaced on every status change
+	ended  bool
+	closed bool
+	// removing is set when a normal exit has claimed the pane for removal.
+	// It closes the window where a restart could install a new shell before
+	// the old exit removes the pane.
+	removing bool
+	changed  chan struct{} // closed and replaced on every status change
 	// framing tells that frames for the clients are due, after output.
 	framing bool
 
@@ -1075,6 +1082,7 @@ func (s *pane) exited(proc *ptyProc) {
 	s.info.ExitCode = code
 	s.info.Process, s.info.Agent, s.info.Runtime, s.info.PID = "", "", "", 0
 	if code == 0 {
+		s.removing = true
 		s.mu.Unlock()
 		s.d.removePane(s.info.ID)
 		return
@@ -1095,8 +1103,10 @@ func (s *pane) exited(proc *ptyProc) {
 // bytes would land after the banner otherwise — and a restart that
 // failed puts the exit it ended on back and says why.
 func (s *pane) restart() error {
+	s.restartMu.Lock()
+	defer s.restartMu.Unlock()
 	s.mu.Lock()
-	if s.closed {
+	if s.closed || s.removing {
 		s.mu.Unlock()
 		return fmt.Errorf("session %s is closed", s.info.ID)
 	}
