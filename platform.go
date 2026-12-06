@@ -103,7 +103,10 @@ func framed(o mygo.WindowOptions) mygo.WindowOptions {
 		o.AutoHideMenuBar = true
 		return o
 	}
-	o.TitleBarStyle = mygo.TitleBarHiddenInset
+	// TrafficLightPosition already places the lights in windowed mode; TitleBarHidden
+	// avoids attaching an empty NSToolbar that macOS reveals as extra height in
+	// full screen when the menu bar drops down.
+	o.TitleBarStyle = mygo.TitleBarHidden
 	o.TitleBarHeight = topBar
 	// The lights' buttons are 16 tall, and MyGo puts them a DIP above the
 	// position: centered on barMid, as the sidebar's buttons and the

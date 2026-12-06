@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/egoist/mygo"
 )
 
 // The configuration does not open when the text editor cannot be
@@ -42,5 +44,29 @@ func TestOpenConfigSaysItCouldNotBeWritten(t *testing.T) {
 	a.openConfig()
 	if a.ss.toast == "" {
 		t.Error("the configuration could not be written, and the Settings window said nothing")
+	}
+}
+
+func TestFramedDarwinUsesHiddenTitleBarWithoutToolbar(t *testing.T) {
+	orig := ownControls
+	t.Cleanup(func() { ownControls = orig })
+
+	ownControls = false
+	got := framed(mygo.WindowOptions{})
+	if got.TitleBarStyle != mygo.TitleBarHidden {
+		t.Fatalf("darwin TitleBarStyle = %q, want %q", got.TitleBarStyle, mygo.TitleBarHidden)
+	}
+	if got.TitleBarHeight != topBar {
+		t.Fatalf("darwin TitleBarHeight = %d, want %d", got.TitleBarHeight, topBar)
+	}
+	wantLights := mygo.Point{X: 18, Y: barMid - 7}
+	if got.TrafficLightPosition == nil || *got.TrafficLightPosition != wantLights {
+		t.Fatalf("darwin TrafficLightPosition = %+v, want %+v", got.TrafficLightPosition, wantLights)
+	}
+
+	ownControls = true
+	nonMac := framed(mygo.WindowOptions{})
+	if nonMac.TitleBarStyle != mygo.TitleBarHidden || !nonMac.HideWindowButtons || !nonMac.AutoHideMenuBar || nonMac.TrafficLightPosition != nil {
+		t.Fatalf("ownControls framed options = %+v, want hidden titlebar with hidden buttons, auto-hide menu bar, and nil TrafficLightPosition", nonMac)
 	}
 }

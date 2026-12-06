@@ -2,6 +2,7 @@
 
 ## 当前阶段
 
+- 已修复 macOS 全屏状态下鼠标移至顶部时下拉栏过宽（过厚）的问题：在 `platform.go` 的 `framed` 中将 macOS 窗口 `TitleBarStyle` 从 `mygo.TitleBarHiddenInset` 改为 `mygo.TitleBarHidden`（保留 `TitleBarHeight: topBar` 与 `TrafficLightPosition`），避免附着空 `NSToolbar` 在全屏下滑菜单栏时带出额外空白区域；在 `platform_test.go` 新增 `TestFramedDarwinUsesHiddenTitleBarWithoutToolbar` 覆盖 macOS 与 `ownControls` 分支。`gofmt`、`git diff --check`、`go tool mygo vet .`、定向测试（`TestFramedDarwinUsesHiddenTitleBarWithoutToolbar` 与 `TestSettingsWindowRestoresOnlyBounds` 通过，`TestOpenConfigSaysItCouldNotStart` 按 macOS 预期跳过）及 `go test -tags nativeui -c -o /dev/null .` 编译均通过；尚未重建或替换安装应用，真实桌面全屏下滑目视验收待完成。
 - 已完成「克制微透扁平」全界面视觉优化，侧边栏项目卡片保留极淡底色并去除描边：在 `theme.go` 降低 `backdrop` 开启 `Vibrancy` 时的窗口遮罩不透明度（`plain` 为 `0.76`，主题梯度为 `0.80`/`0.84`），新增半透明浮层色 `popoverGlass` 并调柔深浅色与 `tinted` 主题的 `sideCard`、`paneBg`、`cardDim`、`rowSelected` 及关闭 `controlShadow`；在 `elevation.go` 新增 `frostedSurface`（基于 `glass.Blur{Radius: 14}` 与 `ReduceTransparency` 实心回退），将 `menu`/`floating` 转为轻磨砂单阴影浮层、`paned`/`panedAt`/`raised` 转为 `0.5px` 细线、移除 `sideCardSurface`/`chosen` 边框并拍平 `face` 按钮；在 `controls.go` 将输入框改用 `0.5px` `InsetShadow` 与柔和高亮；在 `view.go`、`panes.go`、`files_workspace.go`、`side.go`、`changes_tree.go`、`settings_view.go`、`handoff.go`、`review.go`、`overview.go`、`wheel.go`、`palette.go`、`picker.go`、`find.go`、`browser.go` 与 `worktree.go` 去除侧栏项目卡／会话行／图标盒／状态徽章与待审批卡多余描边、收紧 `paneGap` 至 `4`、为工作区文件树接入 `pal.paneBg` 与 `paned`、为径向转盘补齐 `glass.Blur{Radius: 14}`。`gofmt`、`git diff --check`、`go tool mygo vet .`、含 `popoverGlass` 校验的定向 UI 与渲染回归（`ok kero 13.884s`）、`TestFieldButtonHeight` 等设置回归（`1.291s`）、`kero` 等除 `internal/git` 外全量测试（`TMPDIR=/tmp`，`ok kero 38.493s`）及 `internal/git`（`TMPDIR=/private/tmp`，`5.763s`）均通过，并已目视检查深浅色侧边栏、分屏、工作区、总览、滚动边缘、接棒／审查与转盘截图；尚未在真实桌面窗口目视验收，也未重建或替换 `/Applications/Xview.app`。
 - 已处理 `main`（`fe35038`）合入当前分支的三个冲突文件：保留最近任务分组与 Antigravity／接棒／审查 Hook 测试，接入连接代次隔离与测试进程拒绝充当 kerod 的回归；窗格同时保留上下文用量字段及 main 的重启串行锁、正常退出移除标记。全量测试、相关 race 回归、MyGo 静态检查及格式检查通过，已检查最近任务深浅色渲染；尚未创建合并提交，未进行真实桌面联调。
 - 「最近任务」与「已归档」已按所属项目分组显示：展示项目名、任务数量及独立折叠入口，折叠状态持久化；按最近活动排序，最近任务默认显示最近六个分组，未保存过状态的分组默认折叠，手动展开状态继续保存；先分组再限制数量，展开后显示组内全部任务，「显示全部」按分组数量显示。已归档保留原有默认展开行为。已删除项目或缺少归属的旧记录按完整工作目录分组、显示目录名，无目录时显示「未分组」；不同主机分开分组，运行中会话过滤也按主机隔离。项目改名、目录兜底、同名目录／跨主机隔离、折叠／显示全部、空列表及六／七组边界、整组展开、分组内恢复点击及深浅色布局回归通过；MyGo 静态检查和全量 `env -u CODEX_HOME CGO_ENABLED=0 TMPDIR=/tmp go test ./... -timeout=120s` 通过（根包 `41.403s`），已检查窄侧栏及完整窗口深浅色截图。沙箱内测试／静态检查分别遇到 Unix socket／构建缓存权限限制，沙箱外重跑通过。未构建或替换安装应用，真实桌面验收待完成。
@@ -46,6 +47,9 @@
 
 ## 已完成
 
+- macOS 全屏顶部下拉栏高度收敛：
+  - 在 `platform.go` 的 `framed` 将 `mygo.TitleBarHiddenInset` 改为 `mygo.TitleBarHidden`，保留 `TitleBarHeight: topBar` 与 `TrafficLightPosition: &mygo.Point{X: 18, Y: barMid - 7}`，消除空 `NSToolbar` 在全屏顶部下滑时产生的多余空白条。
+  - 在 `platform_test.go` 新增 `TestFramedDarwinUsesHiddenTitleBarWithoutToolbar`，校验非 `ownControls`（macOS）与 `ownControls` 两种分支的 `framed` 窗口配置。
 - 克制微透扁平化视觉升级（无描边极淡底色侧栏卡片 + 轻磨砂浮层）：
   - 在 `theme.go` 新增 `popoverGlass`（`lightPalette` `RGBA(252,252,254,0.84)`、`darkPalette` `RGBA(32,32,38,0.80)`、`tinted` 按 `0.84`/`0.82` 派生），调透 `paneBg`、`cardDim`、`sideCard` 并关闭 `controlShadow`，同步将 `backdrop` 开启 `Vibrancy` 时的底色遮罩不透明度从 `0.82`/`0.95` 降至 `0.76`（`plain`）与 `0.80`/`0.84`（梯度主题），保持 `pal.card` 与 `pal.popover` 实心基线。
   - 在 `elevation.go` 新增 `frostedSurface`（封装 `glass.Blur` 与 `ReduceTransparency` 实心回退）驱动 `menu` 与 `floating`，统一采用 `0.5px` 细边线与单层柔影；`paned`、`panedAt`、`raised` 统一改为 `0.5px` 细边线；`sideCardSurface` 与 `chosen` 改为纯色阶区分（无边框），移除 `litEdge`/`litEdgeDim`/`darkShadow` 多层立体高光与重阴影并拍平 `face` 与 `toggle`。
