@@ -1357,5 +1357,14 @@
   "overviewEmpty": "No active sessions yet",
   "overviewConnecting": "Loading snapshot…",
   "wheelShell": "Shell",
-  "wheelLaunch": "Launch ↵"
+  "wheelLaunch": "Launch ↵",
+  "docPreviewRead": "Read",
+  "docPreviewSource": "Source",
+  "docPreviewFillWidth": "Full Width",
+  "docPreviewZoomOut": "Decrease text size",
+  "docPreviewZoomIn": "Increase text size",
+  "docPreviewZoomReset": "Reset text size",
+  "docPreviewCopy": "Copy",
+  "docPreviewCopied": "Copied",
+  "docPreviewFallbackNote": "Showing source view (WebView unavailable)"
 }

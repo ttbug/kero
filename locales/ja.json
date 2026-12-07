@@ -767,5 +767,14 @@
   "overviewEmpty": "アクティブなセッションはまだありません",
   "overviewConnecting": "スナップショットを読み込み中…",
   "wheelShell": "Shell",
-  "wheelLaunch": "起動 ↵"
+  "wheelLaunch": "起動 ↵",
+  "docPreviewRead": "閲覧",
+  "docPreviewSource": "ソース",
+  "docPreviewFillWidth": "全幅",
+  "docPreviewZoomOut": "文字を小さく",
+  "docPreviewZoomIn": "文字を大きく",
+  "docPreviewZoomReset": "文字サイズをリセット",
+  "docPreviewCopy": "コピー",
+  "docPreviewCopied": "コピーしました",
+  "docPreviewFallbackNote": "ソース表示でプレビュー中（WebView を利用できません）"
 }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -205,27 +204,12 @@ func (a *App) handoffWithGoal(id, agent, goal string) {
 	}()
 }
 
-// openHandoffDoc opens the session's handoff Markdown document in the right-side file viewer.
+// openHandoffDoc opens the session's handoff Markdown document in the floating preview window.
 func (a *App) openHandoffDoc(s *proto.Session, paneID string) {
 	if s == nil || s.Handoff == nil || s.Handoff.Doc == "" {
 		return
 	}
-	doc := s.Handoff.Doc
-	sid := s.ID
-	var ts []editTarget
-	if v := a.viewOf(s); v != nil && v.file != nil {
-		if t := a.fileTarget(v.file); t.dirty() {
-			ts = append(ts, t)
-		}
-	}
-	a.askToSave(ts, func() {
-		cur := a.session(sid)
-		if cur == nil {
-			return
-		}
-		a.openView(cur, sideFiles, &fileView{pane: paneID, path: doc, rel: filepath.Base(doc)})
-		a.focusViewer()
-	})
+	a.openDocPreview(s, paneID, s.Handoff.Doc)
 }
 
 type handoffChainNode struct {

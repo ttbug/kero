@@ -97,6 +97,9 @@ func runApp() {
 			if a.setWin != nil {
 				a.setWin.SetTitle(locales.SettingsTitle())
 			}
+			if a.docPreview.win != nil {
+				a.docPreview.win.Invalidate()
+			}
 			if a.tray != nil {
 				a.tray.SetMenu(a.trayMenu())
 			}

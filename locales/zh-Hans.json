@@ -767,5 +767,14 @@
   "overviewEmpty": "当前没有活跃会话",
   "overviewConnecting": "正在加载终端快照…",
   "wheelShell": "Shell",
-  "wheelLaunch": "启动 ↵"
+  "wheelLaunch": "启动 ↵",
+  "docPreviewRead": "阅读",
+  "docPreviewSource": "源码",
+  "docPreviewFillWidth": "铺满",
+  "docPreviewZoomOut": "缩小字号",
+  "docPreviewZoomIn": "放大字号",
+  "docPreviewZoomReset": "重置字号",
+  "docPreviewCopy": "复制",
+  "docPreviewCopied": "已复制",
+  "docPreviewFallbackNote": "当前以源码视图预览（WebView 不可用）"
 }

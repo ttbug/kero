@@ -321,18 +321,20 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	tt.Frame()
 	shot(t, tt, "review-sidebar-banner-light")
 
-	// 1. Clicking 交接文档 opens context doc in right-side viewer.
+	// 1. Clicking 交接文档 opens context doc in the floating preview window.
 	if err := tt.Click(locales.HandoffDocChip()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Frame()
-	v := a.viewOf(&child)
-	if v == nil || v.kind != sideFiles || v.file == nil || v.file.path != docFile {
-		t.Fatalf("review context doc viewer did not open: %+v", v)
+	if !a.docPreview.open || a.docPreview.path != docFile {
+		t.Fatalf("review context doc preview did not open: open=%v path=%q want=%q", a.docPreview.open, a.docPreview.path, docFile)
+	}
+	if v := a.viewOf(&child); v != nil && v.kind == sideFiles {
+		t.Fatalf("right-side viewer should not open for review context doc: %+v", v)
 	}
 
-	// 2. Clicking 审查方案 calls review.plan and opens plan-<id>.md in right-side viewer.
+	// 2. Clicking 审查方案 calls review.plan and opens plan-<id>.md in the floating preview window.
 	if err := tt.Click(locales.ReviewPlanChip()); err != nil {
 		t.Fatal(err)
 	}
@@ -348,9 +350,8 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	a.openReviewDoc(&child, "p2", planFile)
 	tt.Frame()
 	tt.Frame()
-	v = a.viewOf(&child)
-	if v == nil || v.kind != sideFiles || v.file == nil || v.file.path != planFile {
-		t.Fatalf("review plan viewer did not open: %+v", v)
+	if !a.docPreview.open || a.docPreview.path != planFile {
+		t.Fatalf("review plan preview did not open: open=%v path=%q want=%q", a.docPreview.open, a.docPreview.path, planFile)
 	}
 
 	// 3. Busy parent shows toast and does not call review.sendBack.

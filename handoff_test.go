@@ -389,19 +389,19 @@ func TestHandoffRelaySidebarAndDocViewer(t *testing.T) {
 		t.Fatalf("after timeline pill click, selected = %q, want s2", a.selected)
 	}
 
-	// Clicking the banner handoff doc button opens the handoff doc in the right-side viewer.
+	// Clicking the banner handoff doc button opens the handoff doc in the floating preview window.
 	if err := tt.Click(locales.HandoffDocChip()); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Frame()
-	v := a.viewOf(&s2)
-	if v == nil || v.kind != sideFiles || v.file == nil || !strings.Contains(v.file.path, "20261202-handoff.md") || !a.side.focused {
-		t.Fatalf("handoff doc viewer did not open: %+v, focused=%v", v, a.side.focused)
+	if !a.docPreview.open || !strings.Contains(a.docPreview.path, "20261202-handoff.md") {
+		t.Fatalf("handoff doc preview did not open: open=%v path=%q", a.docPreview.open, a.docPreview.path)
 	}
-	v.file.fetched = time.Now()
-	v.file.busy = false
-	showFileText(v.file, docBody)
+	if v := a.viewOf(&s2); v != nil && v.kind == sideFiles {
+		t.Fatalf("right-side viewer should not open for handoff doc preview: %+v", v)
+	}
+	a.setDocPreviewText(docBody)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()

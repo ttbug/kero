@@ -185,6 +185,9 @@ func (a *App) runMenuAction(id string, win *mygo.Window) {
 		case a.setWin != nil && win == a.setWin:
 			a.setWin.Close()
 			return
+		case a.docPreview.win != nil && win == a.docPreview.win:
+			a.closeDocPreview()
+			return
 		}
 	}
 	a.run(id, nil)

@@ -181,11 +181,12 @@ type App struct {
 	peek         peek // the image a path Command hovers shows
 	// from is the host whose program asked for the action being run (kero
 	// do), nil for the user's.
-	from     *host
-	picker   folderPicker  // the folders of a host, to open a project in
-	side     sideState     // the side panel, beside a session's panes
-	quick    quickTerm     // the terminal the global shortcut drops down
-	overview overviewState // Mission Control tiled session overview
+	from       *host
+	picker     folderPicker    // the folders of a host, to open a project in
+	side       sideState       // the side panel, beside a session's panes
+	quick      quickTerm       // the terminal the global shortcut drops down
+	overview   overviewState   // Mission Control tiled session overview
+	docPreview docPreviewState // floating Markdown preview window
 }
 
 // confirmation is a question the app asks before something it cannot undo.
@@ -1113,6 +1114,9 @@ func (a *App) apply(s settings.Settings, save bool) error {
 	if a.setWin != nil {
 		a.setWin.Invalidate()
 	}
+	if a.docPreview.win != nil {
+		a.docPreview.win.Invalidate()
+	}
 	if a.quick.win != nil {
 		a.quick.win.Invalidate()
 	}
@@ -1190,6 +1194,9 @@ func (a *App) reloadConfig() {
 		}
 		if a.setWin != nil {
 			a.setWin.Invalidate()
+		}
+		if a.docPreview.win != nil {
+			a.docPreview.win.Invalidate()
 		}
 	})
 }

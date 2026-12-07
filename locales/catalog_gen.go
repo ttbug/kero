@@ -7437,3 +7437,93 @@ func WheelLaunch() string { return In(i18n.Locale()).WheelLaunch() }
 func (msgs Messages) WheelLaunch() string {
 	return Catalog.Format(msgs.locale, "wheelLaunch", nil)
 }
+
+// DocPreviewRead says "Read"
+// in the language the app shows.
+func DocPreviewRead() string { return In(i18n.Locale()).DocPreviewRead() }
+
+// DocPreviewRead says "Read"
+// in the language of msgs.
+func (msgs Messages) DocPreviewRead() string {
+	return Catalog.Format(msgs.locale, "docPreviewRead", nil)
+}
+
+// DocPreviewSource says "Source"
+// in the language the app shows.
+func DocPreviewSource() string { return In(i18n.Locale()).DocPreviewSource() }
+
+// DocPreviewSource says "Source"
+// in the language of msgs.
+func (msgs Messages) DocPreviewSource() string {
+	return Catalog.Format(msgs.locale, "docPreviewSource", nil)
+}
+
+// DocPreviewFillWidth says "Full Width"
+// in the language the app shows.
+func DocPreviewFillWidth() string { return In(i18n.Locale()).DocPreviewFillWidth() }
+
+// DocPreviewFillWidth says "Full Width"
+// in the language of msgs.
+func (msgs Messages) DocPreviewFillWidth() string {
+	return Catalog.Format(msgs.locale, "docPreviewFillWidth", nil)
+}
+
+// DocPreviewZoomOut says "Decrease text size"
+// in the language the app shows.
+func DocPreviewZoomOut() string { return In(i18n.Locale()).DocPreviewZoomOut() }
+
+// DocPreviewZoomOut says "Decrease text size"
+// in the language of msgs.
+func (msgs Messages) DocPreviewZoomOut() string {
+	return Catalog.Format(msgs.locale, "docPreviewZoomOut", nil)
+}
+
+// DocPreviewZoomIn says "Increase text size"
+// in the language the app shows.
+func DocPreviewZoomIn() string { return In(i18n.Locale()).DocPreviewZoomIn() }
+
+// DocPreviewZoomIn says "Increase text size"
+// in the language of msgs.
+func (msgs Messages) DocPreviewZoomIn() string {
+	return Catalog.Format(msgs.locale, "docPreviewZoomIn", nil)
+}
+
+// DocPreviewZoomReset says "Reset text size"
+// in the language the app shows.
+func DocPreviewZoomReset() string { return In(i18n.Locale()).DocPreviewZoomReset() }
+
+// DocPreviewZoomReset says "Reset text size"
+// in the language of msgs.
+func (msgs Messages) DocPreviewZoomReset() string {
+	return Catalog.Format(msgs.locale, "docPreviewZoomReset", nil)
+}
+
+// DocPreviewCopy says "Copy"
+// in the language the app shows.
+func DocPreviewCopy() string { return In(i18n.Locale()).DocPreviewCopy() }
+
+// DocPreviewCopy says "Copy"
+// in the language of msgs.
+func (msgs Messages) DocPreviewCopy() string {
+	return Catalog.Format(msgs.locale, "docPreviewCopy", nil)
+}
+
+// DocPreviewCopied says "Copied"
+// in the language the app shows.
+func DocPreviewCopied() string { return In(i18n.Locale()).DocPreviewCopied() }
+
+// DocPreviewCopied says "Copied"
+// in the language of msgs.
+func (msgs Messages) DocPreviewCopied() string {
+	return Catalog.Format(msgs.locale, "docPreviewCopied", nil)
+}
+
+// DocPreviewFallbackNote says "Showing source view (WebView unavailable)"
+// in the language the app shows.
+func DocPreviewFallbackNote() string { return In(i18n.Locale()).DocPreviewFallbackNote() }
+
+// DocPreviewFallbackNote says "Showing source view (WebView unavailable)"
+// in the language of msgs.
+func (msgs Messages) DocPreviewFallbackNote() string {
+	return Catalog.Format(msgs.locale, "docPreviewFallbackNote", nil)
+}

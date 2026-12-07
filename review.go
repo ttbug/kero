@@ -1,7 +1,6 @@
 package main
 
 import (
-	"path/filepath"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -187,26 +186,12 @@ func (a *App) startReview(id, agent, scope string) {
 	}()
 }
 
-// openReviewDoc opens a Markdown document associated with a review session in the right-side file viewer.
+// openReviewDoc opens a Markdown document associated with a review session in the floating preview window.
 func (a *App) openReviewDoc(s *proto.Session, paneID, doc string) {
 	if s == nil || doc == "" {
 		return
 	}
-	sid := s.ID
-	var ts []editTarget
-	if v := a.viewOf(s); v != nil && v.file != nil {
-		if t := a.fileTarget(v.file); t.dirty() {
-			ts = append(ts, t)
-		}
-	}
-	a.askToSave(ts, func() {
-		cur := a.session(sid)
-		if cur == nil {
-			return
-		}
-		a.openView(cur, sideFiles, &fileView{pane: paneID, path: doc, rel: filepath.Base(doc)})
-		a.focusViewer()
-	})
+	a.openDocPreview(s, paneID, doc)
 }
 
 func (a *App) openReviewPlan(s *proto.Session, paneID string) {

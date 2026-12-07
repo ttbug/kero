@@ -16,9 +16,11 @@ type windowStateStore struct {
 }
 
 func settingsNormalState(states map[string]mygo.WindowState) {
-	if st, ok := states["settings"]; ok {
-		st.FullScreen, st.Maximized = false, false
-		states["settings"] = st
+	for _, key := range []string{"settings", "doc-preview"} {
+		if st, ok := states[key]; ok {
+			st.FullScreen, st.Maximized = false, false
+			states[key] = st
+		}
 	}
 }
 
@@ -39,9 +41,11 @@ func (s *windowStateStore) LoadWindowStates() (map[string]mygo.WindowState, erro
 func (s *windowStateStore) SaveWindowStates(states map[string]mygo.WindowState) error {
 	settingsNormalState(states)
 	// MyGo keeps the map returned by LoadWindowStates for this run. Filter
-	// that map too, so closing and reopening Settings cannot restore full screen.
-	if st, ok := states["settings"]; ok && s.loaded != nil {
-		s.loaded["settings"] = st
+	// that map too, so closing and reopening Settings or doc preview cannot restore full screen.
+	for _, key := range []string{"settings", "doc-preview"} {
+		if st, ok := states[key]; ok && s.loaded != nil {
+			s.loaded[key] = st
+		}
 	}
 	b, err := json.MarshalIndent(states, "", "  ")
 	if err != nil {
