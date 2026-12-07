@@ -4,6 +4,7 @@ import (
 	"embed"
 	"sync"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"kero/internal/proto"
 )
@@ -78,6 +79,7 @@ var (
 // programIcons are the logos of programs a pane may run, by the name kerod
 // gives the foreground program, its agent or its script's runtime.
 var programIcons = map[string]*ui.SVG{}
+var reviewMenuIcons = map[string]*mygo.MenuIcon{}
 
 func init() {
 	for name, logo := range map[string]string{
@@ -92,6 +94,19 @@ func init() {
 	programIcons["pi"] = glyph("pi")
 	programIcons["antigravity"] = glyph("antigravity")
 	programIcons["agy"] = programIcons["antigravity"]
+	for _, agent := range proto.ReviewAgents {
+		var ic *mygo.MenuIcon
+		var err error
+		if agent == "antigravity" {
+			ic, err = mygo.NewMenuIcon(antigravityPNG, false)
+		} else {
+			ic, err = mygo.NewMenuIconSVG(programIcons[agent], true)
+		}
+		if err != nil {
+			panic("kero: review menu icon " + agent + ": " + err.Error())
+		}
+		reviewMenuIcons[agent] = ic
+	}
 }
 
 var (

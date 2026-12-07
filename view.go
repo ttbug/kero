@@ -1586,7 +1586,7 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 				if label == "" {
 					label = ag
 				}
-				if m.Item(label).Chosen() {
+				if m.Item(label).Icon(reviewMenuIcons[ag]).Chosen() {
 					agent := ag
 					a.defer_(func() { a.startReview(id, agent, "") })
 				}
