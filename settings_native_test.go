@@ -12,6 +12,8 @@ import (
 	"github.com/ebitengine/purego/objc"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/updater/native"
+
+	"kero/internal/proto"
 )
 
 // Opt in with go test -tags nativeui -run TestNativeSettingsOverFullScreenParent.
@@ -69,6 +71,29 @@ func TestNativeSettingsOverFullScreenParent(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("main window did not finish entering full screen")
 	}
+	checkAuxiliary := func(name string, win *mygo.Window, wantW, wantH int) {
+		t.Helper()
+		wait(name+" becomes visible", win.IsVisible)
+		var parent, behavior uintptr
+		var active bool
+		mygo.RunOnMain(func() {
+			native := objc.ID(win.NativeHandle())
+			parent = uintptr(native.Send(objc.RegisterName("parentWindow")))
+			active = native.Send(objc.RegisterName("isOnActiveSpace")) != 0
+			behavior = uintptr(native.Send(objc.RegisterName("collectionBehavior")))
+		})
+		bounds := win.Bounds()
+		hasConflict := behavior&(nsWindowCollectionBehaviorCanJoinAllSpaces|nsWindowCollectionBehaviorFullScreenPrimary|nsWindowCollectionBehaviorFullScreenNone) != 0
+		hasAux := behavior&(nsWindowCollectionBehaviorMoveToActiveSpace|nsWindowCollectionBehaviorFullScreenAuxiliary) == (nsWindowCollectionBehaviorMoveToActiveSpace | nsWindowCollectionBehaviorFullScreenAuxiliary)
+		t.Logf("%s: bounds=%+v fullscreen=%v onActiveSpace=%v parent=%#x behavior=%#x", name, bounds, win.IsFullScreen(), active, parent, behavior)
+		if win.IsFullScreen() || hasConflict || !hasAux || bounds.Width != wantW || bounds.Height != wantH ||
+			parent != 0 || !active || !a.win.IsFullScreen() {
+			win.Destroy()
+			t.Fatalf("%s must float at normal bounds on active Space without AppKit child attachment", name)
+		}
+		win.Close()
+	}
+
 	for i := range 2 {
 		opened := make(chan *mygo.Window, 1)
 		a.win.Update(func() {
@@ -81,24 +106,23 @@ func TestNativeSettingsOverFullScreenParent(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("settings did not open")
 		}
-		wait("settings becomes visible", win.IsVisible)
-		var parent uintptr
-		var active, fullScreenAllowed bool
-		mygo.RunOnMain(func() {
-			native := objc.ID(win.NativeHandle())
-			parent = uintptr(native.Send(objc.RegisterName("parentWindow")))
-			active = native.Send(objc.RegisterName("isOnActiveSpace")) != 0
-			fullScreenAllowed = native.Send(objc.RegisterName("collectionBehavior"))&(1<<7) != 0
-		})
-		bounds := win.Bounds()
-		t.Logf("open %d: bounds=%+v fullscreen=%v onActiveSpace=%v parent=%v", i+1, bounds, win.IsFullScreen(), active, parent == a.win.NativeHandle())
-		if win.IsFullScreen() || fullScreenAllowed || bounds.Width != 820 || bounds.Height != 620 ||
-			parent != a.win.NativeHandle() || !active || !a.win.IsFullScreen() {
-			win.Destroy()
-			t.Fatal("settings must stay at normal bounds above its full-screen parent")
-		}
-		win.Close()
+		checkAuxiliary(fmt.Sprintf("settings open %d", i+1), win, 820, 620)
 	}
+
+	docPath := filepath.Join(t.TempDir(), "preview.md")
+	openedDoc := make(chan *mygo.Window, 1)
+	a.win.Update(func() {
+		a.openDocPreview(&proto.Session{ID: "s-native"}, "p-native", docPath)
+		openedDoc <- a.docPreview.win
+	})
+	var docWin *mygo.Window
+	select {
+	case docWin = <-openedDoc:
+	case <-time.After(10 * time.Second):
+		t.Fatal("doc preview did not open")
+	}
+	checkAuxiliary("doc-preview", docWin, 960, 720)
+
 	a.win.SetFullScreen(false)
 	wait("main window leaves full screen", func() bool { return !a.win.IsFullScreen() })
 }

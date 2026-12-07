@@ -110,6 +110,9 @@ func (a *App) openSettings(page string) {
 		a.ss.page = "general"
 	}
 	if a.setWin != nil {
+		if a.setWin.IsMinimized() {
+			a.setWin.Restore()
+		}
 		a.setWin.Show()
 		a.setWin.Focus()
 		return
@@ -125,13 +128,12 @@ func (a *App) openSettings(page string) {
 	a.ss.draft = map[string]string{}
 	a.refreshAgents()
 	a.refreshService()
-	a.setWin = mygo.NewWindow(framed(mygo.WindowOptions{
+	a.setWin = newAuxiliaryWindow(a.win, mygo.WindowOptions{
 		Title: locales.SettingsTitle(), Width: 820, Height: 620, MinWidth: 700, MinHeight: 480,
-		Parent: a.win, DisableFullScreen: true,
 		StateKey: "settings",
 		Vibrancy: vibrancyFor(a.set),
 		Content:  ui.View(a.settingsView),
-	}))
+	})
 	a.setWin.OnClosed(func() {
 		offUpdates()
 		if a.ss.preview != nil {

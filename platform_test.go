@@ -70,3 +70,51 @@ func TestFramedDarwinUsesHiddenTitleBarWithoutToolbar(t *testing.T) {
 		t.Fatalf("ownControls framed options = %+v, want hidden titlebar with hidden buttons, auto-hide menu bar, and nil TrafficLightPosition", nonMac)
 	}
 }
+
+func TestAuxiliaryWindowOptions(t *testing.T) {
+	origDarwin := darwinAuxiliaryWindow
+	origControls := ownControls
+	t.Cleanup(func() {
+		darwinAuxiliaryWindow = origDarwin
+		ownControls = origControls
+	})
+
+	parent := new(mygo.Window)
+
+	darwinAuxiliaryWindow = true
+	ownControls = false
+	macOpts := auxiliaryWindowOptions(parent, mygo.WindowOptions{
+		Title:  "Preview",
+		Width:  960,
+		Height: 720,
+	})
+	if macOpts.Parent != nil {
+		t.Fatalf("darwin auxiliary Parent = %p, want nil", macOpts.Parent)
+	}
+	if !macOpts.DisableFullScreen {
+		t.Fatalf("darwin auxiliary DisableFullScreen = false, want true")
+	}
+	if !macOpts.Hidden {
+		t.Fatalf("darwin auxiliary Hidden = false, want true before NSWindow collectionBehavior setup")
+	}
+	if macOpts.TitleBarStyle != mygo.TitleBarHidden {
+		t.Fatalf("darwin auxiliary TitleBarStyle = %q, want %q", macOpts.TitleBarStyle, mygo.TitleBarHidden)
+	}
+
+	darwinAuxiliaryWindow = false
+	ownControls = true
+	otherOpts := auxiliaryWindowOptions(parent, mygo.WindowOptions{
+		Title:  "Preview",
+		Width:  960,
+		Height: 720,
+	})
+	if otherOpts.Parent != parent {
+		t.Fatalf("non-darwin auxiliary Parent = %p, want %p", otherOpts.Parent, parent)
+	}
+	if !otherOpts.DisableFullScreen {
+		t.Fatalf("non-darwin auxiliary DisableFullScreen = false, want true")
+	}
+	if otherOpts.Hidden {
+		t.Fatalf("non-darwin auxiliary Hidden = true, want false")
+	}
+}

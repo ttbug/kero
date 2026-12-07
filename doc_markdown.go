@@ -119,7 +119,6 @@ html, body {
   font-size: calc(15px * var(--doc-zoom, 1));
   line-height: 1.68;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
 }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }

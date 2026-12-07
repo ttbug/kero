@@ -155,13 +155,11 @@ func (a *App) openDocPreview(s *proto.Session, paneID, docPath string) {
 		d.win.Invalidate()
 		return
 	}
-	d.win = mygo.NewWindow(framed(mygo.WindowOptions{
+	d.win = newAuxiliaryWindow(a.win, mygo.WindowOptions{
 		Title: title, Width: 960, Height: 720, MinWidth: 680, MinHeight: 460,
-		Parent: a.win, DisableFullScreen: true,
 		StateKey: "doc-preview",
-		Vibrancy: vibrancyFor(a.set),
 		Content:  ui.View(a.docPreviewView),
-	}))
+	})
 	d.win.OnClosed(func() {
 		a.resetDocPreviewWindow()
 	})
