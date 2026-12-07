@@ -11,8 +11,9 @@ import (
 )
 
 // gitChip is a pane's branch and its changes since HEAD, after its title:
-// a click shows the Changes tab and the diffs. In a narrow pane, whose header the
-// title and its controls fill, it shows its counts alone, or nothing.
+// a click opens the project's three-column Changes workspace (uncommitted).
+// In a narrow pane, whose header the title and its controls fill, it shows
+// its counts alone, or nothing.
 func (a *App) gitChip(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane) {
 	g := p.Git
 	room := a.paneRef("card-" + p.ID).Bounds(c).W
@@ -41,7 +42,20 @@ func (a *App) gitChip(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 		a.lineCounts(c, pal, g.Added, g.Removed, 12)
 	})
 	if b.Clicked() {
-		a.defer_(func() { a.toggleSide(sideChanges) })
+		sid, pid := s.ID, p.ID
+		a.defer_(func() {
+			cur := a.session(sid)
+			if cur == nil {
+				return
+			}
+			if a.selected != cur.ID {
+				a.selectSession(cur.ID)
+			}
+			if a.focusOf(cur) != pid && cur.PaneByID(pid) != nil {
+				a.setFocus(cur, pid)
+			}
+			a.openFilesWorkspace(cur, sideChanges)
+		})
 	}
 }
 

@@ -317,8 +317,9 @@ func TestCloseInChanges(t *testing.T) {
 	}
 }
 
-// The branch's chip in a pane's header opens the diffs with the keyboard
-// there too, for Close to take them rather than the pane.
+// The branch's chip in a pane's header opens the project's three-column
+// Changes workspace with the keyboard there too, for Close to return to
+// the terminal rather than closing the pane.
 func TestCloseAfterBranchChip(t *testing.T) {
 	a := testApp(t)
 	s := &a.st.Sessions[0]
@@ -336,13 +337,16 @@ func TestCloseAfterBranchChip(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
+	if !a.side.workspace || a.sideTab() != sideChanges || a.side.changes.base != git.BaseHead {
+		t.Fatalf("the chip left workspace=%t tab=%q base=%q", a.side.workspace, a.sideTab(), a.side.changes.base)
+	}
 	if v := a.viewOf(s); v == nil || v.kind != sideChanges || !a.side.focused {
 		t.Fatalf("the chip left viewer %+v, focused %v", v, a.side.focused)
 	}
 	a.run("pane.close", nil)
 	tt.Frame()
-	if a.viewOf(s) != nil || len(s.Panes) != panes {
-		t.Fatalf("Close left viewer %+v, %d panes of %d", a.viewOf(s), len(s.Panes), panes)
+	if a.side.workspace || a.viewOf(s) != nil || len(s.Panes) != panes {
+		t.Fatalf("Close left workspace=%t viewer %+v, %d panes of %d", a.side.workspace, a.viewOf(s), len(s.Panes), panes)
 	}
 }
 

@@ -212,3 +212,112 @@ func TestFilesWorkspaceResizeAndExit(t *testing.T) {
 		t.Fatal("Close did not return to the terminal")
 	}
 }
+
+func TestBranchChipOpensFilesWorkspace(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
+			a, _, _ := pasteApp(t)
+			a.prefs.Side = ""
+			s := &a.st.Sessions[0]
+			s.Focus = "a"
+			gA := &proto.GitInfo{Root: "/tmp/alpha", Branch: "alpha", Default: "main", Files: 1, Added: 3}
+			gB := &proto.GitInfo{Root: "/tmp/beta", Branch: "beta", Default: "main", Files: 2, Added: 5}
+			s.Panes[0].Git, s.Panes[1].Git = gA, gB
+			s.Panes[0].Process, s.Panes[1].Process = "", ""
+
+			ch := &a.side.changes
+			scopeA := changesScope(&s.Panes[0], git.BaseHead)
+			scopeB := changesScope(&s.Panes[1], git.BaseHead)
+			ch.base = git.BaseBranch // a previous visit must not decide the entry default
+			ch.lists = map[string]*proto.GitChanges{
+				scopeA: {Root: gA.Root, Files: []proto.GitFile{{Path: "a1.go", Status: "modified", Added: 3}}},
+				scopeB: {Root: gB.Root, Files: []proto.GitFile{
+					{Path: "b1.go", Status: "modified", Added: 2},
+					{Path: "b2.go", Status: "modified", Added: 3},
+				}},
+			}
+			ch.files = map[string]*sideFile{}
+			for scope, list := range ch.lists {
+				paneID := "a"
+				if scope == scopeB {
+					paneID = "b"
+				}
+				for _, f := range list.Files {
+					sf := &sideFile{pane: paneID, base: git.BaseHead, scope: scope, f: f}
+					a.showText(sf, proto.GitText{Old: "package demo\n", New: "package demo\n// " + f.Path + " changed\n", Hash: f.Path})
+					ch.files[scope+"|"+f.Path] = sf
+				}
+			}
+
+			var tree, preview, area ui.Rect
+			tt := ui.NewTester(func(c *ui.Context) {
+				a.view(c)
+				tree, preview, area = a.paneRef("workspace-tree").Bounds(c), a.paneRef("side-card").Bounds(c), a.paneRef("files-workspace").Bounds(c)
+			}, 1280, 720)
+			tt.SetDark(dark)
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+
+			term := a.terms["a"].term
+			cols, rows := term.Size()
+
+			if err := tt.Click("beta"); err != nil {
+				t.Fatalf("could not click branch chip: %v; texts %q", err, tt.Texts())
+			}
+			tt.Frame()
+			tt.Frame()
+
+			if !a.side.workspace || a.focusOf(s) != "b" {
+				t.Fatalf("after clicking beta chip: workspace=%t focus=%q", a.side.workspace, a.focusOf(s))
+			}
+			if a.sideTab() != sideChanges || ch.base != git.BaseHead {
+				t.Fatalf("branch chip did not open Changes / Uncommitted: tab=%q base=%q", a.sideTab(), ch.base)
+			}
+			v := a.viewOf(s)
+			if v == nil || v.kind != sideChanges || v.change != "b1.go" || !a.side.focused {
+				t.Fatalf("unexpected viewer state after clicking branch chip: view=%+v focused=%t", v, a.side.focused)
+			}
+			if tree.W <= 0 || preview.W <= 0 || tree.X < a.chrome.sideW || preview.X <= tree.X+tree.W || math.Abs(float64(preview.X+preview.W-area.X-area.W)) > 1 || preview.H != area.H {
+				t.Fatalf("invalid three-column layout: tree=%+v preview=%+v area=%+v", tree, preview, area)
+			}
+			tt.Advance(time.Second)
+			tt.Frame()
+			shot(t, tt, fmt.Sprintf("branch-chip-workspace-%t", dark))
+
+			if err := tt.Click("Files & Diff"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Frame()
+			if a.side.workspace || a.viewOf(s) != nil {
+				t.Fatalf("clicking Files & Diff did not return to terminal: workspace=%t view=%+v", a.side.workspace, a.viewOf(s))
+			}
+			if c, r := term.Size(); c != cols || r != rows || a.terms["a"].term != term {
+				t.Fatal("branch chip workspace resized or replaced the terminal")
+			}
+		})
+	}
+
+	t.Run("clean_branch", func(t *testing.T) {
+		a := testApp(t)
+		a.prefs.Side = ""
+		s := &a.st.Sessions[0]
+		s.Panes[0].Git = &proto.GitInfo{Root: "/tmp/other", Branch: "main", Default: "main", Files: 0}
+		s.Panes[1].Git = &proto.GitInfo{Root: "/tmp/clean", Branch: "feat/clean", Default: "main", Files: 0}
+		s.Panes[0].Process, s.Panes[1].Process = "", ""
+		a.side.changes.base = git.BaseBranch
+		tt := ui.NewTester(a.view, 1280, 720)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		if err := tt.Click("feat/clean"); err != nil {
+			t.Fatalf("could not click clean branch chip: %v; texts %q", err, tt.Texts())
+		}
+		tt.Frame()
+		tt.Frame()
+		if !a.side.workspace || a.focusOf(s) != "b" || a.sideTab() != sideChanges || a.side.changes.base != git.BaseHead || !a.side.focused {
+			t.Fatalf("clean branch chip left workspace=%t focus=%q tab=%q base=%q focused=%t", a.side.workspace, a.focusOf(s), a.sideTab(), a.side.changes.base, a.side.focused)
+		}
+	})
+}
