@@ -332,7 +332,7 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 	})
 	// The space between and below the rows moves the window, as the top
 	// bar does, and a double click there starts a session, as ⌘T does.
-	list := ui.Scroll(c.Key("sessions")).Grow(1).Padding(0, 6, 16, 6).DragWindow()
+	list := ui.Scroll(c.Key("sessions")).Grow(1).Padding(0, 6, 16, 6).Scrollbars(false).DragWindow()
 	if list.WindowDoubleClicked() {
 		a.defer_(func() { a.newSession("") })
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 	"strings"
@@ -896,4 +897,77 @@ func TestPaneSurfaceTranslucency(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 	shot(t, tt, "panes-flat-tokyonight-dark")
+}
+
+// Scrolling and hovering the sidebar keeps scrolling working without painting
+// an overlay scrollbar over the right edge of project/session cards ($KERO_SHOTS).
+func TestSidebarHidesScrollbarWhileScrolling(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dark bool
+		shot string
+	}{
+		{"light", false, "sidebar-no-scrollbar-light"},
+		{"dark", true, "sidebar-no-scrollbar-dark"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			a.st.Projects = []proto.Project{
+				{ID: "p1", Name: "alpha", Dir: "/tmp/alpha"},
+				{ID: "p2", Name: "beta", Dir: "/tmp/beta"},
+				{ID: "p3", Name: "gamma", Dir: "/tmp/gamma"},
+			}
+			created := time.Now().Add(-10 * time.Minute).UnixMilli()
+			var sessions []proto.Session
+			for i := 0; i < 18; i++ {
+				proj := a.st.Projects[i%len(a.st.Projects)].ID
+				sessions = append(sessions, proto.Session{
+					ID:      fmt.Sprintf("s%d", i+1),
+					Project: proj,
+					Name:    fmt.Sprintf("Session %02d", i+1),
+					Pane:    proto.Pane{ID: fmt.Sprintf("pane-%d", i+1), Shell: "zsh", Status: proto.Idle, Created: created},
+				})
+			}
+			a.st.Sessions = sessions
+			a.selected = "s1"
+
+			tt := ui.NewTester(a.view, 1100, 640)
+			tt.SetDark(tc.dark)
+			tt.Frame()
+
+			sideW := a.prefs.SidebarWidth
+			firstBefore, ok := tt.Find("Session 01")
+			if !ok {
+				t.Fatalf("first session missing; texts %q", tt.Texts())
+			}
+
+			tt.Scroll(sideW/2, 300, 0, 260)
+			tt.Frame()
+			tt.Frame()
+
+			firstAfter, firstVisible := tt.Find("Session 01")
+			if firstVisible && firstAfter.Y >= firstBefore.Y-20 {
+				t.Fatalf("sidebar did not scroll: Session 01 before=%+v after=%+v", firstBefore, firstAfter)
+			}
+
+			tt.Move(sideW+120, 300)
+			tt.Frame()
+			imgIdle := tt.Image()
+
+			// Hover inside the 6px right padding where an overlay scrollbar thumb would sit.
+			tt.Move(sideW-5, 300)
+			tt.Frame()
+			imgHover := tt.Image()
+
+			for y := 160; y < 560; y++ {
+				for x := int(sideW) - 10; x <= int(sideW)-2; x++ {
+					if got, want := imgHover.RGBAAt(x, y), imgIdle.RGBAAt(x, y); got != want {
+						t.Fatalf("sidebar right-edge pixel (%d,%d) changed on hover: got %v, want %v (scrollbar painted?)", x, y, got, want)
+					}
+				}
+			}
+			shot(t, tt, tc.shot)
+		})
+	}
 }
