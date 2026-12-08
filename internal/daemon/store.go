@@ -261,6 +261,7 @@ func (d *Daemon) restore() {
 		}
 	}
 	when := time.UnixMilli(st.Saved).Format("Mon Jan 2 15:04")
+	sessions, panes := 0, 0
 	for _, ss := range st.Sessions {
 		h := ss.Handoff.Clone()
 		if h != nil {
@@ -309,11 +310,16 @@ func (d *Daemon) restore() {
 			s.zoomed = ss.Zoomed
 		}
 		d.sessions = append(d.sessions, s)
+		sessions++
+		panes += len(s.panes)
 		d.log.Printf("session %s restored, %d panes", s.id, len(s.panes))
 	}
 	// A session that couldn't come back leaves its project behind if the
 	// daemon made it.
 	d.pruneAutoProjectsLocked()
+	// The one line a restart after a crash is found by: what the
+	// predecessor left and what came back with it.
+	d.log.Printf("picked up after a previous kerod (state saved %s): %d sessions, %d panes restored", when, sessions, panes)
 }
 
 // restorePane starts a pane of the last daemon again, under its

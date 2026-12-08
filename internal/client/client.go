@@ -28,17 +28,6 @@ import (
 // as after kero was updated: it has to be restarted.
 var ErrVersion = errors.New("kerod is of another version")
 
-// ErrNotRunning is returned when a dial found no kerod to talk to: its
-// socket is not there, or nothing listens on it. A kerod that answered
-// the dial but cannot be asked — the handshake failed — is a failure to
-// say, and answers differently.
-var ErrNotRunning = errors.New("kerod is not running")
-
-// ErrNotAsked is returned when a socket is there but could not be asked:
-// another user's kerod, or one whose folder the user may not look into.
-// It is not ErrNotRunning: kerod is there.
-var ErrNotAsked = errors.New("kerod cannot be asked")
-
 // Dialer opens connections to a kerod: this machine's, through its socket
 // (Local), or a host's, as streams of a remote connection (remote.Conn).
 type Dialer interface {
@@ -58,10 +47,7 @@ func dial(noStart bool) (net.Conn, error) {
 		return conn, nil
 	}
 	if noStart {
-		if errors.Is(err, os.ErrNotExist) || dialRefused(err) {
-			return nil, fmt.Errorf("%w: %w", ErrNotRunning, err)
-		}
-		return nil, fmt.Errorf("connecting to kerod: %w", err)
+		return nil, fmt.Errorf("kerod is not running: %w", err)
 	}
 	if err := StartDaemon(); err != nil {
 		return nil, err
@@ -168,19 +154,13 @@ func handshake(conn net.Conn, hello proto.Hello) (proto.Welcome, *bufio.Reader, 
 
 // DaemonPID returns the pid of the daemon running, whatever its version,
 // and 0 when no daemon answers the socket. An error says that the socket
-// is there but could not be asked (ErrNotAsked), or that it answered but
-// no hello came: a daemon is there, and it did not say hello.
+// answered but no hello came: a daemon is there, and it did not say hello.
 func DaemonPID() (int, error) {
 	conn, err := dial(true)
 	if err != nil {
-		if errors.Is(err, ErrNotRunning) {
-			// No daemon answers the socket: it is not there, or nothing
-			// listens on it.
-			return 0, nil
-		}
-		// The socket is there, but it could not be asked: another user's
-		// kerod, or one whose folder the user may not look into.
-		return 0, fmt.Errorf("%w: %w", ErrNotAsked, err)
+		// No daemon answers the socket: it is not there, or nothing
+		// listens on it.
+		return 0, nil
 	}
 	defer conn.Close()
 	w, _, err := handshake(conn, proto.Hello{Kind: "control"})
