@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -379,5 +380,57 @@ func TestReviewPersistenceAndCustomName(t *testing.T) {
 	}
 	if rv := st.Sessions[1].Review; rv == nil || rv.Parent != ses.ID || !rv.CustomName || rv.Scope != "并发" || rv.Doc != rev.Review.Doc {
 		t.Errorf("restored review session = %+v", rv)
+	}
+}
+
+func TestReviewWithKimi(t *testing.T) {
+	d := testDaemon(t)
+	d.handoffPromptReadyTimeout = 50 * time.Millisecond
+	d.handoffPromptSettle = 10 * time.Millisecond
+	d.handoffPasteDelay = 5 * time.Millisecond
+
+	dir := d.projects[0].Dir
+	parent, err := d.create(proto.CreateParams{Project: "pr", Name: "kimi-rev-parent", Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.removeSession(parent.ID) })
+	pp := d.findPane(parent.Panes[0].ID)
+	pp.mu.Lock()
+	pp.info.Agent = "codex"
+	pp.mu.Unlock()
+
+	rev, err := d.review(proto.ReviewParams{ID: parent.ID, Agent: "kimi", Scope: "并发安全", SkipDistill: true})
+	if err != nil {
+		t.Fatalf("review with kimi failed: %v", err)
+	}
+	t.Cleanup(func() { d.removeSession(rev.ID) })
+
+	if rev.Review == nil || rev.Review.TargetAgent != "kimi" || rev.Review.Silent {
+		t.Fatalf("rev.Review = %+v", rev.Review)
+	}
+	if !slices.Equal(rev.Panes[0].Command, []string{"kimi"}) {
+		t.Fatalf("kimi review command = %v, want [kimi]", rev.Panes[0].Command)
+	}
+	docBytes, err := os.ReadFile(rev.Review.Doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(docBytes), "Kimi Code") {
+		t.Errorf("review doc missing Kimi Code:\n%s", string(docBytes))
+	}
+
+	rp := d.findPane(rev.Panes[0].ID)
+	rp.term.Feed([]byte(reviewTriggerAnchor + "\r\n### 总体裁决\r\nKimi 审查通过。\r\n"))
+	planRes, err := d.reviewPlan(proto.ReviewPlanParams{ID: rev.ID})
+	if err != nil {
+		t.Fatalf("reviewPlan failed: %v", err)
+	}
+	planBytes, err := os.ReadFile(planRes.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(planBytes), "Kimi 审查通过。") {
+		t.Fatalf("plan doc missing screen findings:\n%s", string(planBytes))
 	}
 }

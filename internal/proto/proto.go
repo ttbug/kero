@@ -314,13 +314,13 @@ func (c *Conversation) Label() string {
 }
 
 // AgentNames are the coding agents' names as they show them.
-var AgentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "codebuddy": "CodeBuddy Code", "pi": "Pi", "pig": "PiG", "opencode": "OpenCode", "antigravity": "Antigravity"}
+var AgentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "codebuddy": "CodeBuddy Code", "pi": "Pi", "pig": "PiG", "opencode": "OpenCode", "antigravity": "Antigravity", "kimi": "Kimi Code"}
 
 // HandoffAgents are the agents a task can be handed over to, in menu order.
-var HandoffAgents = []string{"claude", "codex", "antigravity", "opencode", "pi", "codebuddy"}
+var HandoffAgents = []string{"claude", "codex", "antigravity", "opencode", "pi", "kimi", "codebuddy"}
 
 // ReviewAgents are the agents that can run an independent review, in menu order.
-var ReviewAgents = []string{"claude", "codex", "antigravity", "pi", "opencode"}
+var ReviewAgents = []string{"claude", "codex", "antigravity", "pi", "opencode", "kimi"}
 
 // Session is a row of the sidebar: one task, with its terminals, its
 // panes, side by side. Its Pane fields are those of its lead pane, the
@@ -540,7 +540,7 @@ var genericAgentTitles = map[string][]string{
 	"cursor-agent": {"cursor", "cursor agent"},
 	"copilot":      {"copilot", "github copilot"},
 	"codebuddy":    {"codebuddy", "codebuddy code"},
-	"kimi":         {"kimi", "kimi cli"},
+	"kimi":         {"kimi", "kimi cli", "kimi code", "kimi-code"},
 	"qwen":         {"qwen", "qwen code"},
 }
 

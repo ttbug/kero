@@ -93,6 +93,15 @@ func TestHandoffFrom(t *testing.T) {
 			},
 			want: "codex",
 		},
+		{
+			name: "kimi pane",
+			s: &proto.Session{
+				ID:    "s1",
+				Focus: "p1",
+				Panes: []proto.Pane{{ID: "p1", Agent: "kimi"}},
+			},
+			want: "kimi",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -246,6 +255,13 @@ func TestSessionMenuHandoff(t *testing.T) {
 		t.Fatalf("expected dialog defaulted to antigravity, got %+v", a.handoffAsk)
 	}
 	shot(t, tt, "handoff-dialog-dark")
+	if err := tt.Click(proto.AgentNames["kimi"]); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.handoffAsk.targetAgent != "kimi" {
+		t.Fatalf("expected targetAgent kimi after click, got %q", a.handoffAsk.targetAgent)
+	}
 	okBtn, ok = tt.AccessByRole(ui.RoleButton, locales.HandoffConfirm())
 	if !ok {
 		t.Fatalf("missing dark confirm button %q", locales.HandoffConfirm())
@@ -254,7 +270,7 @@ func TestSessionMenuHandoff(t *testing.T) {
 	tt.Frame()
 	select {
 	case got := <-called:
-		want := proto.HandoffParams{ID: "s3", Agent: "antigravity", Cols: s3.Cols, Rows: s3.Rows}
+		want := proto.HandoffParams{ID: "s3", Agent: "kimi", Cols: s3.Cols, Rows: s3.Rows}
 		if got != want {
 			t.Errorf("handoff RPC = %+v, want %+v", got, want)
 		}

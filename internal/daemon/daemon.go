@@ -84,9 +84,11 @@ type Daemon struct {
 	quitOnce sync.Once
 
 	// Optional timing overrides for handoff distillation (zero uses defaults).
-	handoffDistillStartWait time.Duration
-	handoffDistillTimeout   time.Duration
-	handoffPasteDelay       time.Duration
+	handoffDistillStartWait   time.Duration
+	handoffDistillTimeout     time.Duration
+	handoffPasteDelay         time.Duration
+	handoffPromptReadyTimeout time.Duration
+	handoffPromptSettle       time.Duration
 }
 
 // Options are how kerod runs.

@@ -14,7 +14,10 @@ import (
 )
 
 func TestWheelSectorFromPoint(t *testing.T) {
-	const count = 6
+	count := len(wheelItems(&darkPalette))
+	if count != 7 {
+		t.Fatalf("wheelItems count = %d, want 7", count)
+	}
 	for i := range count {
 		a := wheelAngle(i, count)
 		dx := float32(94 * math.Cos(a))
@@ -58,6 +61,7 @@ func TestWheelNewSessionParams(t *testing.T) {
 		{"claude"},
 		{"opencode"},
 		{"pi"},
+		{"kimi"},
 		nil,
 	} {
 		p := a.newSessionParams(h, "p1", cmd)
@@ -143,6 +147,25 @@ func TestWheelOpenNavigateLaunchAndDismiss(t *testing.T) {
 	}
 	shot(t, tt, "wheel-agent-claude-dark")
 
+	// Navigate to Kimi Code (index 5) and capture dark + light screenshots.
+	for step := range 3 {
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		_ = step
+	}
+	if a.wheel.active != 5 {
+		t.Fatalf("active after navigating to Kimi Code = %d, want 5", a.wheel.active)
+	}
+	if !tt.HasText("Kimi Code") {
+		t.Fatalf("hub missing Kimi Code after navigation; texts %q", tt.Texts())
+	}
+	shot(t, tt, "wheel-agent-kimi-dark")
+	tt.SetDark(false)
+	tt.Frame()
+	shot(t, tt, "wheel-agent-kimi-light")
+	tt.SetDark(true)
+	tt.Frame()
+
 	// Esc closes wheel.
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
@@ -167,7 +190,7 @@ func TestWheelOpenNavigateLaunchAndDismiss(t *testing.T) {
 	}
 	tt.Frame()
 	cx, cy := wheelCenter(a.wheel.anchorX, a.wheel.anchorY, 1100, 700)
-	nx, ny := wheelNodePos(cx, cy, wheelOrbitRad, 2, 6)
+	nx, ny := wheelNodePos(cx, cy, wheelOrbitRad, 2, len(wheelItems(&darkPalette)))
 	tt.Move(nx, ny)
 	tt.Frame()
 	if a.wheel == nil || !a.wheel.open || a.wheel.active != 2 {
@@ -201,6 +224,29 @@ func TestWheelOpenNavigateLaunchAndDismiss(t *testing.T) {
 	}
 	if a.wheel != nil {
 		t.Fatal("wheel stayed open after launching Claude Code")
+	}
+
+	// Clicking Kimi Code node launches kimi.
+	if err := tt.Click(addLabel); err != nil {
+		t.Fatalf("re-open wheel for Kimi Code launch failed: %v", err)
+	}
+	tt.Frame()
+	launched = false
+	gotCmd = nil
+	a.wheel.onLaunch = func(_ *host, projectID, _ string, cmd []string) {
+		launched = true
+		gotProject = projectID
+		gotCmd = slices.Clone(cmd)
+	}
+	if err := tt.Click("Kimi Code"); err != nil {
+		t.Fatalf("failed to click Kimi Code node: %v", err)
+	}
+	tt.Frame()
+	if !launched || gotProject != "p1" || !slices.Equal(gotCmd, []string{"kimi"}) {
+		t.Fatalf("Kimi Code launch = (launched=%t, project=%q, cmd=%v), want (true, p1, [kimi])", launched, gotProject, gotCmd)
+	}
+	if a.wheel != nil {
+		t.Fatal("wheel stayed open after launching Kimi Code")
 	}
 
 	// Clicking Shell node launches a plain shell (nil command).

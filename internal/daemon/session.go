@@ -107,6 +107,7 @@ type pane struct {
 	prompt         promptTitleTracker
 	agentTitleKind uint8
 	titleCheckedAt time.Time
+	userInputSeen  bool
 }
 
 // headless connects the daemon's emulator to the program: it reads
@@ -795,6 +796,9 @@ func (s *pane) input(p []byte) error {
 	s.mu.Lock()
 	proc := s.proc
 	changed := false
+	if len(p) > 0 {
+		s.userInputSeen = true
+	}
 	wasWaiting := s.info.Status == proto.Waiting
 	if wasWaiting {
 		s.prompt.reset()

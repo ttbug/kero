@@ -90,7 +90,7 @@ func (a *App) handoffView(c *ui.Context, pal *palette) {
 	submit := false
 	ui.DialogBase(c.Key("handoff"), &d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.overlay)
-		floating(panel.Width(520).Padding(22).Gap(12).Radius(14), pal).Label(locales.HandoffDialogTitle())
+		floating(panel.Width(540).Padding(22).Gap(12).Radius(14), pal).Label(locales.HandoffDialogTitle())
 
 		srcName := proto.AgentNames[d.sourceAgent]
 		if srcName == "" {
@@ -107,8 +107,8 @@ func (a *App) handoffView(c *ui.Context, pal *palette) {
 		ui.Text(c, locales.HandoffTargetLabel()).FontSize(12.5).FontWeight(550).TextColor(pal.textMuted).Margin(2, 0, 0, 0)
 
 		rows := [][]string{
-			{"antigravity", "codex", "claude"},
-			{"opencode", "pi", "codebuddy"},
+			{"antigravity", "codex", "claude", "pi"},
+			{"opencode", "kimi", "codebuddy"},
 		}
 		for rIdx, agents := range rows {
 			ui.Row(c.Key("agents-" + itoa(rIdx))).Gap(8).Children(func() {

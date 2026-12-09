@@ -108,8 +108,8 @@ func TestSessionMenuReview(t *testing.T) {
 	tt.CloseMenu()
 	tt.Frame()
 
-	// Quick-launch cross-agent review (Claude Code, Pi, OpenCode) and same-agent review (Codex).
-	for _, ag := range []string{"claude", "codex", "pi", "opencode"} {
+	// Quick-launch cross-agent review (Claude Code, Pi, OpenCode, Kimi Code) and same-agent review (Codex).
+	for _, ag := range []string{"claude", "codex", "pi", "opencode", "kimi"} {
 		a.selectSession("s2")
 		tt.Frame()
 		if err := tt.RightClick("codex-task"); err != nil {
@@ -149,6 +149,13 @@ func TestSessionMenuReview(t *testing.T) {
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
+	if err := tt.Click(proto.AgentNames["kimi"]); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.reviewAsk.targetAgent != "kimi" {
+		t.Fatalf("expected targetAgent kimi after click, got %q", a.reviewAsk.targetAgent)
+	}
 	if err := tt.Click(proto.AgentNames["antigravity"]); err != nil {
 		t.Fatal(err)
 	}

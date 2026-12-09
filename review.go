@@ -37,6 +37,8 @@ func reviewShortAgentName(id string) string {
 		return "Pi"
 	case "opencode":
 		return "OpenCode"
+	case "kimi":
+		return "Kimi Code"
 	default:
 		return agentDisplayName(id)
 	}
@@ -99,7 +101,7 @@ func (a *App) reviewView(c *ui.Context, pal *palette) {
 
 		rows := [][]string{
 			{"claude", "codex", "antigravity"},
-			{"pi", "opencode"},
+			{"pi", "opencode", "kimi"},
 		}
 		for rIdx, agents := range rows {
 			ui.Row(c.Key("review-agents-" + itoa(rIdx))).Gap(8).Children(func() {

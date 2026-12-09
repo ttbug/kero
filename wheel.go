@@ -66,6 +66,11 @@ func agentGlowColor(pal *palette, agent string) ui.Color {
 		return ui.Hex("#8b5cf6")
 	case "pi":
 		return ui.Hex("#0ea5e9")
+	case "kimi", "kimi-code":
+		if pal.dark {
+			return ui.Hex("#60a5fa")
+		}
+		return ui.Hex("#2563eb")
 	case "gemini":
 		return agentColors["gemini"]
 	default:
@@ -109,6 +114,13 @@ func wheelItems(pal *palette) []wheelItem {
 			command:   []string{"pi"},
 			iconColor: ui.Hex("#0ea5e9"),
 			accent:    agentGlowColor(pal, "pi"),
+		},
+		{
+			id:        "kimi",
+			label:     "Kimi Code",
+			command:   []string{"kimi"},
+			iconColor: pal.text,
+			accent:    agentGlowColor(pal, "kimi"),
 		},
 		{
 			id:        "",

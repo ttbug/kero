@@ -95,6 +95,7 @@ func init() {
 	programIcons["pi"] = glyph("pi")
 	programIcons["antigravity"] = glyph("antigravity")
 	programIcons["agy"] = programIcons["antigravity"]
+	programIcons["kimi-code"] = programIcons["kimi"]
 	for _, agent := range proto.ReviewAgents {
 		var ic *mygo.MenuIcon
 		var err error

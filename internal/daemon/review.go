@@ -124,6 +124,9 @@ func (d *Daemon) review(p proto.ReviewParams) (proto.Session, error) {
 	if err != nil {
 		return info, err
 	}
+	if agentUsesDeferredPrompt(p.Agent) && len(info.Panes) > 0 {
+		go d.deliverInitialPrompt(info.Panes[0].ID, p.Agent, prompt)
+	}
 
 	d.mu.Lock()
 	if ns := d.findSessionLocked(info.ID); ns != nil {
@@ -345,6 +348,9 @@ func (d *Daemon) reviewSendBack(p proto.ReviewSendBackParams) (proto.ReviewSendB
 	})
 	if err != nil {
 		return proto.ReviewSendBackResult{}, err
+	}
+	if agentUsesDeferredPrompt(fixAgent) && len(newInfo.Panes) > 0 {
+		go d.deliverInitialPrompt(newInfo.Panes[0].ID, fixAgent, fixPrompt)
 	}
 	d.mu.Lock()
 	if cur := d.findSessionLocked(p.ID); cur != nil && cur.review != nil {

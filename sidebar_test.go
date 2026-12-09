@@ -420,6 +420,14 @@ func TestAgentGlowColorMatchesWheel(t *testing.T) {
 			if agentGlowColor(tc.pal, "agy") != agentGlowColor(tc.pal, "antigravity") {
 				t.Errorf("agy alias color differs from antigravity")
 			}
+			if agentGlowColor(tc.pal, "kimi-code") != agentGlowColor(tc.pal, "kimi") {
+				t.Errorf("kimi-code alias color differs from kimi")
+			}
+			for _, other := range []string{"claude", "codex", "antigravity", "opencode", "pi"} {
+				if agentGlowColor(tc.pal, "kimi") == agentGlowColor(tc.pal, other) {
+					t.Errorf("kimi and %s should have distinct glow colors", other)
+				}
+			}
 			if agentGlowColor(tc.pal, "claude") == agentGlowColor(tc.pal, "codex") {
 				t.Errorf("claude and codex should have distinct glow colors")
 			}
@@ -452,6 +460,7 @@ func TestSidebarPulseArrivalPerAgentColors(t *testing.T) {
 				{ID: "s2", Project: "p1", Name: "Codex 任务", Pane: proto.Pane{Shell: "zsh", Agent: "codex", Status: proto.Idle}},
 				{ID: "s3", Project: "p1", Name: "OpenCode 任务", Pane: proto.Pane{Shell: "zsh", Agent: "opencode", Status: proto.Idle}},
 				{ID: "s4", Project: "p1", Name: "Antigravity 任务", Pane: proto.Pane{Shell: "zsh", Agent: "antigravity", Process: "antigravity", Status: proto.Idle}},
+				{ID: "s5", Project: "p1", Name: "Kimi 任务", Pane: proto.Pane{Shell: "zsh", Agent: "kimi", Process: "kimi", Status: proto.Idle}},
 			}
 			a.selected = ""
 			tt := ui.NewTester(a.view, 1100, 700)
@@ -459,6 +468,10 @@ func TestSidebarPulseArrivalPerAgentColors(t *testing.T) {
 			tt.Frame()
 			tt.Advance(time.Second)
 			tt.Frame()
+
+			if !tt.HasText("Kimi Code") {
+				t.Fatalf("sidebar missing Kimi Code subtitle; texts=%q", tt.Texts())
+			}
 
 			names := []string{"Claude 任务", "Codex 任务", "OpenCode 任务", "Antigravity 任务"}
 			type pt struct{ x, y int }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -226,6 +227,7 @@ func TestHandoffCommand(t *testing.T) {
 		"codex":       "codex P",
 		"antigravity": "agy -i P",
 		"opencode":    "opencode --prompt P",
+		"kimi":        "kimi",
 		"pi":          "pi P",
 		"codebuddy":   "codebuddy P",
 	} {
@@ -238,6 +240,105 @@ func TestHandoffCommand(t *testing.T) {
 	}
 	if got := strings.Join(handoffSilentCommand("claude"), " "); got != "claude" {
 		t.Errorf("silent claude = %q", got)
+	}
+	if got := strings.Join(handoffSilentCommand("kimi"), " "); got != "kimi" {
+		t.Errorf("silent kimi = %q", got)
+	}
+}
+
+func TestHandoffToKimiAndDeliverInitialPrompt(t *testing.T) {
+	d := testDaemon(t)
+	d.handoffPromptReadyTimeout = 2 * time.Second
+	d.handoffPromptSettle = 20 * time.Millisecond
+	d.handoffPasteDelay = 5 * time.Millisecond
+
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dir := d.projects[0].Dir
+	ses, err := d.create(proto.CreateParams{Project: "pr", Name: "kimi-handoff-src", Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.removeSession(ses.ID) })
+	srcPane := d.findPane(ses.Panes[0].ID)
+	srcPane.mu.Lock()
+	srcPane.info.Agent = "codex"
+	srcPane.mu.Unlock()
+
+	ns, err := d.handoff(proto.HandoffParams{ID: ses.ID, Agent: "kimi", Goal: "继续排查", SkipDistill: true})
+	if err != nil {
+		t.Fatalf("handoff to kimi failed: %v", err)
+	}
+	t.Cleanup(func() { d.removeSession(ns.ID) })
+	if ns.Handoff == nil || ns.Handoff.Silent || ns.Handoff.ToAgent != "kimi" {
+		t.Fatalf("handoff metadata = %+v", ns.Handoff)
+	}
+	if !slices.Equal(ns.Panes[0].Command, []string{"kimi"}) {
+		t.Fatalf("kimi handoff command = %v, want [kimi]", ns.Panes[0].Command)
+	}
+	docBytes, err := os.ReadFile(ns.Handoff.Doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(docBytes), "Kimi Code") {
+		t.Errorf("handoff doc missing Kimi Code:\n%s", string(docBytes))
+	}
+
+	// Test deliverInitialPrompt directly with a pane running cat (echoes stdin back to screen).
+	targetSes, err := d.create(proto.CreateParams{Project: "pr", Dir: dir, Command: []string{"cat"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.removeSession(targetSes.ID) })
+	tp := d.findPane(targetSes.Panes[0].ID)
+	tp.term.Feed([]byte("Kimi Code ready > \n"))
+	tp.mu.Lock()
+	tp.info.Agent = "kimi"
+	tp.info.Status = proto.Idle
+	tp.info.Activity = time.Now().Add(-100 * time.Millisecond).UnixMilli()
+	tp.mu.Unlock()
+
+	prompt := handoffOneLinePrompt("/tmp/h.md", "verify delivery")
+	d.deliverInitialPrompt(tp.info.ID, "kimi", prompt)
+
+	tp.mu.Lock()
+	title := tp.info.AgentTitle
+	tp.mu.Unlock()
+	if title != "" {
+		t.Fatalf("deliverInitialPrompt polluted AgentTitle: %q", title)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if strings.Contains(tp.readText(true, 40), "/tmp/h.md") {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if got := tp.readText(true, 40); !strings.Contains(got, "/tmp/h.md") {
+		t.Fatalf("pane did not receive initial prompt; screen=%q", got)
+	}
+
+	// Abort cleanly when user already typed input.
+	abortSes, err := d.create(proto.CreateParams{Project: "pr", Dir: dir, Command: []string{"cat"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.removeSession(abortSes.ID) })
+	ap := d.findPane(abortSes.Panes[0].ID)
+	ap.term.Feed([]byte("Kimi Code ready > \n"))
+	ap.mu.Lock()
+	ap.info.Agent = "kimi"
+	ap.info.Status = proto.Idle
+	ap.info.Activity = time.Now().Add(-100 * time.Millisecond).UnixMilli()
+	ap.mu.Unlock()
+	if err := ap.input([]byte("manual")); err != nil {
+		t.Fatal(err)
+	}
+	d.deliverInitialPrompt(ap.info.ID, "kimi", "should-not-deliver")
+	time.Sleep(40 * time.Millisecond)
+	if got := ap.readText(true, 40); strings.Contains(got, "should-not-deliver") {
+		t.Fatalf("prompt delivered despite userInputSeen; screen=%q", got)
 	}
 }
 

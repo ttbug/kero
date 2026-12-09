@@ -110,10 +110,15 @@ func (d *Daemon) handoff(p proto.HandoffParams) (proto.Session, error) {
 
 	silent := agentSupportsSilentHandoff(p.Agent)
 	var cmd []string
+	var deferredPrompt string
 	if silent {
 		cmd = handoffSilentCommand(p.Agent)
 	} else {
-		cmd = handoffCommand(p.Agent, handoffOneLinePrompt(docPath, goal))
+		prompt := handoffOneLinePrompt(docPath, goal)
+		cmd = handoffCommand(p.Agent, prompt)
+		if agentUsesDeferredPrompt(p.Agent) {
+			deferredPrompt = prompt
+		}
 	}
 
 	info, err := d.create(proto.CreateParams{
@@ -128,6 +133,9 @@ func (d *Daemon) handoff(p proto.HandoffParams) (proto.Session, error) {
 	})
 	if err != nil {
 		return info, err
+	}
+	if deferredPrompt != "" && len(info.Panes) > 0 {
+		go d.deliverInitialPrompt(info.Panes[0].ID, p.Agent, deferredPrompt)
 	}
 
 	d.mu.Lock()
@@ -260,6 +268,10 @@ func handoffSilentCommand(agent string) []string {
 	return []string{agent}
 }
 
+func agentUsesDeferredPrompt(agent string) bool {
+	return agent == "kimi"
+}
+
 // handoffCommand starts agent in its interactive mode with prompt as its
 // first message.
 func handoffCommand(agent, prompt string) []string {
@@ -268,8 +280,103 @@ func handoffCommand(agent, prompt string) []string {
 		return []string{"agy", "-i", prompt}
 	case "opencode":
 		return []string{"opencode", "--prompt", prompt}
+	case "kimi":
+		// kimi -p runs non-interactively and exits; start interactively and deliver via PTY.
+		return []string{"kimi"}
 	}
 	return []string{agent, prompt}
+}
+
+func (d *Daemon) canDeliverInitialPrompt(paneID, agent string) (*pane, bool) {
+	pn := d.findPane(paneID)
+	if pn == nil {
+		return nil, false
+	}
+	pn.mu.Lock()
+	ok := !pn.closed && !pn.ended && pn.info.Status != proto.Exited &&
+		pn.proc != nil && pn.info.Agent == agent && !pn.userInputSeen
+	pn.mu.Unlock()
+	if !ok {
+		return nil, false
+	}
+	return pn, true
+}
+
+func (d *Daemon) deliverInitialPrompt(paneID, agent, prompt string) {
+	if prompt == "" {
+		return
+	}
+	d.mu.Lock()
+	readyTimeout := d.handoffPromptReadyTimeout
+	settle := d.handoffPromptSettle
+	pasteDelay := d.handoffPasteDelay
+	d.mu.Unlock()
+	if readyTimeout <= 0 {
+		readyTimeout = 15 * time.Second
+	}
+	if settle <= 0 {
+		settle = 500 * time.Millisecond
+	}
+	if pasteDelay <= 0 {
+		pasteDelay = 80 * time.Millisecond
+	}
+	pollInterval := 50 * time.Millisecond
+	if settle < 100*time.Millisecond {
+		pollInterval = max(5*time.Millisecond, settle/2)
+	}
+
+	readyTimer := time.NewTimer(readyTimeout)
+	defer readyTimer.Stop()
+	ticker := time.NewTicker(pollInterval)
+	defer ticker.Stop()
+
+	ready := false
+	for !ready {
+		pn := d.findPane(paneID)
+		if pn == nil {
+			return
+		}
+		pn.mu.Lock()
+		closed, ended, st := pn.closed, pn.ended, pn.info.Status
+		proc, curAgent, userTyped, activity := pn.proc, pn.info.Agent, pn.userInputSeen, pn.info.Activity
+		pn.mu.Unlock()
+		if closed || ended || st == proto.Exited || proc == nil || userTyped {
+			return
+		}
+		if curAgent == agent && st == proto.Idle && activity > 0 && time.Since(time.UnixMilli(activity)) >= settle {
+			if strings.TrimSpace(pn.readText(false, 40)) != "" {
+				ready = true
+				break
+			}
+		}
+		select {
+		case <-ticker.C:
+		case <-readyTimer.C:
+			return
+		case <-d.quit:
+			return
+		}
+	}
+
+	pn, ok := d.canDeliverInitialPrompt(paneID, agent)
+	if !ok {
+		return
+	}
+	if err := pn.writeRaw([]byte("\x1b[200~" + prompt + "\x1b[201~")); err != nil {
+		return
+	}
+	delayTimer := time.NewTimer(pasteDelay)
+	defer delayTimer.Stop()
+	select {
+	case <-delayTimer.C:
+	case <-d.quit:
+		return
+	}
+	pn, ok = d.canDeliverInitialPrompt(paneID, agent)
+	if !ok {
+		return
+	}
+	_ = pn.writeRaw([]byte("\r"))
 }
 
 // agentSupportsSilentHandoff reports whether agent has Kero's SessionStart
