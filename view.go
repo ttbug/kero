@@ -379,8 +379,6 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 		}
 		if a.set.SessionHistory {
 			a.endedSections(c, pal)
-		} else {
-			sidebarSection(c.Key("recent"), pal, locales.EndedTitle(), "")
 		}
 	})
 	a.sidebarFooter(c, pal)
@@ -448,16 +446,6 @@ func (a *App) sidebarProjectSection(c *ui.Context, pal *palette, projects, sessi
 		if b.Clicked() {
 			a.defer_(func() { a.toggleOverview() })
 		}
-	})
-}
-
-func sidebarSection(c *ui.Context, pal *palette, title, count string) {
-	ui.Row(c).Height(30).Padding(0, 6).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(pal.textMuted).SingleLine()
-		if count != "" {
-			ui.Text(c, count).FontSize(11.5).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine()
-		}
-		ui.Box(c).Grow(1).Height(1).Background(pal.textFaint.Alpha(0.18))
 	})
 }
 

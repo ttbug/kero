@@ -21,6 +21,7 @@ import (
 func TestSidebarBrandAndTasks(t *testing.T) {
 	a := testApp(t)
 	a.local().conn = connReady
+	a.set.SessionHistory = true
 	tt := ui.NewTester(a.view, 1100, 700)
 	tt.Frame()
 	shot(t, tt, "sidebar")
@@ -39,6 +40,27 @@ func TestSidebarBrandAndTasks(t *testing.T) {
 	tagline, ok := tt.Find("All In One 终端工作台")
 	if !ok || math.Abs(float64(wordmark.X-tagline.X)) > 0.5 || tagline.Y <= wordmark.Y {
 		t.Fatalf("brand text must share a left edge: wordmark=%+v tagline=%+v", wordmark, tagline)
+	}
+}
+
+func TestSidebarHidesHistoryWhenDisabled(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			tt := ui.NewTester(a.view, 1100, 700)
+			tt.SetDark(dark)
+			for _, enabled := range []bool{true, false, true, false} {
+				a.set.SessionHistory = enabled
+				for range 3 {
+					tt.Frame()
+					if got := tt.HasText(locales.EndedTitle()); got != enabled {
+						t.Fatalf("history heading visible=%t, want %t", got, enabled)
+					}
+				}
+			}
+			shot(t, tt, fmt.Sprintf("sidebar-history-disabled-%t", dark))
+		})
 	}
 }
 
