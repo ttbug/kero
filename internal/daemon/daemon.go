@@ -894,8 +894,12 @@ func (d *Daemon) serveFrames(s *pane, a *attachment, frames *proto.FrameReader) 
 				s.claim(a)
 			}
 			// Typing into an exited pane is expected; log other write failures.
-			if err := s.input(payload); err != nil && !errors.Is(err, errNoShell) {
-				d.log.Printf("input to %s: %v", s.info.ID, err)
+			if err := s.input(payload); err != nil {
+				if !errors.Is(err, errNoShell) {
+					d.log.Printf("input to %s: %v", s.info.ID, err)
+				}
+			} else if isUserActionInput(payload) {
+				d.promoteSessionProject(s.sid)
 			}
 		case proto.FrameResize:
 			if c, rr, cw, ch, ok := proto.ParseResizePixels(payload); ok {

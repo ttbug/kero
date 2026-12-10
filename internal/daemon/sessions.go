@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"kero/internal/proto"
+	"kero/internal/settings"
 )
 
 // session is a row of the sidebar: a task's panes, in a layout. d.mu
@@ -373,6 +374,7 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 		return proto.Session{}, err
 	}
 	s.panes, s.focus = []*pane{pn}, pn.info.ID
+	promote := settings.Load().PromoteActiveProject
 	d.mu.Lock()
 	if d.ending {
 		d.mu.Unlock()
@@ -392,6 +394,9 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 	}
 	d.sessions = slices.Insert(d.sessions, i, s)
 	d.panes[pn.info.ID] = pn
+	if promote {
+		d.promoteProjectLocked(project)
+	}
 	info := d.sessionInfo(s)
 	d.mu.Unlock()
 	d.changed()
@@ -443,6 +448,7 @@ func (d *Daemon) split(p proto.CreateParams) (proto.Session, error) {
 	if err != nil {
 		return proto.Session{}, err
 	}
+	promote := settings.Load().PromoteActiveProject
 	d.mu.Lock()
 	if d.ending {
 		d.mu.Unlock()
@@ -472,6 +478,9 @@ func (d *Daemon) split(p proto.CreateParams) (proto.Session, error) {
 	}
 	s.zoomed = ""
 	d.panes[pn.info.ID] = pn
+	if promote {
+		d.promoteProjectLocked(s.project)
+	}
 	info := d.sessionInfo(s)
 	info.CreatedPane = pn.info.ID
 	d.mu.Unlock()

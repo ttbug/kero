@@ -1440,6 +1440,9 @@ func (a *App) addPending(h *host, s proto.Session) {
 	if a.project(s.Project) == nil {
 		a.st.Projects = append(a.st.Projects, proto.Project{ID: s.Project, Name: proto.DirName(s.Dir), Dir: s.Dir})
 	}
+	if !h.remote() && a.set.PromoteActiveProject && s.Project != "" {
+		a.st.Projects = reorderProjects(a.st.Projects, s.Project, 0, func(p proto.Project) bool { return a.hostOf(p.ID) == h })
+	}
 }
 
 // openProject asks for a folder, and starts a session there, in its

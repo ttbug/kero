@@ -486,6 +486,8 @@
   "setRowsCompact": "Compact",
   "setSidebarCount": "Session count",
   "setSidebarCountDetail": "Show, beside each project’s name, how many sessions it holds.",
+  "setPromoteActiveProject": "Move active project to top",
+  "setPromoteActiveProjectDetail": "Move a project to the top of the sidebar when you create a session or type in it.",
   "setFocusFollowsMouse": "Focus follows mouse",
   "setFocusFollowsMouseDetail": "A pane takes the focus when the pointer moves into it, without a click.",
   "setAskBeforeClosing": "Ask before closing a running program",

@@ -3004,6 +3004,26 @@ func (msgs Messages) SetSidebarCountDetail() string {
 	return Catalog.Format(msgs.locale, "setSidebarCountDetail", nil)
 }
 
+// SetPromoteActiveProject says "Move active project to top"
+// in the language the app shows.
+func SetPromoteActiveProject() string { return In(i18n.Locale()).SetPromoteActiveProject() }
+
+// SetPromoteActiveProject says "Move active project to top"
+// in the language of msgs.
+func (msgs Messages) SetPromoteActiveProject() string {
+	return Catalog.Format(msgs.locale, "setPromoteActiveProject", nil)
+}
+
+// SetPromoteActiveProjectDetail says "Move a project to the top of the sidebar when you create a session or type in it."
+// in the language the app shows.
+func SetPromoteActiveProjectDetail() string { return In(i18n.Locale()).SetPromoteActiveProjectDetail() }
+
+// SetPromoteActiveProjectDetail says "Move a project to the top of the sidebar when you create a session or type in it."
+// in the language of msgs.
+func (msgs Messages) SetPromoteActiveProjectDetail() string {
+	return Catalog.Format(msgs.locale, "setPromoteActiveProjectDetail", nil)
+}
+
 // SetFocusFollowsMouse says "Focus follows mouse"
 // in the language the app shows.
 func SetFocusFollowsMouse() string { return In(i18n.Locale()).SetFocusFollowsMouse() }

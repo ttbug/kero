@@ -232,3 +232,67 @@ func TestProjectMenuMoves(t *testing.T) {
 	}
 	wantMoved(t, moved, proto.MoveProjectParams{ID: "p2", Index: 1})
 }
+
+func TestSelectSessionDoesNotPromoteProject(t *testing.T) {
+	a, moved := orderApp(t)
+	a.set.PromoteActiveProject = true
+	tt := ui.NewTester(a.view, 1100, 640)
+	tt.Frame()
+	if err := tt.Click("docs"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.selected != "s3" {
+		t.Fatalf("selected = %q, want s3", a.selected)
+	}
+	if got := projectIDs(a.st.Projects); !slices.Equal(got, []string{"p1", "p2", "p3"}) {
+		t.Errorf("clicking session changed project order: %v", got)
+	}
+	a.selectSession("s2")
+	if got := projectIDs(a.st.Projects); !slices.Equal(got, []string{"p1", "p2", "p3"}) {
+		t.Errorf("selectSession changed project order: %v", got)
+	}
+	select {
+	case p := <-moved:
+		t.Errorf("selectSession sent unexpected project.move %+v", p)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestAddPendingPromotesLocalProject(t *testing.T) {
+	t.Run("enabled local", func(t *testing.T) {
+		a, _ := orderApp(t)
+		a.set.PromoteActiveProject = true
+		a.addPending(a.local(), proto.Session{ID: "s4", Project: "p3"})
+		if got := projectIDs(a.st.Projects); !slices.Equal(got, []string{"p3", "p1", "p2"}) {
+			t.Errorf("projects = %v, want [p3 p1 p2]", got)
+		}
+	})
+	t.Run("disabled local", func(t *testing.T) {
+		a, _ := orderApp(t)
+		a.set.PromoteActiveProject = false
+		a.addPending(a.local(), proto.Session{ID: "s4", Project: "p3"})
+		if got := projectIDs(a.st.Projects); !slices.Equal(got, []string{"p1", "p2", "p3"}) {
+			t.Errorf("projects = %v, want [p1 p2 p3]", got)
+		}
+	})
+	t.Run("remote host unchanged", func(t *testing.T) {
+		a, _ := orderApp(t)
+		a.set.PromoteActiveProject = true
+		r := &host{name: "devbox"}
+		a.hosts = append(a.hosts, r)
+		a.st.Projects = append(a.st.Projects,
+			proto.Project{ID: "rp1", Name: "r1", Dir: "/srv/r1"},
+			proto.Project{ID: "rp2", Name: "r2", Dir: "/srv/r2"},
+		)
+		if a.owner == nil {
+			a.owner = map[string]*host{}
+		}
+		a.owner["rp1"] = r
+		a.owner["rp2"] = r
+		a.addPending(r, proto.Session{ID: "rs3", Project: "rp2"})
+		if got := projectIDs(a.st.Projects); !slices.Equal(got, []string{"p1", "p2", "p3", "rp1", "rp2"}) {
+			t.Errorf("remote projects reordered optimistically: %v", got)
+		}
+	})
+}

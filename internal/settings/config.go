@@ -181,6 +181,7 @@ var keys = []key{
 	choiceKey("sidebar-rows", "how the sidebar shows a session: compact, with its program and session name; or detailed, with its status message, else its branch and changes, on an extra line",
 		func(s *Settings) *string { return &s.SidebarRows }, "detailed", "compact"),
 	boolKey("sidebar-session-count", "show, beside a project's name in the sidebar, how many sessions it holds", func(s *Settings) *bool { return &s.SidebarCount }),
+	boolKey("promote-active-project", "move a session's project to the top of the sidebar when creating a session or typing in it", func(s *Settings) *bool { return &s.PromoteActiveProject }),
 	boolKey("focus-follows-mouse", "focus the pane the pointer moves into", func(s *Settings) *bool { return &s.FocusFollowsMouse }),
 	boolKey("confirm-close", "ask before closing a pane a program runs in", func(s *Settings) *bool { return &s.ConfirmClose }),
 	boolKey("quit-ends-sessions", "end this machine's sessions and stop kerod when Kero quits, asking first while a program still runs", func(s *Settings) *bool { return &s.QuitEndsSessions }),
