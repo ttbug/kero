@@ -206,6 +206,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 
 	planCalls := make(chan proto.ReviewPlanParams, 2)
 	sendBackCalls := make(chan proto.ReviewSendBackParams, 4)
+	rechecks := make(chan proto.ReviewRecheckParams, 1)
 	cl, stop := projectClient(t, func(method string, raw json.RawMessage) (any, error) {
 		switch method {
 		case "fs.stat":
@@ -229,6 +230,11 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 			_ = json.Unmarshal(raw, &p)
 			planCalls <- p
 			return proto.ReviewPlanResult{Path: planFile, Fresh: true, Mode: "transcript"}, nil
+		case "review.recheck":
+			var p proto.ReviewRecheckParams
+			_ = json.Unmarshal(raw, &p)
+			rechecks <- p
+			return nil, nil
 		case "review.sendBack":
 			var p proto.ReviewSendBackParams
 			_ = json.Unmarshal(raw, &p)
@@ -262,7 +268,8 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 		ID:      "r1",
 		Project: "p1",
 		Review: &proto.ReviewInfo{
-			Parent:      "s1",
+			Parent:       "s1",
+			SourcePaneID: "p1", ReviewPaneID: "p2", SourceDir: dir,
 			Mode:        "plan_first",
 			Doc:         docFile,
 			Silent:      true,
@@ -309,7 +316,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 		locales.ReviewCountBadge(1),
 		locales.ReviewBadge(),
 		locales.ReviewSessionTitle("Claude"),
-		locales.ReviewBannerBadge(),
+		locales.ReviewRunning(),
 		locales.ReviewBannerFrom("看看最近一次提交，模型相关修改", "Codex"),
 		locales.HandoffDocChip(),
 		locales.ReviewPlanChip(),
@@ -328,6 +335,9 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	tt.Frame()
 	shot(t, tt, "review-sidebar-banner-light")
 
+	a.st.Sessions[1].Panes[0].Status = proto.Idle
+	a.st.Sessions[1].Status = proto.Idle
+	tt.Frame()
 	// 1. Clicking 交接文档 opens context doc in the floating preview window.
 	if err := tt.Click(locales.HandoffDocChip()); err != nil {
 		t.Fatal(err)
@@ -354,13 +364,47 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("kerod was not asked for review.plan")
 	}
-	a.openReviewDoc(&child, "p2", planFile)
+	a.reviewPreview = newReviewReport("r1", "p2", proto.ReviewPlanResult{Path: planFile, Verdict: "Needs fixes", Issues: []proto.ReviewIssue{
+		{ID: "P1-01", Status: "partial", Title: "Provider fallback", Detail: "Verify the fallback branch."},
+		{ID: "P2-02", Status: "fixed", Title: "Cache invalidation"},
+		{ID: "P2-03", Status: "new", Title: "Retry limit"},
+	}})
+	a.st.Sessions[1].Review.PlanDoc = planFile
+	tt.Frame()
+	tt.Frame()
+	shot(t, tt, "review-issues-light")
+	tt.SetDark(true)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	shot(t, tt, "review-issues-dark")
+	if err := tt.Click("P1-01  Provider fallback"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !slices.Equal(a.reviewPreview.ids(), []string{"P1-01"}) {
+		t.Fatal("selection failed")
+	}
+	if err := tt.Click(locales.ReviewFull()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click(locales.CommonClose()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
 	tt.Frame()
 	tt.Frame()
 	if !a.docPreview.open || a.docPreview.path != planFile {
 		t.Fatalf("review plan preview did not open: open=%v path=%q want=%q", a.docPreview.open, a.docPreview.path, planFile)
 	}
 
+	a.st.Sessions[1].Review.PlanDoc = planFile
+	tt.Frame()
+	if !tt.HasText(locales.ReviewReady()) {
+		t.Fatal("missing ready state")
+	}
 	// 3. Busy parent shows toast and does not call review.sendBack.
 	a.pendingToast = ""
 	if err := tt.Click(locales.ReviewSendBack()); err != nil {
@@ -382,7 +426,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	tt.Frame()
 	select {
 	case got := <-sendBackCalls:
-		if got.ID != "r1" || got.FallbackNew {
+		if got.ID != "r1" || got.PlanDoc != planFile || !slices.Equal(got.IssueIDs, []string{"P1-01"}) || got.FallbackNew {
 			t.Errorf("sendBack params = %+v", got)
 		}
 	case <-time.After(2 * time.Second):
@@ -414,6 +458,21 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("kerod was not asked for FallbackNew sendBack")
+	}
+	a.st.Sessions[1].Review.SentBack = true
+	a.selectSession("r1")
+	tt.Frame()
+	if err := tt.Click(locales.ReviewRecheck()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	select {
+	case got := <-rechecks:
+		if got.ID != "r1" || got.PlanDoc != planFile {
+			t.Fatalf("wrong recheck %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("missing recheck RPC")
 	}
 }
 

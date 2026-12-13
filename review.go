@@ -223,7 +223,10 @@ func (a *App) openReviewPlan(s *proto.Session, paneID string) {
 			if cur == nil {
 				return
 			}
-			a.openReviewDoc(cur, paneID, res.Path)
+			if cur.Review == nil || a.selected != sid {
+				return
+			}
+			a.reviewPreview = newReviewReport(sid, paneID, res)
 		})
 	}()
 }
@@ -239,28 +242,37 @@ func (a *App) sendReviewBack(s *proto.Session, fallbackNew bool) {
 		return
 	}
 	sid := s.ID
+	if s.Review.PlanDoc == "" || s.Review.PlanDoc != a.reviewPreview.plan.Path || s.Review.SentBack || sid != a.reviewPreview.sid || len(a.reviewPreview.ids()) == 0 {
+		return
+	}
 	if !fallbackNew {
 		parent := a.session(s.Review.Parent)
-		if parent == nil || parent.Status == proto.Exited {
+		r := s.Review
+		var source *proto.Pane
+		if parent != nil {
+			source = parent.PaneByID(r.SourcePaneID)
+		}
+		if !r.MatchesSource(source) {
+			plan := r.PlanDoc
 			a.confirm = &confirmation{
 				open:   true,
 				title:  locales.ReviewParentClosedTitle(),
 				detail: locales.ReviewParentClosedBody(),
 				action: locales.ReviewParentClosedConfirm(),
 				run: func() {
-					if cur := a.session(sid); cur != nil {
+					if cur := a.session(sid); cur != nil && cur.Review != nil && cur.Review.PlanDoc == plan {
 						a.sendReviewBack(cur, true)
 					}
 				},
 			}
 			return
 		}
-		if parent.Status == proto.Working || parent.Status == proto.Waiting {
+		if source.Status != proto.Idle {
 			a.toast(locales.ReviewParentBusy())
 			return
 		}
 	}
-	p := proto.ReviewSendBackParams{ID: sid, FallbackNew: fallbackNew, Cols: s.Cols, Rows: s.Rows}
+	p := proto.ReviewSendBackParams{ID: sid, IssueIDs: a.reviewPreview.ids(), PlanDoc: s.Review.PlanDoc, FallbackNew: fallbackNew, Cols: s.Cols, Rows: s.Rows}
 	go func() {
 		var res proto.ReviewSendBackResult
 		err := cl.Call("review.sendBack", p, &res)
@@ -296,10 +308,23 @@ func (a *App) paneReviewBanner(c *ui.Context, pal *palette, s *proto.Session, p 
 	if s == nil || s.Review == nil || s.Review.Parent == "" {
 		return
 	}
-	if multi && len(s.Panes) > 0 && p.ID != s.Panes[0].ID {
+	r := s.Review
+	reviewer := s.PaneByID(r.ReviewPaneID)
+	if multi && ((reviewer != nil && p.ID != reviewer.ID) || (reviewer == nil && len(s.Panes) > 0 && p.ID != s.Panes[0].ID)) {
 		return
 	}
-	r := s.Review
+	ready := p.ID == r.ReviewPaneID && p.Status == proto.Idle && p.Agent == r.TargetAgent
+	badge := locales.ReviewBannerBadge()
+	switch {
+	case r.SentBack:
+		badge = locales.ReviewDelivered()
+	case p.Status == proto.Working:
+		badge = locales.ReviewRunning()
+	case !ready:
+		badge = locales.ReviewUnavailable()
+	case r.PlanDoc != "":
+		badge = locales.ReviewReady()
+	}
 	bg := pal.success.Alpha(0.06)
 	if pal.dark {
 		bg = pal.success.Alpha(0.08)
@@ -312,7 +337,7 @@ func (a *App) paneReviewBanner(c *ui.Context, pal *palette, s *proto.Session, p 
 			ui.Row(c.Key("badge")).Height(22).Padding(0, 8).Gap(5).Radius(6).AlignItems(ui.Center).Shrink(0).
 				Background(pal.success.Alpha(0.14)).Children(func() {
 				ui.Icon(c, reviewShieldIcon).Size(12, 12).TextColor(pal.success).Shrink(0)
-				ui.Text(c, locales.ReviewBannerBadge()).FontSize(11.5).FontWeight(600).TextColor(pal.success).SingleLine()
+				ui.Text(c, badge).FontSize(11.5).FontWeight(600).TextColor(pal.success).SingleLine()
 			})
 
 			// Parent source summary (clickable to jump to parent if alive).
@@ -376,6 +401,7 @@ func (a *App) paneReviewBanner(c *ui.Context, pal *palette, s *proto.Session, p 
 					planTip += "\n" + r.PlanDoc
 				}
 				planBtn := a.bannerButton(c, "review-plan", reviewPlanIcon, nil, locales.ReviewPlanChip(), planTip, pal)
+				planBtn.Disabled(!ready)
 				if planBtn.Clicked() {
 					a.defer_(func() {
 						if cur := a.session(sid); cur != nil {
@@ -384,13 +410,22 @@ func (a *App) paneReviewBanner(c *ui.Context, pal *palette, s *proto.Session, p 
 					})
 				}
 
+				if r.SentBack {
+					recheck := a.bannerButton(c, "review-recheck", reviewShieldIcon, nil, locales.ReviewRecheck(), locales.ReviewRecheck(), pal)
+					recheck.Disabled(!ready)
+					if recheck.Clicked() {
+						plan := r.PlanDoc
+						a.defer_(func() { a.recheckReview(sid, plan) })
+					}
+					return
+				}
 				sendBg := pal.success.Alpha(0.16)
 				sendFg := pal.success
 				if pal.dark {
 					sendFg = pal.success.Mix(ui.Hex("#ffffff"), 0.25)
 				}
 				sendBtn := ui.ButtonBase(c.Key("review-send-back")).Height(24).Padding(0, 10).Gap(5).Radius(7).AlignItems(ui.Center).Shrink(0).
-					Background(sendBg).Label(locales.ReviewSendBack()).Tooltip(locales.ReviewSendBackTip())
+					Background(sendBg).Disabled(!ready || r.PlanDoc == "" || r.PlanDoc != a.reviewPreview.plan.Path || sid != a.reviewPreview.sid || len(a.reviewPreview.ids()) == 0).Label(locales.ReviewSendBack()).Tooltip(locales.ReviewSendBackTip())
 				if sendBtn.Hovered() {
 					sendBtn.Background(pal.success.Alpha(0.24))
 				}

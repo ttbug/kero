@@ -69,8 +69,8 @@ func TestReviewCrossAndSameAgentAndPlacement(t *testing.T) {
 		r1.Review.SourceTitle != "implement-review" {
 		t.Fatalf("r1.Review = %+v", r1.Review)
 	}
-	if !strings.HasPrefix(r1.Review.Doc, filepath.Join(d.dir, "reviews")) {
-		t.Fatalf("review doc %q not under daemon reviews dir", r1.Review.Doc)
+	if !strings.HasPrefix(r1.Review.Doc, filepath.Join(dir, ".tmp", "reviews")) {
+		t.Fatalf("review doc %q not under project .tmp/reviews dir", r1.Review.Doc)
 	}
 	docBytes, err := os.ReadFile(r1.Review.Doc)
 	if err != nil {
@@ -199,7 +199,11 @@ func TestReviewPlanExtraction(t *testing.T) {
 
 	// 2. Screen fallback after reviewTriggerAnchor.
 	rp := d.findPane(rev.Panes[0].ID)
-	rp.term.Feed([]byte(reviewSilentTriggerBase + "\r\n### 总体裁决\r\n需修复 1 个 P1 问题。\r\n────\r\n"))
+	rp.mu.Lock()
+	rp.info.Agent = rev.Review.TargetAgent
+	rp.setStatus(proto.Idle)
+	rp.mu.Unlock()
+	rp.term.Feed([]byte(reviewSilentTriggerBase + "\r\n<review_result>\r\n### 总体裁决\r\n需修复 1 个 P1 问题。\r\n</review_result>\r\n────\r\n"))
 	resScreen, err := d.reviewPlan(proto.ReviewPlanParams{ID: rev.ID})
 	if err != nil {
 		t.Fatalf("screen reviewPlan failed: %v", err)
@@ -215,12 +219,12 @@ func TestReviewPlanExtraction(t *testing.T) {
 		t.Fatalf("plan doc missing screen content:\n%s", string(b))
 	}
 
-	// 3. Transcript extraction overrides and updates the same plan-<id>.md.
+	// 3. A new complete plan preserves the previous preview and ignores later chat.
 	tr := filepath.Join(claudeDir, "projects", "kero", "c-review-1.jsonl")
 	if err := os.MkdirAll(filepath.Dir(tr), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(tr, []byte(`{"type":"assistant","message":{"role":"assistant","content":"### 总体裁决\n通过（含 P2 建议）"}}`+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(tr, []byte(`{"type":"assistant","message":{"role":"assistant","content":"<review_result>\n### 总体裁决\n通过（含 P2 建议）\n</review_result>"}}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	rp.mu.Lock()
@@ -228,12 +232,20 @@ func TestReviewPlanExtraction(t *testing.T) {
 	rp.info.AgentSession = &proto.AgentSession{Agent: "claude", ID: "c-review-1"}
 	rp.mu.Unlock()
 
+	f, err := os.OpenFile(tr, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.WriteString(`{"type":"assistant","message":{"role":"assistant","content":"follow-up"}}` + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
 	resTr, err := d.reviewPlan(proto.ReviewPlanParams{ID: rev.ID})
 	if err != nil {
 		t.Fatalf("transcript reviewPlan failed: %v", err)
 	}
-	if resTr.Mode != "transcript" || resTr.Path != resScreen.Path {
-		t.Fatalf("transcript plan result = %+v, want path %q", resTr, resScreen.Path)
+	if resTr.Mode != "transcript" || resTr.Path == resScreen.Path {
+		t.Fatalf("transcript plan result = %+v, must differ from %q", resTr, resScreen.Path)
 	}
 	b2, err := os.ReadFile(resTr.Path)
 	if err != nil {
@@ -260,6 +272,7 @@ func TestReviewSendBack(t *testing.T) {
 	pp.mu.Lock()
 	pp.info.Agent = "codex"
 	pp.info.AgentTitle = "oauth-fix"
+	pp.info.AgentSession = &proto.AgentSession{Agent: "codex", ID: "original"}
 	pp.mu.Unlock()
 
 	rev, err := d.review(proto.ReviewParams{ID: parent.ID, Agent: "claude", SkipDistill: true})
@@ -272,20 +285,61 @@ func TestReviewSendBack(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(tr), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(tr, []byte(`{"type":"assistant","message":{"role":"assistant","content":"P0: fix race condition"}}`+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(tr, []byte(`{"type":"assistant","message":{"role":"assistant","content":"<review_result>\n### P0-01 [open] fix race condition\nlocking\n### P2-02 [open] unrelated\n</review_result>"}}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	rp := d.findPane(rev.Panes[0].ID)
 	rp.mu.Lock()
 	rp.info.Agent = "claude"
 	rp.info.AgentSession = &proto.AgentSession{Agent: "claude", ID: "c-review-2"}
+	rp.setStatus(proto.Working)
 	rp.mu.Unlock()
-
+	if _, err := d.reviewPlan(proto.ReviewPlanParams{ID: rev.ID}); err == nil {
+		t.Fatal("accepted a working reviewer")
+	}
+	rp.mu.Lock()
+	rp.setStatus(proto.Idle)
+	rp.mu.Unlock()
+	plan, err := d.reviewPlan(proto.ReviewPlanParams{ID: rev.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantReviewDir := filepath.Join(dir, ".tmp", "reviews")
+	if !strings.HasPrefix(plan.Path, wantReviewDir) {
+		t.Fatalf("plan.Path = %q, want under %q", plan.Path, wantReviewDir)
+	}
+	send := proto.ReviewSendBackParams{ID: rev.ID, PlanDoc: plan.Path, IssueIDs: []string{"P0-01"}}
+	if _, err := d.reviewSendBack(proto.ReviewSendBackParams{ID: rev.ID, PlanDoc: "wrong"}); err == nil {
+		t.Fatal("accepted stale plan")
+	}
+	pp.mu.Lock()
+	pp.info.Agent = ""
+	pp.mu.Unlock()
+	if _, err := d.reviewSendBack(send); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatal("accepted shell", err)
+	}
+	pp.mu.Lock()
+	pp.info.Agent = "codex"
+	pp.info.AgentSession = &proto.AgentSession{Agent: "codex", ID: "other"}
+	pp.mu.Unlock()
+	if _, err := d.reviewSendBack(send); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatal("accepted replaced conversation", err)
+	}
+	split, err := d.split(proto.CreateParams{Split: parent.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := d.findPane(split.Panes[1].ID)
+	other.mu.Lock()
+	other.info.Agent = "claude"
+	other.setStatus(proto.Idle)
+	other.mu.Unlock()
 	// 1. Busy/Waiting parent is rejected.
 	pp.mu.Lock()
+	pp.info.AgentSession = &proto.AgentSession{Agent: "codex", ID: "original"}
 	pp.setStatus(proto.Working)
 	pp.mu.Unlock()
-	if _, err := d.reviewSendBack(proto.ReviewSendBackParams{ID: rev.ID}); err == nil || !strings.Contains(err.Error(), "busy or waiting") {
+	if _, err := d.reviewSendBack(send); err == nil || !strings.Contains(err.Error(), "busy or waiting") {
 		t.Fatalf("expected busy error, got %v", err)
 	}
 
@@ -293,12 +347,15 @@ func TestReviewSendBack(t *testing.T) {
 	pp.mu.Lock()
 	pp.setStatus(proto.Idle)
 	pp.mu.Unlock()
-	res, err := d.reviewSendBack(proto.ReviewSendBackParams{ID: rev.ID})
+	res, err := d.reviewSendBack(send)
 	if err != nil {
 		t.Fatalf("reviewSendBack to idle parent failed: %v", err)
 	}
 	if res.TargetSession != parent.ID || res.CreatedNew || res.PlanDoc == "" {
 		t.Fatalf("unexpected sendBack result: %+v", res)
+	}
+	if !strings.HasPrefix(res.PlanDoc, wantReviewDir) {
+		t.Fatalf("sendBack fix doc = %q, want under %q", res.PlanDoc, wantReviewDir)
 	}
 	pp.mu.Lock()
 	gotTitle := pp.info.AgentTitle
@@ -313,12 +370,51 @@ func TestReviewSendBack(t *testing.T) {
 		t.Error("expected SentBack = true")
 	}
 
+	if _, err := d.reviewSendBack(send); err == nil {
+		t.Fatal("duplicate send")
+	}
+	chosen, e := os.ReadFile(res.PlanDoc)
+	if e != nil || strings.Contains(string(chosen), "unrelated") || !strings.Contains(string(chosen), "locking") {
+		t.Fatalf("wrong selection %q %v", chosen, e)
+	}
+	recheck := proto.ReviewRecheckParams{ID: rev.ID, PlanDoc: plan.Path}
+	if err := d.reviewRecheck(recheck); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.reviewRecheck(recheck); err == nil {
+		t.Fatal("duplicate recheck")
+	}
+	if _, err := d.reviewPlan(proto.ReviewPlanParams{ID: rev.ID}); err == nil {
+		t.Fatal("stale result")
+	}
+	d.mu.Lock()
+	round := d.findSessionLocked(rev.ID).review.ReviewRound
+	d.mu.Unlock()
+	if round == "" {
+		t.Fatal("missing recheck round")
+	}
+	if err := os.WriteFile(tr, []byte(`{"type":"assistant","message":{"role":"assistant","content":"<review_result_`+round+`>\n### P1-01 [partial] second plan\n</review_result_`+round+`>"}}`+"\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	// Removing .tmp mid-session is tolerated: reviewPlan recreates .tmp/reviews cleanly.
+	if err := os.RemoveAll(filepath.Join(dir, ".tmp")); err != nil {
+		t.Fatal(err)
+	}
+	second, err := d.reviewPlan(proto.ReviewPlanParams{ID: rev.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(second.Path, wantReviewDir) {
+		t.Fatalf("second.Path = %q, want under %q", second.Path, wantReviewDir)
+	}
+	send.PlanDoc = second.Path
+	send.IssueIDs = []string{"P1-01"}
 	// 3. Exited/closed parent rejects without FallbackNew, and spawns new session with FallbackNew.
 	_ = d.removeSession(parent.ID)
-	if _, err := d.reviewSendBack(proto.ReviewSendBackParams{ID: rev.ID}); err == nil || !strings.Contains(err.Error(), "closed or exited") {
+	if _, err := d.reviewSendBack(send); err == nil || !strings.Contains(err.Error(), "closed or exited") {
 		t.Fatalf("expected closed/exited error, got %v", err)
 	}
-	resNew, err := d.reviewSendBack(proto.ReviewSendBackParams{ID: rev.ID, FallbackNew: true})
+	resNew, err := d.reviewSendBack(proto.ReviewSendBackParams{ID: rev.ID, PlanDoc: second.Path, IssueIDs: send.IssueIDs, FallbackNew: true})
 	if err != nil {
 		t.Fatalf("reviewSendBack fallback new failed: %v", err)
 	}
@@ -421,7 +517,11 @@ func TestReviewWithKimi(t *testing.T) {
 	}
 
 	rp := d.findPane(rev.Panes[0].ID)
-	rp.term.Feed([]byte(reviewTriggerAnchor + "\r\n### 总体裁决\r\nKimi 审查通过。\r\n"))
+	rp.mu.Lock()
+	rp.info.Agent = rev.Review.TargetAgent
+	rp.setStatus(proto.Idle)
+	rp.mu.Unlock()
+	rp.term.Feed([]byte(reviewTriggerAnchor + "\r\n<review_result>\r\n### 总体裁决\r\nKimi 审查通过。\r\n</review_result>\r\n"))
 	planRes, err := d.reviewPlan(proto.ReviewPlanParams{ID: rev.ID})
 	if err != nil {
 		t.Fatalf("reviewPlan failed: %v", err)
@@ -432,5 +532,56 @@ func TestReviewWithKimi(t *testing.T) {
 	}
 	if !strings.Contains(string(planBytes), "Kimi 审查通过。") {
 		t.Fatalf("plan doc missing screen findings:\n%s", string(planBytes))
+	}
+}
+
+func TestReviewResultBoundaries(t *testing.T) {
+	for _, text := range []string{"working", "<review_result>\npartial", "<review_result>\n  \n</review_result>", reviewSilentTriggerBase} {
+		if got := roundResult(text, ""); got != "" {
+			t.Errorf("unexpected plan %q", got)
+		}
+	}
+}
+
+func TestReviewSelection(t *testing.T) {
+	body := "Needs work\n### P0-01 [open] race\nfix locking\n### P1-02 [fixed] stale\nverified\n### P2-03 [new] cache\nrefresh"
+	verdict, items := parseReviewIssues(body)
+	if verdict != "Needs work" || len(items) != 3 {
+		t.Fatalf("unexpected findings: %q %+v", verdict, items)
+	}
+	for _, ids := range [][]string{nil, {}, {"unknown"}, {"P1-02"}, {"P0-01", "P0-01"}} {
+		if _, err := selectedReviewText(items, ids); err == nil {
+			t.Fatalf("accepted %v", ids)
+		}
+	}
+	got, err := selectedReviewText(items, []string{"P0-01"})
+	if err != nil || !strings.Contains(got, "fix locking") || strings.Contains(got, "refresh") || strings.Contains(got, "verified") {
+		t.Fatalf("selection %q %v", got, err)
+	}
+	if _, items := parseReviewIssues(body + "\n### P0-01 [open] duplicate"); len(items) != 0 {
+		t.Fatal("ambiguous IDs")
+	}
+}
+
+func TestValidReviewPlanPath(t *testing.T) {
+	d := testDaemon(t)
+	reviewDir := filepath.Join(d.projects[0].Dir, ".tmp", "reviews")
+	legacyDir := filepath.Join(d.dir, "reviews")
+	content := []byte("review body")
+
+	current := reviewPlanPath(reviewDir, "s1", content)
+	legacy := reviewPlanPath(legacyDir, "s1", content)
+
+	if !d.validReviewPlanPath(reviewDir, "s1", current, content) {
+		t.Errorf("validReviewPlanPath rejected current path %q", current)
+	}
+	if !d.validReviewPlanPath(reviewDir, "s1", legacy, content) {
+		t.Errorf("validReviewPlanPath rejected legacy path %q", legacy)
+	}
+	if d.validReviewPlanPath(reviewDir, "s1", filepath.Join(reviewDir, "plan-s1-tampered.md"), content) {
+		t.Error("validReviewPlanPath accepted tampered filename")
+	}
+	if d.validReviewPlanPath(reviewDir, "s1", current, []byte("different content")) {
+		t.Error("validReviewPlanPath accepted mismatched content hash")
 	}
 }

@@ -1888,6 +1888,146 @@ func (msgs Messages) ReviewBannerFromNoTitle(agent string) string {
 	return Catalog.Format(msgs.locale, "reviewBannerFromNoTitle", map[string]any{"agent": agent})
 }
 
+// ReviewRunning says "Reviewing"
+// in the language the app shows.
+func ReviewRunning() string { return In(i18n.Locale()).ReviewRunning() }
+
+// ReviewRunning says "Reviewing"
+// in the language of msgs.
+func (msgs Messages) ReviewRunning() string {
+	return Catalog.Format(msgs.locale, "reviewRunning", nil)
+}
+
+// ReviewReady says "Plan ready"
+// in the language the app shows.
+func ReviewReady() string { return In(i18n.Locale()).ReviewReady() }
+
+// ReviewReady says "Plan ready"
+// in the language of msgs.
+func (msgs Messages) ReviewReady() string {
+	return Catalog.Format(msgs.locale, "reviewReady", nil)
+}
+
+// ReviewDelivered says "Plan sent"
+// in the language the app shows.
+func ReviewDelivered() string { return In(i18n.Locale()).ReviewDelivered() }
+
+// ReviewDelivered says "Plan sent"
+// in the language of msgs.
+func (msgs Messages) ReviewDelivered() string {
+	return Catalog.Format(msgs.locale, "reviewDelivered", nil)
+}
+
+// ReviewUnavailable says "Reviewer unavailable"
+// in the language the app shows.
+func ReviewUnavailable() string { return In(i18n.Locale()).ReviewUnavailable() }
+
+// ReviewUnavailable says "Reviewer unavailable"
+// in the language of msgs.
+func (msgs Messages) ReviewUnavailable() string {
+	return Catalog.Format(msgs.locale, "reviewUnavailable", nil)
+}
+
+// ReviewRecheck says "Recheck"
+// in the language the app shows.
+func ReviewRecheck() string { return In(i18n.Locale()).ReviewRecheck() }
+
+// ReviewRecheck says "Recheck"
+// in the language of msgs.
+func (msgs Messages) ReviewRecheck() string {
+	return Catalog.Format(msgs.locale, "reviewRecheck", nil)
+}
+
+// ReviewRechecking says "Recheck requested"
+// in the language the app shows.
+func ReviewRechecking() string { return In(i18n.Locale()).ReviewRechecking() }
+
+// ReviewRechecking says "Recheck requested"
+// in the language of msgs.
+func (msgs Messages) ReviewRechecking() string {
+	return Catalog.Format(msgs.locale, "reviewRechecking", nil)
+}
+
+// ReviewOpenIssue says "Unresolved"
+// in the language the app shows.
+func ReviewOpenIssue() string { return In(i18n.Locale()).ReviewOpenIssue() }
+
+// ReviewOpenIssue says "Unresolved"
+// in the language of msgs.
+func (msgs Messages) ReviewOpenIssue() string {
+	return Catalog.Format(msgs.locale, "reviewOpenIssue", nil)
+}
+
+// ReviewPartial says "Partially fixed"
+// in the language the app shows.
+func ReviewPartial() string { return In(i18n.Locale()).ReviewPartial() }
+
+// ReviewPartial says "Partially fixed"
+// in the language of msgs.
+func (msgs Messages) ReviewPartial() string {
+	return Catalog.Format(msgs.locale, "reviewPartial", nil)
+}
+
+// ReviewFixed says "Fixed"
+// in the language the app shows.
+func ReviewFixed() string { return In(i18n.Locale()).ReviewFixed() }
+
+// ReviewFixed says "Fixed"
+// in the language of msgs.
+func (msgs Messages) ReviewFixed() string {
+	return Catalog.Format(msgs.locale, "reviewFixed", nil)
+}
+
+// ReviewNewIssue says "New"
+// in the language the app shows.
+func ReviewNewIssue() string { return In(i18n.Locale()).ReviewNewIssue() }
+
+// ReviewNewIssue says "New"
+// in the language of msgs.
+func (msgs Messages) ReviewNewIssue() string {
+	return Catalog.Format(msgs.locale, "reviewNewIssue", nil)
+}
+
+// ReviewFull says "Full report"
+// in the language the app shows.
+func ReviewFull() string { return In(i18n.Locale()).ReviewFull() }
+
+// ReviewFull says "Full report"
+// in the language of msgs.
+func (msgs Messages) ReviewFull() string {
+	return Catalog.Format(msgs.locale, "reviewFull", nil)
+}
+
+// ReviewSelectionHint says "Only checked issues will be sent. Each version can be sent once."
+// in the language the app shows.
+func ReviewSelectionHint() string { return In(i18n.Locale()).ReviewSelectionHint() }
+
+// ReviewSelectionHint says "Only checked issues will be sent. Each version can be sent once."
+// in the language of msgs.
+func (msgs Messages) ReviewSelectionHint() string {
+	return Catalog.Format(msgs.locale, "reviewSelectionHint", nil)
+}
+
+// ReviewNoIssues says "No selectable issues. Check the report and the required heading format."
+// in the language the app shows.
+func ReviewNoIssues() string { return In(i18n.Locale()).ReviewNoIssues() }
+
+// ReviewNoIssues says "No selectable issues. Check the report and the required heading format."
+// in the language of msgs.
+func (msgs Messages) ReviewNoIssues() string {
+	return Catalog.Format(msgs.locale, "reviewNoIssues", nil)
+}
+
+// ReviewSendSelected says "Send selected"
+// in the language the app shows.
+func ReviewSendSelected() string { return In(i18n.Locale()).ReviewSendSelected() }
+
+// ReviewSendSelected says "Send selected"
+// in the language of msgs.
+func (msgs Messages) ReviewSendSelected() string {
+	return Catalog.Format(msgs.locale, "reviewSendSelected", nil)
+}
+
 // ReviewPlanChip says "Review Plan"
 // in the language the app shows.
 func ReviewPlanChip() string { return In(i18n.Locale()).ReviewPlanChip() }
@@ -1908,11 +2048,11 @@ func (msgs Messages) ReviewPlanTip() string {
 	return Catalog.Format(msgs.locale, "reviewPlanTip", nil)
 }
 
-// ReviewPlanNotReady says "Review plan is not ready yet; wait for the reviewer to output findings"
+// ReviewPlanNotReady says "Wait for a complete result with the requested round markers."
 // in the language the app shows.
 func ReviewPlanNotReady() string { return In(i18n.Locale()).ReviewPlanNotReady() }
 
-// ReviewPlanNotReady says "Review plan is not ready yet; wait for the reviewer to output findings"
+// ReviewPlanNotReady says "Wait for a complete result with the requested round markers."
 // in the language of msgs.
 func (msgs Messages) ReviewPlanNotReady() string {
 	return Catalog.Format(msgs.locale, "reviewPlanNotReady", nil)
@@ -1928,11 +2068,11 @@ func (msgs Messages) ReviewSendBack() string {
 	return Catalog.Format(msgs.locale, "reviewSendBack", nil)
 }
 
-// ReviewSendBackTip says "Extract the latest review plan and send it back to the parent session to fix"
+// ReviewSendBackTip says "Send the previewed version once. Open Review Plan first."
 // in the language the app shows.
 func ReviewSendBackTip() string { return In(i18n.Locale()).ReviewSendBackTip() }
 
-// ReviewSendBackTip says "Extract the latest review plan and send it back to the parent session to fix"
+// ReviewSendBackTip says "Send the previewed version once. Open Review Plan first."
 // in the language of msgs.
 func (msgs Messages) ReviewSendBackTip() string {
 	return Catalog.Format(msgs.locale, "reviewSendBackTip", nil)
@@ -1968,21 +2108,21 @@ func (msgs Messages) ReviewParentBusy() string {
 	return Catalog.Format(msgs.locale, "reviewParentBusy", nil)
 }
 
-// ReviewParentClosedTitle says "Parent Session Closed or Exited"
+// ReviewParentClosedTitle says "Original agent unavailable"
 // in the language the app shows.
 func ReviewParentClosedTitle() string { return In(i18n.Locale()).ReviewParentClosedTitle() }
 
-// ReviewParentClosedTitle says "Parent Session Closed or Exited"
+// ReviewParentClosedTitle says "Original agent unavailable"
 // in the language of msgs.
 func (msgs Messages) ReviewParentClosedTitle() string {
 	return Catalog.Format(msgs.locale, "reviewParentClosedTitle", nil)
 }
 
-// ReviewParentClosedBody says "The original parent session can no longer accept input. Create a new fix session from the latest review plan instead?"
+// ReviewParentClosedBody says "The original pane or conversation is unavailable. Create a new fix session with the previewed plan?"
 // in the language the app shows.
 func ReviewParentClosedBody() string { return In(i18n.Locale()).ReviewParentClosedBody() }
 
-// ReviewParentClosedBody says "The original parent session can no longer accept input. Create a new fix session from the latest review plan instead?"
+// ReviewParentClosedBody says "The original pane or conversation is unavailable. Create a new fix session with the previewed plan?"
 // in the language of msgs.
 func (msgs Messages) ReviewParentClosedBody() string {
 	return Catalog.Format(msgs.locale, "reviewParentClosedBody", nil)

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -14,8 +15,8 @@ import (
 
 const (
 	reviewModePlanFirst     = "plan_first"
-	reviewTriggerAnchor     = "暂不修改项目代码或执行 Git 变更。"
-	reviewSilentTriggerBase = "请基于已载入的独立审查上下文完成质量审查，本轮先仅输出总体裁决与 P0/P1/P2 分级修复方案，暂不修改项目代码或执行 Git 变更。"
+	reviewTriggerAnchor     = "暂不修改项目代码或执行 Git 变更。请用独占一行的 <review_result> 和 </review_result> 包裹最终方案。"
+	reviewSilentTriggerBase = "请基于已载入的独立审查上下文完成质量审查，本轮先仅输出总体裁决与 P0/P1/P2 分级修复方案，" + reviewTriggerAnchor
 )
 
 // review starts an independent plan-first review session directly after parent
@@ -36,6 +37,7 @@ func (d *Daemon) review(p proto.ReviewParams) (proto.Session, error) {
 	}
 	src, srcPane, ok := handoffSourceOf(s)
 	sid, project, name := s.id, s.project, s.name
+	projDir := d.projectDirLocked(project)
 	hadReview := s.review != nil
 	if hadReview {
 		s.review.Pending = true
@@ -72,6 +74,9 @@ func (d *Daemon) review(p proto.ReviewParams) (proto.Session, error) {
 		}
 	}
 
+	srcPane.mu.Lock()
+	sourcePaneID := srcPane.info.ID
+	srcPane.mu.Unlock()
 	src.transcript = transcriptPath(src.agent, src.id)
 	var summary, summaryMode string
 	if !p.SkipDistill && handoffCanDistill(srcPane) {
@@ -94,7 +99,7 @@ func (d *Daemon) review(p proto.ReviewParams) (proto.Session, error) {
 		Git:              gitSum,
 		CreatedAt:        time.Now(),
 	})
-	docPath, err := writeReviewDoc(d.dir, docContent)
+	docPath, err := writeReviewDoc(d.docDir(projDir, src.dir, "reviews"), docContent)
 	if err != nil {
 		return proto.Session{}, fmt.Errorf("writing review document: %w", err)
 	}
@@ -132,14 +137,16 @@ func (d *Daemon) review(p proto.ReviewParams) (proto.Session, error) {
 	if ns := d.findSessionLocked(info.ID); ns != nil {
 		ns.agentNamed = false
 		ns.review = &proto.ReviewInfo{
-			Parent:      sid,
-			Mode:        reviewModePlanFirst,
-			Doc:         docPath,
-			Silent:      silent,
-			Scope:       scope,
-			SourceAgent: src.agent,
-			TargetAgent: p.Agent,
-			SourceTitle: src.title,
+			Parent:       sid,
+			SourcePaneID: sourcePaneID, SourceAgentSessionID: src.id, SourceDir: src.dir,
+			ReviewPaneID: info.Panes[0].ID,
+			Mode:         reviewModePlanFirst,
+			Doc:          docPath,
+			Silent:       silent,
+			Scope:        scope,
+			SourceAgent:  src.agent,
+			TargetAgent:  p.Agent,
+			SourceTitle:  src.title,
 		}
 		info = d.sessionInfo(ns)
 	}
@@ -194,171 +201,228 @@ func (d *Daemon) clearPendingReviewLocked(sid string, hadReview bool) {
 	s.review.Pending = false
 }
 
-// reviewPlan extracts the latest review findings from a review session's
-// transcript or terminal screen, writes plan-<id>.md, and returns its path.
+// Only complete, explicitly delimited findings can become a sendable plan.
+func roundResult(text, round string) string {
+	tag := "review_result"
+	if round != "" {
+		tag += "_" + round
+	}
+	var body []string
+	var result string
+	inside := false
+	for _, line := range strings.Split(text, "\n") {
+		switch strings.TrimSpace(line) {
+		case "<" + tag + ">":
+			inside = true
+			body = nil
+		case "</" + tag + ">":
+			if inside {
+				result = strings.TrimSpace(strings.Join(body, "\n"))
+			}
+			inside = false
+		default:
+			if inside {
+				body = append(body, line)
+			}
+		}
+	}
+	return result
+}
+
+func (d *Daemon) reviewerLocked(s *session) (*pane, error) {
+	pn := d.findPaneLocked(s.review.ReviewPaneID)
+	if pn == nil || pn.sid != s.id {
+		return nil, errors.New("review pane unavailable")
+	}
+	pn.mu.Lock()
+	defer pn.mu.Unlock()
+	if id := s.review.ReviewerSessionID; id != "" && (pn.info.AgentSession == nil || pn.info.AgentSession.ID != id || pn.info.AgentSession.Agent != s.review.TargetAgent) {
+		return nil, errors.New("review conversation changed")
+	}
+	if pn.closed || pn.ended || pn.info.Status != proto.Idle || pn.info.Agent != s.review.TargetAgent || pn.info.WorkDir() != s.review.SourceDir {
+		return nil, errors.New("review plan is not ready yet")
+	}
+	return pn, nil
+}
+
 func (d *Daemon) reviewPlan(p proto.ReviewPlanParams) (proto.ReviewPlanResult, error) {
 	d.mu.Lock()
 	s := d.findSessionLocked(p.ID)
-	if s == nil || s.review == nil || s.review.Parent == "" {
+	if s == nil || s.review == nil || s.review.Parent == "" || s.reviewSending {
 		d.mu.Unlock()
-		return proto.ReviewPlanResult{}, fmt.Errorf("session %q is not a review session", p.ID)
-	}
-	meta := s.review.Clone()
-	sid := s.id
-	src, pn, ok := handoffSourceOf(s)
-	if !ok {
-		pn = focusedLocked(s)
-	}
-	d.mu.Unlock()
-
-	agent := src.agent
-	if agent == "" {
-		agent = meta.TargetAgent
-	}
-	var extracted, mode string
-	if trPath := transcriptPath(agent, src.id); trPath != "" {
-		if txt := extractTranscriptAssistantAfter(agent, trPath, 0); txt != "" {
-			extracted = txt
-			mode = "transcript"
-		}
-	}
-	if extracted == "" && pn != nil {
-		if txt := extractReviewScreenOutput(pn.readText(true, 400)); txt != "" {
-			extracted = txt
-			mode = "screen"
-		}
-	}
-	if extracted == "" {
-		if meta.PlanDoc != "" {
-			if st, err := os.Stat(meta.PlanDoc); err == nil && st.Mode().IsRegular() {
-				return proto.ReviewPlanResult{Path: meta.PlanDoc, Fresh: false, Mode: "existing"}, nil
-			}
-		}
 		return proto.ReviewPlanResult{}, errors.New("review plan is not ready yet")
 	}
-
-	planDoc := renderReviewPlanDoc(meta, extracted, time.Now())
-	planPath, err := writeReviewPlanDoc(d.dir, sid, planDoc)
+	meta := s.review.Clone()
+	projDir := d.projectDirLocked(s.project)
+	pn, err := d.reviewerLocked(s)
+	d.mu.Unlock()
 	if err != nil {
-		return proto.ReviewPlanResult{}, fmt.Errorf("writing review plan: %w", err)
+		return proto.ReviewPlanResult{}, err
 	}
-
+	pn.mu.Lock()
+	id := ""
+	if as := pn.info.AgentSession; as != nil && as.Agent == meta.TargetAgent {
+		id = as.ID
+	}
+	pn.mu.Unlock()
+	extract := func(text string) string { return roundResult(text, meta.ReviewRound) }
+	mode := "transcript"
+	body := latestAssistantText(meta.TargetAgent, transcriptPath(meta.TargetAgent, id), 0, extract)
+	if body == "" {
+		mode = "screen"
+		body = extract(cleanTerminalOutputLines(pn.readText(true, 400)))
+	}
+	if body == "" {
+		return proto.ReviewPlanResult{}, errors.New("review plan is not ready yet")
+	}
+	content := renderReviewPlanDoc(meta, body)
+	reviewDir := d.docDir(projDir, meta.SourceDir, "reviews")
+	path := reviewPlanPath(reviewDir, s.id, []byte(content))
+	if old, err := os.ReadFile(path); err != nil || string(old) != content {
+		if err := os.MkdirAll(reviewDir, 0o700); err != nil {
+			return proto.ReviewPlanResult{}, err
+		}
+		if err := writeAtomic(path, []byte(content)); err != nil {
+			return proto.ReviewPlanResult{}, err
+		}
+	}
 	d.mu.Lock()
-	if cur := d.findSessionLocked(sid); cur != nil && cur.review != nil {
-		cur.review.PlanDoc = planPath
+	if d.findSessionLocked(s.id) != s || s.reviewSending || s.review.PlanDoc != meta.PlanDoc || s.review.ReviewRound != meta.ReviewRound {
+		d.mu.Unlock()
+		return proto.ReviewPlanResult{}, errors.New("review session changed")
 	}
+	s.review.ReviewerSessionID = id
+	s.review.PlanDoc = path
+	s.review.SentBack = slices.Contains(s.review.SentPlans, path)
 	d.mu.Unlock()
 	d.changed()
-	return proto.ReviewPlanResult{Path: planPath, Fresh: true, Mode: mode}, nil
+	verdict, issues := parseReviewIssues(body)
+	return proto.ReviewPlanResult{Verdict: verdict, Issues: issues, Path: path, Fresh: path != meta.PlanDoc, Mode: mode}, nil
 }
 
-// reviewSendBack extracts the latest review plan and delivers a fix prompt
-// back to the parent session (or creates a new fix session when FallbackNew is set).
-func (d *Daemon) reviewSendBack(p proto.ReviewSendBackParams) (proto.ReviewSendBackResult, error) {
-	planRes, err := d.reviewPlan(proto.ReviewPlanParams{ID: p.ID})
-	if err != nil {
-		return proto.ReviewSendBackResult{}, err
-	}
+func reviewPlanPath(reviewDir, sid string, content []byte) string {
+	return filepath.Join(reviewDir, fmt.Sprintf("plan-%s-%x.md", sid, sha256.Sum256(content)))
+}
 
+func (d *Daemon) validReviewPlanPath(reviewDir, sid, planDoc string, content []byte) bool {
+	if planDoc == reviewPlanPath(reviewDir, sid, content) {
+		return true
+	}
+	legacyDir := filepath.Join(d.dir, "reviews")
+	return reviewDir != legacyDir && planDoc == reviewPlanPath(legacyDir, sid, content)
+}
+
+func reviewRecipient(pn *pane, meta *proto.ReviewInfo) error {
+	pn.mu.Lock()
+	defer pn.mu.Unlock()
+	info := pn.info
+	if pn.closed || pn.ended || info.Status == proto.Exited {
+		return errors.New("parent session is closed or exited")
+	}
+	if !meta.MatchesSource(&info) {
+		return errors.New("original review target changed")
+	}
+	if info.Status != proto.Idle {
+		return errors.New("parent session is busy or waiting")
+	}
+	return nil
+}
+
+// Send exactly the previewed version. Never resolve either pane from current focus.
+func (d *Daemon) reviewSendBack(p proto.ReviewSendBackParams) (res proto.ReviewSendBackResult, err error) {
 	d.mu.Lock()
 	s := d.findSessionLocked(p.ID)
-	if s == nil || s.review == nil || s.review.Parent == "" {
+	if s == nil || s.review == nil || s.review.Parent == "" || s.reviewSending || s.review.SentBack || p.PlanDoc == "" || p.PlanDoc != s.review.PlanDoc {
 		d.mu.Unlock()
-		return proto.ReviewSendBackResult{}, fmt.Errorf("session %q is not a review session", p.ID)
+		return res, errors.New("review plan is not ready or already sent")
 	}
-	parentID := s.review.Parent
-	sourceAgent := s.review.SourceAgent
-	targetAgent := s.review.TargetAgent
-	sourceTitle := s.review.SourceTitle
+	if _, err = d.reviewerLocked(s); err != nil {
+		d.mu.Unlock()
+		return res, err
+	}
+	meta := s.review.Clone()
+	parent := d.findPaneLocked(meta.SourcePaneID)
+	if parent != nil && parent.sid != meta.Parent {
+		parent = nil
+	}
+	delay := d.handoffPasteDelay
 	project := s.project
-	dir := ""
-	if pn := focusedLocked(s); pn != nil {
-		pn.mu.Lock()
-		dir = pn.info.WorkDir()
-		pn.mu.Unlock()
-	}
-
-	parent := d.findSessionLocked(parentID)
-	var parentPane *pane
-	if parent != nil {
-		var ok bool
-		_, parentPane, ok = handoffSourceOf(parent)
-		if !ok {
-			parentPane = focusedLocked(parent)
-		}
-		if dir == "" && parentPane != nil {
-			parentPane.mu.Lock()
-			dir = parentPane.info.WorkDir()
-			parentPane.mu.Unlock()
-		}
-	}
-	pasteDelay := d.handoffPasteDelay
+	projDir := d.projectDirLocked(project)
+	s.reviewSending = true
 	d.mu.Unlock()
-
-	if pasteDelay <= 0 {
-		pasteDelay = 80 * time.Millisecond
-	}
-	fixPrompt := reviewSendBackPrompt(planRes.Path, p.Note)
-
-	if parent != nil && parentPane != nil {
-		parentPane.mu.Lock()
-		closed, ended, st := parentPane.closed, parentPane.ended, parentPane.info.Status
-		parentPane.mu.Unlock()
-		if !closed && !ended && st != proto.Exited {
-			if st == proto.Working || st == proto.Waiting {
-				return proto.ReviewSendBackResult{}, errors.New("parent session is busy or waiting; wait until it is idle")
-			}
-			if err := parentPane.writeRaw([]byte("\x1b[200~" + fixPrompt + "\x1b[201~")); err != nil {
-				return proto.ReviewSendBackResult{}, err
-			}
-			time.Sleep(pasteDelay)
-			if err := parentPane.writeRaw([]byte("\r")); err != nil {
-				return proto.ReviewSendBackResult{}, err
-			}
-			d.mu.Lock()
-			if cur := d.findSessionLocked(p.ID); cur != nil && cur.review != nil {
-				cur.review.SentBack = true
-			}
-			d.mu.Unlock()
-			d.changed()
-			return proto.ReviewSendBackResult{TargetSession: parentID, PlanDoc: planRes.Path}, nil
+	defer func() {
+		d.mu.Lock()
+		s.reviewSending = false
+		if err == nil {
+			s.review.FixDoc = res.PlanDoc
+			s.review.SentBack = true
+			s.review.SentPlans = append(s.review.SentPlans, p.PlanDoc)
 		}
+		d.mu.Unlock()
+		d.changed()
+	}()
+	reviewDir := d.docDir(projDir, meta.SourceDir, "reviews")
+	content, err := os.ReadFile(p.PlanDoc)
+	if err != nil || !d.validReviewPlanPath(reviewDir, s.id, p.PlanDoc, content) {
+		return res, errors.New("review plan changed; preview again")
 	}
-
-	if !p.FallbackNew {
-		return proto.ReviewSendBackResult{}, errors.New("parent session is closed or exited")
+	_, body, ok := strings.Cut(string(content), reviewBodyHeading)
+	if !ok {
+		return res, errors.New("invalid review document")
 	}
-
-	fixAgent := sourceAgent
-	if !slices.Contains(proto.HandoffAgents, fixAgent) {
-		if slices.Contains(proto.HandoffAgents, targetAgent) {
-			fixAgent = targetAgent
-		} else {
-			fixAgent = "claude"
-		}
-	}
-	newInfo, err := d.create(proto.CreateParams{
-		Project: project,
-		Name:    sourceTitle,
-		Dir:     dir,
-		Command: handoffCommand(fixAgent, fixPrompt),
-		After:   p.ID,
-		Cols:    p.Cols,
-		Rows:    p.Rows,
-	})
+	_, issues := parseReviewIssues(body)
+	selected, err := selectedReviewText(issues, p.IssueIDs)
 	if err != nil {
-		return proto.ReviewSendBackResult{}, err
+		return res, err
 	}
-	if agentUsesDeferredPrompt(fixAgent) && len(newInfo.Panes) > 0 {
-		go d.deliverInitialPrompt(newInfo.Panes[0].ID, fixAgent, fixPrompt)
+	if !p.FallbackNew {
+		if parent == nil {
+			return res, errors.New("parent session is closed or exited")
+		}
+		if err = reviewRecipient(parent, meta); err != nil {
+			return res, err
+		}
 	}
-	d.mu.Lock()
-	if cur := d.findSessionLocked(p.ID); cur != nil && cur.review != nil {
-		cur.review.SentBack = true
+	if err = os.MkdirAll(reviewDir, 0o700); err != nil {
+		return res, err
 	}
-	d.mu.Unlock()
-	d.changed()
-	return proto.ReviewSendBackResult{TargetSession: newInfo.ID, PlanDoc: planRes.Path, CreatedNew: true, Session: &newInfo}, nil
+	fixDoc := filepath.Join(reviewDir, "fix-"+newID()+".md")
+	err = writeAtomic(fixDoc, []byte("# 仅修复以下选中问题，逐项验证，不扩大范围\n\n"+selected))
+	if err != nil {
+		return res, err
+	}
+	prompt := reviewSendBackPrompt(fixDoc, p.Note)
+	if !p.FallbackNew {
+		if err = reviewRecipient(parent, meta); err != nil {
+			return res, err
+		}
+		if err = parent.writeRaw([]byte("\x1b[200~" + prompt + "\x1b[201~")); err != nil {
+			return res, err
+		}
+		if delay <= 0 {
+			delay = 80 * time.Millisecond
+		}
+		time.Sleep(delay)
+		if err = reviewRecipient(parent, meta); err != nil {
+			return res, err
+		}
+		if err = parent.writeRaw([]byte("\r")); err != nil {
+			return res, err
+		}
+		return proto.ReviewSendBackResult{TargetSession: meta.Parent, PlanDoc: fixDoc}, nil
+	}
+	agent := meta.SourceAgent
+	if !slices.Contains(proto.HandoffAgents, agent) {
+		agent = meta.TargetAgent
+	}
+	info, err := d.create(proto.CreateParams{Project: project, Name: meta.SourceTitle, Dir: meta.SourceDir, Command: handoffCommand(agent, prompt), After: s.id, Cols: p.Cols, Rows: p.Rows})
+	if err != nil {
+		return res, err
+	}
+	if agentUsesDeferredPrompt(agent) && len(info.Panes) > 0 {
+		go d.deliverInitialPrompt(info.Panes[0].ID, agent, prompt)
+	}
+	return proto.ReviewSendBackResult{TargetSession: info.ID, PlanDoc: fixDoc, CreatedNew: true, Session: &info}, nil
 }
 
 func reviewSilentTriggerPrompt(scope string) string {
@@ -380,17 +444,9 @@ func reviewFallbackPrompt(docPath, scope string) string {
 func reviewSendBackPrompt(planPath, note string) string {
 	cleanNote := strings.Join(strings.Fields(note), " ")
 	if cleanNote != "" {
-		return fmt.Sprintf("请读取独立审查方案文档 %s，核对其中的总体裁决与 P0/P1/P2 问题，并按方案修复代码与补充验证。补充要求：%s", planPath, cleanNote)
+		return fmt.Sprintf("请读取独立审查方案文档 %s，仅核对并修复其中选中的问题，逐项补充验证。补充要求：%s", planPath, cleanNote)
 	}
-	return fmt.Sprintf("请读取独立审查方案文档 %s，核对其中的总体裁决与 P0/P1/P2 问题，并按方案修复代码与补充验证。", planPath)
-}
-
-func extractReviewScreenOutput(screen string) string {
-	idx := strings.LastIndex(screen, reviewTriggerAnchor)
-	if idx < 0 {
-		return ""
-	}
-	return cleanTerminalOutputLines(screen[idx+len(reviewTriggerAnchor):])
+	return fmt.Sprintf("请读取独立审查方案文档 %s，仅核对并修复其中选中的问题，逐项补充验证。", planPath)
 }
 
 type reviewDocMeta struct {
@@ -443,6 +499,11 @@ func renderReviewDoc(meta reviewDocMeta) string {
 	b.WriteString("1. 本轮先仅输出 **总体裁决** 与 **P0/P1/P2 分级修复方案**（附精确文件路径、符号名／行号与修复建议）。\n")
 	b.WriteString("2. 在用户或父会话确认前，**暂不修改任何项目代码或执行 Git 写操作**。\n")
 
+	b.WriteString(`3. 对照用户需求核实实际变更，检查边界、异常、并发、数据安全、性能、回归与测试覆盖。区分既有问题和本次引入的问题，标明未验证的推断，不凑数。
+4. P0 为严重故障或数据损坏，P1 为明确功能错误或重要回归，P2 为局部缺陷。每项给出位置、触发条件、证据、影响、修复与验证方式。允许结论为通过且无问题。
+5. 最终答复必须用独占一行的 <review_result> 和 </review_result> 包裹完整方案，标记外不要放结论。不要输出代码围栏。
+`)
+	b.WriteString(reviewIssueFormat + "\n")
 	b.WriteString("\n## 原会话提炼摘要\n\n")
 	if strings.TrimSpace(meta.Summary) != "" {
 		b.WriteString(strings.TrimSpace(meta.Summary))
@@ -456,7 +517,9 @@ func renderReviewDoc(meta reviewDocMeta) string {
 	return b.String()
 }
 
-func renderReviewPlanDoc(meta *proto.ReviewInfo, body string, now time.Time) string {
+const reviewBodyHeading = "\n## 审查结论与分级修复方案\n\n"
+
+func renderReviewPlanDoc(meta *proto.ReviewInfo, body string) string {
 	var b strings.Builder
 	b.WriteString("# 独立审查方案\n\n")
 	if meta != nil {
@@ -482,34 +545,21 @@ func renderReviewPlanDoc(meta *proto.ReviewInfo, body string, now time.Time) str
 			fmt.Fprintf(&b, "- **审查重点**：%s\n", strings.TrimSpace(meta.Scope))
 		}
 	}
-	if !now.IsZero() {
-		fmt.Fprintf(&b, "- **更新时间**：%s\n", now.Format("2006-01-02 15:04:05"))
+	if meta != nil && meta.ReviewRound != "" {
+		fmt.Fprintf(&b, "- **复审轮次**：%s\n", meta.ReviewRound)
 	}
-	b.WriteString("\n## 审查结论与分级修复方案\n\n")
+	b.WriteString(reviewBodyHeading)
 	b.WriteString(strings.TrimSpace(body))
 	b.WriteByte('\n')
 	return b.String()
 }
 
-func writeReviewDoc(daemonDir, content string) (string, error) {
-	dir := filepath.Join(daemonDir, "reviews")
+func writeReviewDoc(dir, content string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	name := fmt.Sprintf("%s-%s-context.md", time.Now().Format("20060102-150405"), newID())
 	path := filepath.Join(dir, name)
-	if err := writeAtomic(path, []byte(content)); err != nil {
-		return "", err
-	}
-	return path, nil
-}
-
-func writeReviewPlanDoc(daemonDir, sid, content string) (string, error) {
-	dir := filepath.Join(daemonDir, "reviews")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	path := filepath.Join(dir, "plan-"+sid+".md")
 	if err := writeAtomic(path, []byte(content)); err != nil {
 		return "", err
 	}

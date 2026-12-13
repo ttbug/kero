@@ -178,6 +178,10 @@ func fileSize(path string) int64 {
 }
 
 func extractTranscriptAssistantAfter(agent, path string, offset int64) string {
+	return latestAssistantText(agent, path, offset, nil)
+}
+
+func latestAssistantText(agent, path string, offset int64, extract func(string) string) string {
 	if path == "" {
 		return ""
 	}
@@ -203,7 +207,12 @@ func extractTranscriptAssistantAfter(agent, path string, offset int64) string {
 			continue
 		}
 		if msg := parseAssistantMessageLine(agent, line); msg != "" {
-			latest = msg
+			if extract != nil {
+				msg = extract(msg)
+			}
+			if msg != "" {
+				latest = msg
+			}
 		}
 	}
 	return strings.TrimSpace(latest)
@@ -659,8 +668,7 @@ func appendGitSummaryMarkdown(b *strings.Builder, g handoffGitSummary) {
 	}
 }
 
-func writeHandoffDoc(daemonDir, content string) (string, error) {
-	dir := filepath.Join(daemonDir, "handoffs")
+func writeHandoffDoc(dir, content string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}

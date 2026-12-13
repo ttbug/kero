@@ -658,6 +658,287 @@ func TestPaneAgentSessionTitleRetention(t *testing.T) {
 	p.mu.Unlock()
 }
 
+func TestPaneAgentSessionTitleAfterClear(t *testing.T) {
+	newAntigravityPane := func(t *testing.T, agent, sid, title string, kind uint8) (*Daemon, *pane) {
+		t.Helper()
+		d := testDaemon(t)
+		var as *proto.AgentSession
+		if sid != "" {
+			as = &proto.AgentSession{Agent: agent, ID: sid}
+		}
+		p, err := newPane(d, "s1", proto.Pane{
+			ID:           "p1",
+			Dir:          d.dir,
+			Agent:        agent,
+			AgentSession: as,
+			AgentTitle:   title,
+			Status:       proto.Idle,
+			Cols:         80,
+			Rows:         24,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { p.term.Close() })
+		p.mu.Lock()
+		p.agentTitleKind = kind
+		p.mu.Unlock()
+		d.sessions = []*session{{id: "s1", project: "pr", panes: []*pane{p}}}
+		d.panes["p1"] = p
+		return d, p
+	}
+	report := func(t *testing.T, d *Daemon, agent, sid string) {
+		t.Helper()
+		raw, _ := json.Marshal(proto.AgentSessionParams{PID: 0, Agent: agent, Session: sid, Dir: d.dir})
+		if _, err := d.call(nil, "pane.agentSession", raw); err != nil {
+			t.Fatalf("pane.agentSession(%s, %s): %v", agent, sid, err)
+		}
+	}
+
+	t.Run("antigravity clear then first prompt then SessionStart keeps new title", func(t *testing.T) {
+		d, p := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p.input([]byte("/clear\r"))
+		p.mu.Lock()
+		if p.info.AgentTitle != "" || p.agentTitleKind != agentTitleNone {
+			p.mu.Unlock()
+			t.Fatalf("/clear did not clear AgentTitle: (%q, %d)", p.info.AgentTitle, p.agentTitleKind)
+		}
+		p.mu.Unlock()
+
+		_ = p.input([]byte("清屏后的新问题\r"))
+		p.mu.Lock()
+		if p.info.AgentTitle != "清屏后的新问题" || p.agentTitleKind != agentTitlePrompt {
+			p.mu.Unlock()
+			t.Fatalf("prompt after /clear = (%q, %d)", p.info.AgentTitle, p.agentTitleKind)
+		}
+		p.mu.Unlock()
+
+		report(t, d, "antigravity", "conv-2")
+		p.mu.Lock()
+		if p.info.AgentSession == nil || p.info.AgentSession.ID != "conv-2" ||
+			p.info.AgentTitle != "清屏后的新问题" || p.agentTitleKind != agentTitlePrompt {
+			p.mu.Unlock()
+			t.Fatalf("SessionStart after /clear = (%+v, %q, %d)", p.info.AgentSession, p.info.AgentTitle, p.agentTitleKind)
+		}
+		p.mu.Unlock()
+
+		cv, ok := d.convs.find("antigravity", "conv-2")
+		if !ok || cv.Title != "清屏后的新问题" {
+			t.Fatalf("conversations.find(conv-2) = (%+v, %t), want Title %q", cv, ok, "清屏后的新问题")
+		}
+
+		// Idempotent PreInvocation does not alter the new title.
+		report(t, d, "antigravity", "conv-2")
+		p.mu.Lock()
+		if p.info.AgentTitle != "清屏后的新问题" || p.agentTitleKind != agentTitlePrompt {
+			p.mu.Unlock()
+			t.Fatalf("PreInvocation altered title: (%q, %d)", p.info.AgentTitle, p.agentTitleKind)
+		}
+		p.mu.Unlock()
+	})
+
+	t.Run("repeated clear when AgentTitle already empty", func(t *testing.T) {
+		d, p := newAntigravityPane(t, "antigravity", "conv-1", "", agentTitleNone)
+		_ = p.input([]byte("/clear\r"))
+		_ = p.input([]byte("空标题清屏后提问\r"))
+		report(t, d, "antigravity", "conv-2")
+		p.mu.Lock()
+		if p.info.AgentTitle != "空标题清屏后提问" || p.agentTitleKind != agentTitlePrompt {
+			p.mu.Unlock()
+			t.Fatalf("got (%q, %d), want %q", p.info.AgentTitle, p.agentTitleKind, "空标题清屏后提问")
+		}
+		p.mu.Unlock()
+	})
+
+	t.Run("clear followed by slash command then first prompt", func(t *testing.T) {
+		d, p := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p.input([]byte("/clear\r"))
+		_ = p.input([]byte("/model\r"))
+		_ = p.input([]byte("切换模型后的提问\r"))
+		report(t, d, "antigravity", "conv-2")
+		p.mu.Lock()
+		if p.info.AgentTitle != "切换模型后的提问" || p.agentTitleKind != agentTitlePrompt {
+			p.mu.Unlock()
+			t.Fatalf("got (%q, %d), want %q", p.info.AgentTitle, p.agentTitleKind, "切换模型后的提问")
+		}
+		p.mu.Unlock()
+	})
+
+	t.Run("tab-completed clear bypassing promptReset adopts recent prompt", func(t *testing.T) {
+		d, p := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p.input([]byte("/cl\t\r"))
+		_ = p.input([]byte("补全清屏后的提问\r"))
+		p.mu.Lock()
+		if p.info.AgentTitle != "旧提问" {
+			p.mu.Unlock()
+			t.Fatalf("while still on conv-1, AgentTitle = %q, want %q", p.info.AgentTitle, "旧提问")
+		}
+		p.mu.Unlock()
+
+		report(t, d, "antigravity", "conv-2")
+		p.mu.Lock()
+		if p.info.AgentTitle != "补全清屏后的提问" || p.agentTitleKind != agentTitlePrompt {
+			p.mu.Unlock()
+			t.Fatalf("after SessionStart got (%q, %d), want %q", p.info.AgentTitle, p.agentTitleKind, "补全清屏后的提问")
+		}
+		p.mu.Unlock()
+
+		cv, ok := d.convs.find("antigravity", "conv-2")
+		if !ok || cv.Title != "补全清屏后的提问" {
+			t.Fatalf("conversations.find(conv-2) = (%+v, %t), want Title %q", cv, ok, "补全清屏后的提问")
+		}
+	})
+
+	t.Run("no false title leakage on non-clear session switches", func(t *testing.T) {
+		// 1) Follow-up prompt in conv-1 -> PreInvocation (conv-1) -> switch to conv-2.
+		d1, p1 := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p1.input([]byte("后续追问\r"))
+		report(t, d1, "antigravity", "conv-1")
+		report(t, d1, "antigravity", "conv-2")
+		p1.mu.Lock()
+		if p1.info.AgentTitle != "" || p1.agentTitleKind != agentTitleNone {
+			p1.mu.Unlock()
+			t.Fatalf("PreInvocation case leaked title: (%q, %d)", p1.info.AgentTitle, p1.agentTitleKind)
+		}
+		p1.mu.Unlock()
+
+		// 2) Follow-up prompt in conv-1 -> /resume -> switch to conv-2.
+		d2, p2 := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p2.input([]byte("后续追问\r"))
+		_ = p2.input([]byte("/resume\r"))
+		report(t, d2, "antigravity", "conv-2")
+		p2.mu.Lock()
+		if p2.info.AgentTitle != "" || p2.agentTitleKind != agentTitleNone {
+			p2.mu.Unlock()
+			t.Fatalf("/resume case leaked title: (%q, %d)", p2.info.AgentTitle, p2.agentTitleKind)
+		}
+		p2.mu.Unlock()
+
+		// 3) Expired lastPromptAt after Tab-completed /clear -> switch to conv-2.
+		d3, p3 := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p3.input([]byte("/cl\t\r"))
+		_ = p3.input([]byte("过期补全提问\r"))
+		p3.mu.Lock()
+		p3.lastPromptAt = time.Now().Add(-pendingPromptTitleTTL - time.Second)
+		p3.mu.Unlock()
+		report(t, d3, "antigravity", "conv-2")
+		p3.mu.Lock()
+		if p3.info.AgentTitle != "" || p3.agentTitleKind != agentTitleNone {
+			p3.mu.Unlock()
+			t.Fatalf("expired lastPromptAt leaked title: (%q, %d)", p3.info.AgentTitle, p3.agentTitleKind)
+		}
+		p3.mu.Unlock()
+
+		// 4) Direct UI/mouse switch right after a normal prompt without /clear or blank submit (P2-01).
+		d5, p5 := newAntigravityPane(t, "antigravity", "conv-1", "旧会话首问", agentTitlePrompt)
+		_ = p5.input([]byte("旧会话提问\r"))
+		report(t, d5, "antigravity", "conv-2")
+		p5.mu.Lock()
+		if p5.info.AgentTitle != "" || p5.agentTitleKind != agentTitleNone {
+			p5.mu.Unlock()
+			t.Fatalf("UI switch after normal prompt leaked title: (%q, %d)", p5.info.AgentTitle, p5.agentTitleKind)
+		}
+		p5.mu.Unlock()
+
+		// 5) Different agent reporting on pane whose info.Agent == "antigravity".
+		d4, p4 := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		p4.mu.Lock()
+		p4.shellPID = os.Getpid()
+		p4.mu.Unlock()
+		_ = p4.input([]byte("/clear\r"))
+		_ = p4.input([]byte("跨Agent提问\r"))
+		raw, _ := json.Marshal(proto.AgentSessionParams{PID: os.Getpid(), Agent: "claude", Session: "claude-1", Dir: d4.dir})
+		if _, err := d4.call(nil, "pane.agentSession", raw); err != nil {
+			t.Fatalf("pane.agentSession(claude, claude-1): %v", err)
+		}
+		p4.mu.Lock()
+		if p4.info.AgentTitle != "" || p4.agentTitleKind != agentTitleNone {
+			p4.mu.Unlock()
+			t.Fatalf("different agent leaked title: (%q, %d)", p4.info.AgentTitle, p4.agentTitleKind)
+		}
+		p4.mu.Unlock()
+	})
+
+	t.Run("claude eager SessionStart on clear resets before next prompt", func(t *testing.T) {
+		d, p := newAntigravityPane(t, "claude", "c1", "旧任务", agentTitlePrompt)
+		_ = p.input([]byte("/clear\r"))
+		report(t, d, "claude", "c2")
+		p.mu.Lock()
+		if p.info.AgentTitle != "" || p.agentTitleKind != agentTitleNone || p.promptResetPending {
+			p.mu.Unlock()
+			t.Fatalf("after eager SessionStart = (%q, %d, resetPending=%t)", p.info.AgentTitle, p.agentTitleKind, p.promptResetPending)
+		}
+		p.mu.Unlock()
+
+		_ = p.input([]byte("新任务\r"))
+		p.mu.Lock()
+		if p.info.AgentTitle != "新任务" || p.agentTitleKind != agentTitlePrompt || p.promptTitlePendingSession {
+			p.mu.Unlock()
+			t.Fatalf("after next prompt = (%q, %d, pendingSession=%t)", p.info.AgentTitle, p.agentTitleKind, p.promptTitlePendingSession)
+		}
+		p.mu.Unlock()
+	})
+
+	t.Run("pendingSession clears on subsequent command, waiting, or TTL expiry", func(t *testing.T) {
+		// 1) /clear -> first prompt -> no SessionStart -> /resume -> report(conv-3) resets title (P2-02).
+		d1, p1 := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p1.input([]byte("/clear\r"))
+		_ = p1.input([]byte("首问\r"))
+		_ = p1.input([]byte("/resume\r"))
+		report(t, d1, "antigravity", "conv-3")
+		p1.mu.Lock()
+		if p1.info.AgentTitle != "" || p1.agentTitleKind != agentTitleNone {
+			p1.mu.Unlock()
+			t.Fatalf("/resume after pendingSession leaked title: (%q, %d)", p1.info.AgentTitle, p1.agentTitleKind)
+		}
+		p1.mu.Unlock()
+
+		// 2) pendingSession expires after pendingPromptTitleTTL (P2-02).
+		d2, p2 := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p2.input([]byte("/clear\r"))
+		_ = p2.input([]byte("首问\r"))
+		p2.mu.Lock()
+		p2.promptTitlePendingAt = time.Now().Add(-pendingPromptTitleTTL - time.Second)
+		p2.mu.Unlock()
+		report(t, d2, "antigravity", "conv-3")
+		p2.mu.Lock()
+		if p2.info.AgentTitle != "" || p2.agentTitleKind != agentTitleNone {
+			p2.mu.Unlock()
+			t.Fatalf("expired pendingSession leaked title: (%q, %d)", p2.info.AgentTitle, p2.agentTitleKind)
+		}
+		p2.mu.Unlock()
+
+		// 3) Documented trade-off: non-title command (/model) right after first prompt clears pendingSession.
+		d3, p3 := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p3.input([]byte("/clear\r"))
+		_ = p3.input([]byte("首问\r"))
+		_ = p3.input([]byte("/model\r"))
+		report(t, d3, "antigravity", "conv-2")
+		p3.mu.Lock()
+		if p3.info.AgentTitle != "" || p3.agentTitleKind != agentTitleNone {
+			p3.mu.Unlock()
+			t.Fatalf("/model after first prompt leaked title: (%q, %d)", p3.info.AgentTitle, p3.agentTitleKind)
+		}
+		p3.mu.Unlock()
+
+		// 4) Waiting input clears pendingSession.
+		d4, p4 := newAntigravityPane(t, "antigravity", "conv-1", "旧提问", agentTitlePrompt)
+		_ = p4.input([]byte("/clear\r"))
+		_ = p4.input([]byte("首问\r"))
+		p4.mu.Lock()
+		p4.info.Status = proto.Waiting
+		p4.mu.Unlock()
+		_ = p4.input([]byte("y\r"))
+		report(t, d4, "antigravity", "conv-2")
+		p4.mu.Lock()
+		if p4.info.AgentTitle != "" || p4.agentTitleKind != agentTitleNone {
+			p4.mu.Unlock()
+			t.Fatalf("waiting input cleared test failed: (%q, %d)", p4.info.AgentTitle, p4.agentTitleKind)
+		}
+		p4.mu.Unlock()
+	})
+}
+
 func TestProbeAgentLockedClearsTickRace(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses POSIX sh")

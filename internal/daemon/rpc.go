@@ -425,14 +425,41 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 		}
 		pn.mu.Lock()
 		unchanged := pn.info.AgentSession != nil && *pn.info.AgentSession == *as
-		if !unchanged {
+		if unchanged {
+			pn.lastPromptTitle = ""
+			pn.lastPromptAt = time.Time{}
+			pn.lastSubmitNoTitle = false
+			pn.promptAfterBlankSubmit = false
+		} else {
 			// A newly associated conversation may use legacy recovery again;
 			// repeating the revoked conversation must not undo its clear.
 			if pn.resume == nil {
 				pn.resumeManaged = false
 			}
-			if pn.info.AgentSession != nil || pn.info.Agent != as.Agent || pn.agentTitleKind != agentTitlePrompt {
+			sameAgent := pn.info.Agent == as.Agent
+			keepPromptTitle := sameAgent &&
+				pn.agentTitleKind == agentTitlePrompt &&
+				pn.info.AgentTitle != "" &&
+				(pn.info.AgentSession == nil ||
+					(pn.promptTitlePendingSession && time.Since(pn.promptTitlePendingAt) <= pendingPromptTitleTTL))
+			if keepPromptTitle {
+				pn.promptResetPending = false
+				pn.promptTitlePendingSession = false
+				pn.promptTitlePendingAt = time.Time{}
+				pn.lastPromptTitle = ""
+				pn.lastPromptAt = time.Time{}
+				pn.lastSubmitNoTitle = false
+				pn.promptAfterBlankSubmit = false
+			} else {
+				recentPrompt := ""
+				if sameAgent && pn.promptAfterBlankSubmit && pn.lastPromptTitle != "" && time.Since(pn.lastPromptAt) <= pendingPromptTitleTTL {
+					recentPrompt = pn.lastPromptTitle
+				}
 				pn.resetAgentTitleLocked()
+				if recentPrompt != "" {
+					pn.info.AgentTitle = recentPrompt
+					pn.agentTitleKind = agentTitlePrompt
+				}
 			}
 			pn.info.AgentSession = as
 		}
@@ -477,6 +504,13 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 			return nil, err
 		}
 		return d.reviewPlan(p)
+
+	case "review.recheck":
+		var p proto.ReviewRecheckParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return nil, d.reviewRecheck(p)
 
 	case "review.sendBack":
 		var p proto.ReviewSendBackParams

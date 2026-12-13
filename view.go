@@ -135,7 +135,7 @@ func (a *App) view(c *ui.Context) {
 	row.Children(func() {
 		w := a.chrome.sideW
 		side := ui.Row(c).Width(w).Shrink(0).AlignItems(ui.Stretch).ClipX()
-		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && !a.picker.open && (a.confirm == nil || !a.confirm.open) && (a.handoffAsk == nil || !a.handoffAsk.open) && (a.reviewAsk == nil || !a.reviewAsk.open) && (a.wheel == nil || !a.wheel.open) {
+		if h := a.local(); h.conn == connReady && h.cl != nil && !a.prefs.SidebarHidden && !a.pal.open && !a.picker.open && (a.confirm == nil || !a.confirm.open) && (a.handoffAsk == nil || !a.handoffAsk.open) && !a.reviewPreview.open && (a.reviewAsk == nil || !a.reviewAsk.open) && (a.wheel == nil || !a.wheel.open) {
 			if files := side.DroppedFiles(); len(files) > 0 {
 				go a.openProjectDirs(h, h.cl, slices.Clone(files), true)
 			}
@@ -188,6 +188,7 @@ func (a *App) view(c *ui.Context) {
 	a.worktreeView(c, pal)
 	a.handoffView(c, pal)
 	a.reviewView(c, pal)
+	a.reviewReportView(c, pal)
 	a.wheelView(c, pal)
 	// A preview that showed no more fades in anew next time.
 	if !a.previewShown {

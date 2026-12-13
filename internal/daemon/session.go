@@ -30,6 +30,11 @@ const (
 // spinner line can go between two redraws.
 const idleHold = 700 * time.Millisecond
 
+// pendingPromptTitleTTL bounds how long a post-/clear pending-session title
+// stays eligible for retention and how long a prompt submitted right after a
+// blank submit (e.g. Tab-completed /clear) can be adopted on SessionStart.
+const pendingPromptTitleTTL = 5 * time.Second
+
 // pane is a shell the daemon keeps running in a pseudo-terminal, with a
 // terminal emulator of its own (libghostty-vt, headless) that keeps its
 // screen and scrollback for the clients that attach later; or a browser
@@ -104,10 +109,17 @@ type pane struct {
 	// framing tells that frames for the clients are due, after output.
 	framing bool
 
-	prompt         promptTitleTracker
-	agentTitleKind uint8
-	titleCheckedAt time.Time
-	userInputSeen  bool
+	prompt                    promptTitleTracker
+	agentTitleKind            uint8
+	promptResetPending        bool
+	promptTitlePendingSession bool
+	promptTitlePendingAt      time.Time
+	lastPromptTitle           string
+	lastPromptAt              time.Time
+	lastSubmitNoTitle         bool
+	promptAfterBlankSubmit    bool
+	titleCheckedAt            time.Time
+	userInputSeen             bool
 }
 
 // headless connects the daemon's emulator to the program: it reads
@@ -677,6 +689,13 @@ func (s *pane) tick(now time.Time) bool {
 func (s *pane) resetAgentTitleLocked() bool {
 	s.prompt.reset()
 	s.titleCheckedAt = time.Time{}
+	s.promptResetPending = false
+	s.promptTitlePendingSession = false
+	s.promptTitlePendingAt = time.Time{}
+	s.lastPromptTitle = ""
+	s.lastPromptAt = time.Time{}
+	s.lastSubmitNoTitle = false
+	s.promptAfterBlankSubmit = false
 	if s.info.AgentTitle == "" && s.agentTitleKind == agentTitleNone {
 		return false
 	}
@@ -716,6 +735,11 @@ func (s *pane) syncAgentTitle(agent, id string) bool {
 	}
 	s.info.AgentTitle = title
 	s.agentTitleKind = agentTitleTranscript
+	s.promptResetPending = false
+	s.promptTitlePendingSession = false
+	s.promptTitlePendingAt = time.Time{}
+	s.lastSubmitNoTitle = false
+	s.promptAfterBlankSubmit = false
 	return true
 }
 
@@ -802,19 +826,60 @@ func (s *pane) input(p []byte) error {
 	wasWaiting := s.info.Status == proto.Waiting
 	if wasWaiting {
 		s.prompt.reset()
+		s.promptResetPending = false
+		s.promptTitlePendingSession = false
+		s.promptTitlePendingAt = time.Time{}
+		s.lastPromptTitle = ""
+		s.lastPromptAt = time.Time{}
+		s.lastSubmitNoTitle = false
+		s.promptAfterBlankSubmit = false
 	} else if s.info.Agent != "" && len(p) > 0 {
+		beforeSubmits := s.prompt.submits
 		switch ev, title := s.prompt.feed(p); ev {
 		case promptReset:
+			s.promptResetPending = true
+			s.promptTitlePendingSession = false
+			s.promptTitlePendingAt = time.Time{}
+			s.lastPromptTitle = ""
+			s.lastPromptAt = time.Time{}
+			s.lastSubmitNoTitle = false
+			s.promptAfterBlankSubmit = false
 			if s.agentTitleKind == agentTitlePrompt && s.info.AgentTitle != "" {
 				s.info.AgentTitle = ""
 				s.agentTitleKind = agentTitleNone
 				changed = true
 			}
 		case promptTitle:
-			if s.info.AgentTitle == "" && title != "" {
-				s.info.AgentTitle = title
-				s.agentTitleKind = agentTitlePrompt
-				changed = true
+			if title != "" {
+				now := time.Now()
+				s.lastPromptTitle = title
+				s.lastPromptAt = now
+				s.promptAfterBlankSubmit = s.lastSubmitNoTitle
+				s.lastSubmitNoTitle = false
+				if s.info.AgentTitle == "" {
+					s.info.AgentTitle = title
+					s.agentTitleKind = agentTitlePrompt
+					s.promptTitlePendingSession = s.promptResetPending || s.info.AgentSession == nil
+					if s.promptTitlePendingSession {
+						s.promptTitlePendingAt = now
+					} else {
+						s.promptTitlePendingAt = time.Time{}
+					}
+					changed = true
+				} else {
+					s.promptTitlePendingSession = false
+					s.promptTitlePendingAt = time.Time{}
+				}
+				s.promptResetPending = false
+			}
+		default:
+			if s.prompt.submits != beforeSubmits {
+				s.lastPromptTitle = ""
+				s.lastPromptAt = time.Time{}
+				s.promptAfterBlankSubmit = false
+				s.lastSubmitNoTitle = true
+				s.promptTitlePendingSession = false
+				s.promptTitlePendingAt = time.Time{}
 			}
 		}
 	}

@@ -38,6 +38,7 @@ func (d *Daemon) handoff(p proto.HandoffParams) (proto.Session, error) {
 	}
 	src, srcPane, ok := handoffSourceOf(s)
 	sid, project, name := s.id, s.project, s.name
+	projDir := d.projectDirLocked(project)
 	var prevSeq int
 	hadHandoff := s.handoff != nil
 	if hadHandoff {
@@ -103,7 +104,7 @@ func (d *Daemon) handoff(p proto.HandoffParams) (proto.Session, error) {
 		Git:              gitSum,
 		CreatedAt:        time.Now(),
 	})
-	docPath, err := writeHandoffDoc(d.dir, docContent)
+	docPath, err := writeHandoffDoc(d.docDir(projDir, src.dir, "handoffs"), docContent)
 	if err != nil {
 		return proto.Session{}, fmt.Errorf("writing handoff document: %w", err)
 	}
@@ -486,4 +487,53 @@ func hasEnabledAntigravityKeroHook(file string) bool {
 		}
 	}
 	return false
+}
+
+func (d *Daemon) projectDirLocked(projectID string) string {
+	if projectID == "" {
+		return ""
+	}
+	for _, pr := range d.projects {
+		if pr.ID == projectID {
+			return pr.Dir
+		}
+	}
+	return ""
+}
+
+func isExistingDir(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	st, err := os.Stat(dir)
+	return err == nil && st.IsDir()
+}
+
+func dirWithin(path, root string) bool {
+	if proto.Within(path, root) {
+		return true
+	}
+	rp, err1 := filepath.EvalSymlinks(path)
+	rr, err2 := filepath.EvalSymlinks(root)
+	return err1 == nil && err2 == nil && proto.Within(rp, rr)
+}
+
+// docDir resolves where handoff/review documents for a session are stored:
+// <projectDir>/.tmp/<sub> (or <workDir>/.tmp/<sub> when workDir is outside the
+// project or the project directory is unavailable), falling back to
+// <daemonDir>/<sub> if neither directory exists.
+func (d *Daemon) docDir(projDir, workDir, sub string) string {
+	base := ""
+	switch {
+	case isExistingDir(projDir) && (workDir == "" || dirWithin(workDir, projDir)):
+		base = projDir
+	case isExistingDir(workDir):
+		base = workDir
+	case isExistingDir(projDir):
+		base = projDir
+	}
+	if base != "" {
+		return filepath.Join(base, ".tmp", sub)
+	}
+	return filepath.Join(d.dir, sub)
 }

@@ -57,8 +57,8 @@ func TestHandoff(t *testing.T) {
 		sSame.Handoff.FromAgent != "codex" || sSame.Handoff.ToAgent != "codex" || sSame.Handoff.FromTitle != "fix-login" {
 		t.Fatalf("same-agent handoff metadata = %+v", sSame.Handoff)
 	}
-	if sSame.Handoff.Doc == "" || !strings.HasPrefix(sSame.Handoff.Doc, filepath.Join(d.dir, "handoffs")) {
-		t.Fatalf("handoff doc path %q not in daemon dir", sSame.Handoff.Doc)
+	if sSame.Handoff.Doc == "" || !strings.HasPrefix(sSame.Handoff.Doc, filepath.Join(dir, ".tmp", "handoffs")) {
+		t.Fatalf("handoff doc path %q not in project .tmp/handoffs dir", sSame.Handoff.Doc)
 	}
 	docBytes, err := os.ReadFile(sSame.Handoff.Doc)
 	if err != nil {
@@ -836,5 +836,35 @@ func TestHandoffDistillFromPane(t *testing.T) {
 	pn.mu.Unlock()
 	if title != "" {
 		t.Fatalf("distillFromPane polluted AgentTitle: %q", title)
+	}
+}
+
+func TestDocDirResolution(t *testing.T) {
+	d := testDaemon(t)
+	projDir := d.projects[0].Dir
+	subDir := filepath.Join(projDir, "sub", "pkg")
+	if err := os.MkdirAll(subDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outsideDir := t.TempDir()
+	missingDir := filepath.Join(t.TempDir(), "missing")
+
+	if got, want := d.docDir(projDir, projDir, "handoffs"), filepath.Join(projDir, ".tmp", "handoffs"); got != want {
+		t.Errorf("project dir = %q, want %q", got, want)
+	}
+	if got, want := d.docDir(projDir, projDir, "reviews"), filepath.Join(projDir, ".tmp", "reviews"); got != want {
+		t.Errorf("project reviews dir = %q, want %q", got, want)
+	}
+	if got, want := d.docDir(projDir, subDir, "handoffs"), filepath.Join(projDir, ".tmp", "handoffs"); got != want {
+		t.Errorf("subdir workDir = %q, want %q", got, want)
+	}
+	if got, want := d.docDir(projDir, outsideDir, "handoffs"), filepath.Join(outsideDir, ".tmp", "handoffs"); got != want {
+		t.Errorf("outside workDir = %q, want %q", got, want)
+	}
+	if got, want := d.docDir(missingDir, missingDir, "handoffs"), filepath.Join(d.dir, "handoffs"); got != want {
+		t.Errorf("missing fallback = %q, want %q", got, want)
+	}
+	if got, want := d.docDir("", "", "reviews"), filepath.Join(d.dir, "reviews"); got != want {
+		t.Errorf("empty fallback = %q, want %q", got, want)
 	}
 }

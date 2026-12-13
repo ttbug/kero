@@ -16,6 +16,7 @@ import (
 // session is a row of the sidebar: a task's panes, in a layout. d.mu
 // guards its fields.
 type session struct {
+	reviewSending     bool // guarded by d.mu, never persisted
 	id, project, name string
 	agentNamed        bool // name is an agent's (proto.Session.AgentNamed)
 	created           int64

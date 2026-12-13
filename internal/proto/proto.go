@@ -381,26 +381,46 @@ func (h *HandoffInfo) Clone() *HandoffInfo {
 
 // ReviewInfo describes an independent review session or transient parent state.
 type ReviewInfo struct {
-	Parent      string `json:"parent,omitempty"`
-	Mode        string `json:"mode,omitempty"`
-	Doc         string `json:"doc,omitempty"`
-	PlanDoc     string `json:"planDoc,omitempty"`
-	Silent      bool   `json:"silent,omitempty"`
-	Scope       string `json:"scope,omitempty"`
-	SourceAgent string `json:"sourceAgent,omitempty"`
-	TargetAgent string `json:"targetAgent,omitempty"`
-	SourceTitle string `json:"sourceTitle,omitempty"`
-	Pending     bool   `json:"pending,omitempty"`
-	CustomName  bool   `json:"customName,omitempty"`
-	SentBack    bool   `json:"sentBack,omitempty"`
+	ReviewRound          string   `json:"reviewRound,omitempty"`
+	ReviewerSessionID    string   `json:"reviewerSessionID,omitempty"`
+	FixDoc               string   `json:"fixDoc,omitempty"`
+	SourcePaneID         string   `json:"sourcePaneID,omitempty"`
+	SourceAgentSessionID string   `json:"sourceAgentSessionID,omitempty"`
+	SourceDir            string   `json:"sourceDir,omitempty"`
+	ReviewPaneID         string   `json:"reviewPaneID,omitempty"`
+	SentPlans            []string `json:"sentPlans,omitempty"`
+	Parent               string   `json:"parent,omitempty"`
+	Mode                 string   `json:"mode,omitempty"`
+	Doc                  string   `json:"doc,omitempty"`
+	PlanDoc              string   `json:"planDoc,omitempty"`
+	Silent               bool     `json:"silent,omitempty"`
+	Scope                string   `json:"scope,omitempty"`
+	SourceAgent          string   `json:"sourceAgent,omitempty"`
+	TargetAgent          string   `json:"targetAgent,omitempty"`
+	SourceTitle          string   `json:"sourceTitle,omitempty"`
+	Pending              bool     `json:"pending,omitempty"`
+	CustomName           bool     `json:"customName,omitempty"`
+	SentBack             bool     `json:"sentBack,omitempty"`
 }
 
-// Clone returns a shallow copy of r, or nil if r is nil.
+// MatchesSource verifies the original pane independently of session focus.
+func (r *ReviewInfo) MatchesSource(p *Pane) bool {
+	if p == nil || p.ID != r.SourcePaneID || p.Status == Exited || p.Agent == "" || p.Agent != r.SourceAgent || p.WorkDir() != r.SourceDir {
+		return false
+	}
+	if p.AgentSession == nil {
+		return r.SourceAgentSessionID == ""
+	}
+	return p.AgentSession.Agent == r.SourceAgent && p.AgentSession.ID == r.SourceAgentSessionID
+}
+
+// Clone returns an independent copy of r, or nil if r is nil.
 func (r *ReviewInfo) Clone() *ReviewInfo {
 	if r == nil {
 		return nil
 	}
 	cp := *r
+	cp.SentPlans = append([]string(nil), r.SentPlans...)
 	return &cp
 }
 
@@ -1171,17 +1191,31 @@ type (
 	}
 	// ReviewPlanResult returns the path and extraction status for a review plan.
 	ReviewPlanResult struct {
-		Path  string `json:"path"`
-		Fresh bool   `json:"fresh,omitempty"`
-		Mode  string `json:"mode,omitempty"`
+		Verdict string        `json:"verdict,omitempty"`
+		Issues  []ReviewIssue `json:"issues,omitempty"`
+		Path    string        `json:"path"`
+		Fresh   bool          `json:"fresh,omitempty"`
+		Mode    string        `json:"mode,omitempty"`
+	}
+	ReviewIssue struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+		Title  string `json:"title"`
+		Detail string `json:"detail"`
+	}
+	ReviewRecheckParams struct {
+		ID      string `json:"id"`
+		PlanDoc string `json:"planDoc"`
 	}
 	// ReviewSendBackParams sends the review plan of review session ID back to its parent session.
 	ReviewSendBackParams struct {
-		ID          string `json:"id"`
-		Note        string `json:"note,omitempty"`
-		FallbackNew bool   `json:"fallbackNew,omitempty"`
-		Cols        int    `json:"cols,omitempty"`
-		Rows        int    `json:"rows,omitempty"`
+		IssueIDs    []string `json:"issueIDs"`
+		PlanDoc     string   `json:"planDoc"`
+		ID          string   `json:"id"`
+		Note        string   `json:"note,omitempty"`
+		FallbackNew bool     `json:"fallbackNew,omitempty"`
+		Cols        int      `json:"cols,omitempty"`
+		Rows        int      `json:"rows,omitempty"`
 	}
 	// ReviewSendBackResult reports which session received the fix plan.
 	ReviewSendBackResult struct {

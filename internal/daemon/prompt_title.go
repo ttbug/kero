@@ -43,6 +43,7 @@ type promptTitleTracker struct {
 	csiBuf     []byte
 	inPaste    bool
 	unreliable bool
+	submits    uint64
 }
 
 func (t *promptTitleTracker) reset() {
@@ -287,6 +288,7 @@ func (t *promptTitleTracker) handleCSI(seq string, final byte) (promptEvent, str
 }
 
 func (t *promptTitleTracker) submit() (promptEvent, string) {
+	t.submits++
 	raw := string(t.runes)
 	unreliable := t.unreliable
 	t.runes = t.runes[:0]

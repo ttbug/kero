@@ -151,6 +151,7 @@ type App struct {
 	wtAsk            *worktreeAsk
 	handoffAsk       *handoffDialog
 	reviewAsk        *reviewDialog
+	reviewPreview    reviewReport
 	contextDismissed map[string]contextWarningKey
 	wheel            *wheelState
 	// endedAll shows all of the sidebar's Ended; skillMissing tells, as
