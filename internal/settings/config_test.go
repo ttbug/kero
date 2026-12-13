@@ -909,3 +909,26 @@ func TestSaveRefusesAValueWithALineBreak(t *testing.T) {
 		t.Errorf("the environment = %q, want none", back.Env)
 	}
 }
+
+func TestPromoteActiveProject(t *testing.T) {
+	if !Default().PromoteActiveProject {
+		t.Fatal("PromoteActiveProject should default to true")
+	}
+	s, probs := parse("promote-active-project = false\n")
+	if s.PromoteActiveProject || len(probs) != 0 {
+		t.Fatalf("parse false: PromoteActiveProject=%v, probs=%q", s.PromoteActiveProject, probs)
+	}
+	out := format(s, "")
+	if !strings.Contains(out, "promote-active-project = false\n") {
+		t.Fatalf("format false:\n%s", out)
+	}
+	back, probs := parse(out)
+	if back.PromoteActiveProject || len(probs) != 0 {
+		t.Fatalf("round-trip false: PromoteActiveProject=%v, probs=%q", back.PromoteActiveProject, probs)
+	}
+
+	bad, probs := parse("promote-active-project = maybe\n")
+	if !bad.PromoteActiveProject || len(probs) == 0 {
+		t.Fatalf("invalid bool: PromoteActiveProject=%v, probs=%q", bad.PromoteActiveProject, probs)
+	}
+}

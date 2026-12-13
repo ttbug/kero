@@ -24,21 +24,22 @@ import (
 // choice of its own: Load fills defaults in.
 type Settings struct {
 	// General
-	NewSessionDir     string `json:"newSessionDir"`     // "current", "project", "home" or "custom", NewSessionPath
-	NewSessionPath    string `json:"newSessionPath"`    // the folder new sessions start in when NewSessionDir is "custom", as ~/… or absolute
-	SessionName       string `json:"sessionName"`       // what names an unnamed session: proto.NameFocused, NameLead or NameFolder
-	SidebarRows       string `json:"sidebarRows"`       // "compact", program and session name; "detailed" adds status details
-	SidebarCount      bool   `json:"sidebarCount"`      // a project's header shows how many sessions it holds
-	FocusFollowsMouse bool   `json:"focusFollowsMouse"` // a pane the pointer enters takes the focus
-	ConfirmClose      bool   `json:"confirmClose"`      // before closing a pane a program runs in
-	RestoreSessions   bool   `json:"restoreSessions"`   // after kerod restarts, as after a reboot
-	ResumeAgents      bool   `json:"resumeAgents"`      // as it restores sessions: the agents' own
-	SessionHistory    bool   `json:"sessionHistory"`    // the sidebar lists the agents' ended conversations
-	QuitConfirm       bool   `json:"quitConfirm"`       // tell, the first time, that quitting keeps sessions
-	QuitEndsSessions  bool   `json:"quitEndsSessions"`  // quitting ends this machine's sessions and kerod, as Quit and End All does
-	AppIcon           string `json:"appIcon"`           // macOS: AppIcons; elsewhere the icon is always in the notification area
-	KeepAwake         string `json:"keepAwake"`         // one of KeepAwakeModes: while the computer is kept from sleeping
-	KeepDisplayOn     bool   `json:"keepDisplayOn"`     // while it is, its display stays on too: macOS and Windows
+	NewSessionDir        string `json:"newSessionDir"`        // "current", "project", "home" or "custom", NewSessionPath
+	NewSessionPath       string `json:"newSessionPath"`       // the folder new sessions start in when NewSessionDir is "custom", as ~/… or absolute
+	SessionName          string `json:"sessionName"`          // what names an unnamed session: proto.NameFocused, NameLead or NameFolder
+	SidebarRows          string `json:"sidebarRows"`          // "compact", program and session name; "detailed" adds status details
+	SidebarCount         bool   `json:"sidebarCount"`         // a project's header shows how many sessions it holds
+	PromoteActiveProject bool   `json:"promoteActiveProject"` // move a session's project to the top of the sidebar when creating a session or typing in it
+	FocusFollowsMouse    bool   `json:"focusFollowsMouse"`    // a pane the pointer enters takes the focus
+	ConfirmClose         bool   `json:"confirmClose"`         // before closing a pane a program runs in
+	RestoreSessions      bool   `json:"restoreSessions"`      // after kerod restarts, as after a reboot
+	ResumeAgents         bool   `json:"resumeAgents"`         // as it restores sessions: the agents' own
+	SessionHistory       bool   `json:"sessionHistory"`       // the sidebar lists the agents' ended conversations
+	QuitConfirm          bool   `json:"quitConfirm"`          // tell, the first time, that quitting keeps sessions
+	QuitEndsSessions     bool   `json:"quitEndsSessions"`     // quitting ends this machine's sessions and kerod, as Quit and End All does
+	AppIcon              string `json:"appIcon"`              // macOS: AppIcons; elsewhere the icon is always in the notification area
+	KeepAwake            string `json:"keepAwake"`            // one of KeepAwakeModes: while the computer is kept from sleeping
+	KeepDisplayOn        bool   `json:"keepDisplayOn"`        // while it is, its display stays on too: macOS and Windows
 
 	// Appearance
 	Appearance string `json:"appearance"` // "system", "light" or "dark"
@@ -156,48 +157,49 @@ func (s *Settings) Host(name string) *Host {
 // Default returns the settings of a new install.
 func Default() Settings {
 	return Settings{
-		NewSessionDir:   "current",
-		SessionName:     proto.NameFocused,
-		SidebarRows:     "compact",
-		SidebarCount:    true,
-		ConfirmClose:    true,
-		RestoreSessions: true,
-		ResumeAgents:    true,
-		QuitConfirm:     true,
-		AppIcon:         "dock-and-menubar",
-		KeepAwake:       "off",
-		Appearance:      "system",
-		Language:        "system",
-		Vibrancy:        true,
-		DimUnfocused:    true,
-		FontSize:        13,
-		LineHeight:      1.22,
-		CellWidth:       1,
-		FontWeight:      400,
-		Ligatures:       true,
-		FontZoom:        true,
-		MinContrast:     3,
-		PaddingColor:    "extend",
-		Cursor:          "block",
-		CursorBlink:     true,
-		LightTheme:      "paper",
-		DarkTheme:       "paper",
-		Clipboard:       "ask",
-		RightClick:      "menu",
-		ScrollPrecision: 1,
-		ScrollDiscrete:  3,
-		Scrollback:      4,
-		ImageLimit:      64,
-		NotifyWaiting:   true,
-		NotifyDone:      true,
-		NotifyFailed:    true,
-		DockBadge:       DockBadgeWaiting,
-		RemoteControl:   true,
-		GitStatus:       true,
-		DiffLayout:      "auto",
-		WorktreeBase:    "default",
-		BlockAds:        true,
-		AdLists:         slices.Clone(adblock.DefaultLists),
+		NewSessionDir:        "current",
+		SessionName:          proto.NameFocused,
+		SidebarRows:          "compact",
+		SidebarCount:         true,
+		PromoteActiveProject: true,
+		ConfirmClose:         true,
+		RestoreSessions:      true,
+		ResumeAgents:         true,
+		QuitConfirm:          true,
+		AppIcon:              "dock-and-menubar",
+		KeepAwake:            "off",
+		Appearance:           "system",
+		Language:             "system",
+		Vibrancy:             true,
+		DimUnfocused:         true,
+		FontSize:             13,
+		LineHeight:           1.22,
+		CellWidth:            1,
+		FontWeight:           400,
+		Ligatures:            true,
+		FontZoom:             true,
+		MinContrast:          3,
+		PaddingColor:         "extend",
+		Cursor:               "block",
+		CursorBlink:          true,
+		LightTheme:           "paper",
+		DarkTheme:            "paper",
+		Clipboard:            "ask",
+		RightClick:           "menu",
+		ScrollPrecision:      1,
+		ScrollDiscrete:       3,
+		Scrollback:           4,
+		ImageLimit:           64,
+		NotifyWaiting:        true,
+		NotifyDone:           true,
+		NotifyFailed:         true,
+		DockBadge:            DockBadgeWaiting,
+		RemoteControl:        true,
+		GitStatus:            true,
+		DiffLayout:           "auto",
+		WorktreeBase:         "default",
+		BlockAds:             true,
+		AdLists:              slices.Clone(adblock.DefaultLists),
 	}
 }
 

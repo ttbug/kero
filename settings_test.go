@@ -923,3 +923,46 @@ func TestSettingsSaveFailureIsSaidInTheSettingsWindow(t *testing.T) {
 		t.Errorf("the setting could not be saved, and the Settings window said nothing: %q", tt.Texts())
 	}
 }
+
+func TestPromoteActiveProjectSetting(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		name := map[bool]string{false: "light", true: "dark"}[dark]
+		t.Run(name, func(t *testing.T) {
+			a := testApp(t)
+			a.ss.draft = map[string]string{}
+			a.ss.page = "general"
+			tt := ui.NewTester(a.settingsView, 820, 900)
+			tt.SetDark(dark)
+			tt.Frame()
+			if !tt.HasText("Move active project to top") {
+				t.Fatalf("setting missing on general page; texts %q", tt.Texts())
+			}
+			shot(t, tt, "settings-promote-active-project-"+name)
+			if !a.set.PromoteActiveProject {
+				t.Fatal("PromoteActiveProject should start enabled")
+			}
+		})
+	}
+
+	a := testApp(t)
+	a.ss.draft = map[string]string{}
+	a.ss.page = "general"
+	tt := ui.NewTester(a.settingsView, 820, 900)
+	tt.Frame()
+	r, ok := tt.Find(locales.SetPromoteActiveProject())
+	if !ok {
+		t.Fatalf("no row %q", locales.SetPromoteActiveProject())
+	}
+	tt.ClickAt(752, r.Y+r.H/2)
+	tt.Frame()
+	tt.Frame()
+	if a.set.PromoteActiveProject {
+		t.Error("clicking switch did not toggle PromoteActiveProject off")
+	}
+
+	a.ss.query = "promote-active-project"
+	tt.Frame()
+	if a.ss.page != "general" || !searchHits[locales.SetPromoteActiveProject()] {
+		t.Errorf("search promote-active-project: page=%s hits=%v", a.ss.page, searchHits)
+	}
+}
