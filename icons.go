@@ -75,6 +75,11 @@ var (
 	reviewPlanIcon   = icon(`<path d="M4.2 2.2h5.1l2.5 2.5v9.1a1 1 0 0 1-1 1H4.2a1 1 0 0 1-1-1V3.2a1 1 0 0 1 1-1z"/><path d="M9.2 2.2v2.6h2.6"/><path d="M5.4 7.7h5.2M5.4 10.3h5.2M5.4 12.8h3.4"/>`)
 	markdownIcon     = icon(`<rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="M3.8 10.2V5.8l2 2.4 2-2.4v4.4M10.8 5.8v4.2m0 0-1.4-1.4m1.4 1.4 1.4-1.4"/>`)
 	wheelIcon        = icon(`<circle cx="8" cy="8" r="5.2" stroke-width="1.45"/><circle cx="8" cy="8" r="2.0" fill="currentColor" stroke="none"/>`)
+	sparklesIcon     = glyph("f7-sparkles")
+	atmoRainIcon     = icon(`<path d="M4.2 8.8a2.7 2.7 0 0 1 .4-5.3 3.5 3.5 0 0 1 6.7.8 2.3 2.3 0 0 1-.1 4.5H4.2z"/><path d="M5.2 11.2l-1 2.2M8.2 11.2l-1 2.2M11.2 11.2l-1 2.2"/>`)
+	atmoSnowIcon     = icon(`<path d="M8 2.2v11.6M3 5.1l10 5.8M13 5.1L3 10.9"/><path d="M6.8 3.3L8 4.4l1.2-1.1M6.8 12.7L8 11.6l1.2 1.1"/>`)
+	atmoStarfallIcon = icon(`<path d="M13 3L7.8 8.2"/><path d="M11 2.5L7 6.5" stroke-width="1"/><path d="M13.5 5L9.5 9" stroke-width="1"/><path d="M5 8.8l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z"/>`)
+	atmoFireflyIcon  = icon(`<circle cx="5.2" cy="10.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="10.8" cy="6.2" r="1.6" fill="currentColor" stroke="none"/><circle cx="10.8" cy="6.2" r="3.4" stroke-width="1"/><circle cx="8.2" cy="12.2" r="1" fill="currentColor" stroke="none"/>`)
 )
 
 // programIcons are the logos of programs a pane may run, by the name kerod

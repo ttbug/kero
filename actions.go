@@ -121,6 +121,12 @@ func (a *App) run(id string, args map[string]string) {
 		a.zoom(0, true)
 	case "theme.toggle":
 		a.toggleDark()
+	case "atmosphere.cycle":
+		a.cycleAtmosphere()
+	case "atmosphere.static":
+		a.toggleAtmosphereStatic()
+	case "atmosphere.easterEgg":
+		a.triggerAtmosphereEasterEgg()
 	case quickAction:
 		a.toggleQuick()
 	}
@@ -212,45 +218,48 @@ func (a *App) menuWindow(m *mygo.Menu, win *mygo.Window) {
 // actionTitles are the actions' titles in the language the app shows;
 // an Action's Title stays English, for `kero actions`.
 var actionTitles = map[string]func() string{
-	"settings.open":       locales.ActionSettings,
-	"cli.install":         locales.ActionInstallCli,
-	"app.quitAll":         locales.ActionQuitAll,
-	"session.new":         locales.ActionNewSession,
-	"session.newHome":     locales.ActionNewSessionHome,
-	"session.newWorktree": locales.ActionNewSessionWorktree,
-	"project.open":        locales.ActionOpenProject,
-	"palette.open":        locales.ActionGoToSession,
-	"conversation.resume": locales.ActionResumeConversation,
-	"session.attention":   locales.ActionJumpToAttention,
-	"session.next":        locales.ActionNextSession,
-	"session.previous":    locales.ActionPreviousSession,
-	"session.rename":      locales.ActionRenameSession,
-	"pane.restart":        locales.ActionRestartPane,
-	"pane.close":          locales.ActionClose,
-	"session.close":       locales.ActionCloseSession,
-	"find.open":           locales.ActionFind,
-	"find.next":           locales.ActionFindNext,
-	"find.previous":       locales.ActionFindPrevious,
-	"pane.split.right":    locales.ActionSplitRight,
-	"pane.split.down":     locales.ActionSplitDown,
-	"pane.browser":        locales.ActionNewBrowser,
-	"browser.address":     locales.ActionOpenLocation,
-	"pane.zoom":           locales.ActionZoomPane,
-	"pane.next":           locales.ActionNextPane,
-	"pane.previous":       locales.ActionPreviousPane,
-	"pane.left":           locales.ActionPaneLeft,
-	"pane.right":          locales.ActionPaneRight,
-	"pane.up":             locales.ActionPaneAbove,
-	"pane.down":           locales.ActionPaneBelow,
-	"sidebar.toggle":      locales.ActionToggleSidebar,
-	"changes.toggle":      locales.ActionToggleChanges,
-	"files.toggle":        locales.ActionToggleFiles,
-	"rightSidebar.toggle": locales.ActionToggleRightSidebar,
-	"text.bigger":         locales.ActionBigger,
-	"text.smaller":        locales.ActionSmaller,
-	"text.reset":          locales.ActionActualSize,
-	"theme.toggle":        locales.ActionToggleDarkMode,
-	quickAction:           locales.ActionQuickTerminal,
+	"settings.open":        locales.ActionSettings,
+	"cli.install":          locales.ActionInstallCli,
+	"app.quitAll":          locales.ActionQuitAll,
+	"session.new":          locales.ActionNewSession,
+	"session.newHome":      locales.ActionNewSessionHome,
+	"session.newWorktree":  locales.ActionNewSessionWorktree,
+	"project.open":         locales.ActionOpenProject,
+	"palette.open":         locales.ActionGoToSession,
+	"conversation.resume":  locales.ActionResumeConversation,
+	"session.attention":    locales.ActionJumpToAttention,
+	"session.next":         locales.ActionNextSession,
+	"session.previous":     locales.ActionPreviousSession,
+	"session.rename":       locales.ActionRenameSession,
+	"pane.restart":         locales.ActionRestartPane,
+	"pane.close":           locales.ActionClose,
+	"session.close":        locales.ActionCloseSession,
+	"find.open":            locales.ActionFind,
+	"find.next":            locales.ActionFindNext,
+	"find.previous":        locales.ActionFindPrevious,
+	"pane.split.right":     locales.ActionSplitRight,
+	"pane.split.down":      locales.ActionSplitDown,
+	"pane.browser":         locales.ActionNewBrowser,
+	"browser.address":      locales.ActionOpenLocation,
+	"pane.zoom":            locales.ActionZoomPane,
+	"pane.next":            locales.ActionNextPane,
+	"pane.previous":        locales.ActionPreviousPane,
+	"pane.left":            locales.ActionPaneLeft,
+	"pane.right":           locales.ActionPaneRight,
+	"pane.up":              locales.ActionPaneAbove,
+	"pane.down":            locales.ActionPaneBelow,
+	"sidebar.toggle":       locales.ActionToggleSidebar,
+	"changes.toggle":       locales.ActionToggleChanges,
+	"files.toggle":         locales.ActionToggleFiles,
+	"rightSidebar.toggle":  locales.ActionToggleRightSidebar,
+	"text.bigger":          locales.ActionBigger,
+	"text.smaller":         locales.ActionSmaller,
+	"text.reset":           locales.ActionActualSize,
+	"theme.toggle":         locales.ActionToggleDarkMode,
+	"atmosphere.cycle":     locales.ActionAtmosphereCycle,
+	"atmosphere.static":    locales.ActionAtmosphereStatic,
+	"atmosphere.easterEgg": locales.ActionAtmosphereEasterEgg,
+	quickAction:            locales.ActionQuickTerminal,
 }
 
 // actionTitle is an action's title as the menus, the palette and
@@ -301,7 +310,7 @@ func (a *App) menu() *mygo.Menu {
 			{Label: locales.MenuQuit(), Accelerator: quitKeys, ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { a.quit() }},
 			a.item("app.quitAll")}}
 	}
-	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.toggle"}, []string{quickAction}),
+	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.toggle", "atmosphere.cycle", "atmosphere.static", "atmosphere.easterEgg"}, []string{quickAction}),
 		mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleToggleFullScreen}, &mygo.MenuItem{Role: mygo.RoleToggleDevTools})
 	return mygo.NewMenu([]*mygo.MenuItem{
 		kero,

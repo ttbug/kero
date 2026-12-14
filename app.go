@@ -22,6 +22,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/actions"
+	"kero/internal/atmosphere"
+	"kero/internal/atmosphere/scenes"
 	"kero/internal/client"
 	"kero/internal/proto"
 	"kero/internal/settings"
@@ -183,11 +185,13 @@ type App struct {
 	// from is the host whose program asked for the action being run (kero
 	// do), nil for the user's.
 	from       *host
-	picker     folderPicker    // the folders of a host, to open a project in
-	side       sideState       // the side panel, beside a session's panes
-	quick      quickTerm       // the terminal the global shortcut drops down
-	overview   overviewState   // Mission Control tiled session overview
-	docPreview docPreviewState // floating Markdown preview window
+	picker     folderPicker           // the folders of a host, to open a project in
+	side       sideState              // the side panel, beside a session's panes
+	quick      quickTerm              // the terminal the global shortcut drops down
+	overview   overviewState          // Mission Control tiled session overview
+	docPreview docPreviewState        // floating Markdown preview window
+	atmo       *atmosphere.Controller // ambient backdrop & particle controller
+	atmoMenu   bool                   // footer atmosphere quick popover open
 }
 
 // confirmation is a question the app asks before something it cannot undo.
@@ -207,7 +211,8 @@ type confirmation struct {
 
 func newApp() *App {
 	a := &App{terms: map[string]*termEntry{}, webs: map[string]*webEntry{}, statuses: map[string]proto.Status{}, active: true, focused: true,
-		refs: map[string]*ui.Handle{}, focus: map[string]string{}, arrived: map[string]bool{}}
+		refs: map[string]*ui.Handle{}, focus: map[string]string{}, arrived: map[string]bool{},
+		atmo: atmosphere.NewController(scenes.New)}
 	a.loadPrefs()
 	a.loadBackup()
 	a.set = settings.Load()

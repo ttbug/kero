@@ -742,6 +742,34 @@ func (a *App) appearancePage(c *ui.Context, pal *palette) {
 			toggle(c.Key("vibrancy"), &s.Vibrancy, pal)
 		})
 	})
+	settingsGroup(c, pal, locales.SetAtmosphereGroup(), locales.SetAtmosphereGroupDetail(), func() {
+		settingRow(c, pal, locales.SetAtmosphere(), locales.SetAtmosphereDetail(), func() {
+			popup(c, "atmosphere", &s.Atmosphere, settings.AtmospherePresets, atmospherePresetName, 200, pal)
+		})
+		if s.Atmosphere != "off" {
+			settingRow(c, pal, locales.SetAtmosphereIntensity(), locales.SetAtmosphereIntensityDetail(), func() {
+				v := float64(a.atmosphereConfig(c).ClampedIntensity())
+				slider(c, "atmo-intensity", &v, 0.1, 1.0, 160, pal).OnChange(func() {
+					a.set.AtmosphereIntensity = float32(math.Round(v*20) / 20)
+				})
+				ui.Textf(c, "%d%%", int(math.Round(v*100))).FontSize(12.5).FontFeatures("tnum").TextColor(pal.textMuted).Width(36)
+			})
+			settingRow(c, pal, locales.SetAtmosphereStatic(), locales.SetAtmosphereStaticDetail(), func() {
+				toggle(c.Key("atmo-static"), &s.AtmosphereStatic, pal)
+			})
+			eggDetail := ""
+			if c.Preferences().ReduceMotion {
+				eggDetail = locales.SetAtmosphereReduceMotion()
+			}
+			settingRow(c, pal, locales.SetAtmosphereInteractive(), eggDetail, func() {
+				if c.Preferences().ReduceMotion {
+					ui.Text(c, "0 fps").FontSize(12.5).TextColor(pal.textFaint)
+				} else if button(c, "atmo-egg", atmosphereEasterEggLabel(s.Atmosphere), "", false, pal) {
+					a.triggerAtmosphereEasterEgg()
+				}
+			})
+		}
+	})
 	ui.Column(c).Gap(8).Children(func() {
 		groupTitle(c, pal, locales.SetBackground())
 		// A theme for each appearance: the tiles of one show its colors.

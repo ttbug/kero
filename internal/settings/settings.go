@@ -42,9 +42,12 @@ type Settings struct {
 	KeepDisplayOn        bool   `json:"keepDisplayOn"`        // while it is, its display stays on too: macOS and Windows
 
 	// Appearance
-	Appearance string `json:"appearance"` // "system", "light" or "dark"
-	Language   string `json:"language"`   // "system", or one of Languages
-	Vibrancy   bool   `json:"vibrancy"`   // the window's material under the wash
+	Appearance          string  `json:"appearance"`          // "system", "light" or "dark"
+	Language            string  `json:"language"`            // "system", or one of Languages
+	Vibrancy            bool    `json:"vibrancy"`            // the window's material under the wash
+	Atmosphere          string  `json:"atmosphere"`          // one of AtmospherePresets
+	AtmosphereIntensity float32 `json:"atmosphereIntensity"` // 0.1 to 1.0
+	AtmosphereStatic    bool    `json:"atmosphereStatic"`    // 0 fps static eco mode
 
 	// Terminal
 	FontFamily string  `json:"fontFamily"` // "" the font kero carries; "monospace" the system's
@@ -171,6 +174,8 @@ func Default() Settings {
 		Appearance:           "system",
 		Language:             "system",
 		Vibrancy:             true,
+		Atmosphere:           "off",
+		AtmosphereIntensity:  0.75,
 		DimUnfocused:         true,
 		FontSize:             13,
 		LineHeight:           1.22,
@@ -227,6 +232,9 @@ var PaddingColors = []string{"background", "extend", "extend-always"}
 // KeepAwakeModes are when Kero keeps the computer from sleeping: never,
 // as long as it runs, or while an agent on this machine works.
 var KeepAwakeModes = []string{"off", "on", "agents"}
+
+// AtmospherePresets are the ambient backdrop presets under Appearance.
+var AtmospherePresets = []string{"off", "rain", "snow", "starfall", "firefly"}
 
 // DockBadge is what the Dock's badge counts, one of DockBadgeModes.
 type DockBadge string
@@ -574,6 +582,10 @@ func (s *Settings) normalize() {
 	oneOf(&s.SidebarRows, d.SidebarRows, "detailed", "compact")
 	oneOf(&s.Appearance, d.Appearance, "system", "light", "dark")
 	oneOf(&s.Language, d.Language, append([]string{"system"}, Languages...)...)
+	oneOf(&s.Atmosphere, d.Atmosphere, AtmospherePresets...)
+	if math.IsNaN(float64(s.AtmosphereIntensity)) || s.AtmosphereIntensity < 0.1 || s.AtmosphereIntensity > 1.0 {
+		s.AtmosphereIntensity = d.AtmosphereIntensity
+	}
 	oneOf(&s.Cursor, d.Cursor, "block", "bar", "underline")
 	oneOf(&s.Clipboard, d.Clipboard, "ask", "allow", "deny")
 	oneOf(&s.RightClick, d.RightClick, "menu", "paste", "copyOrPaste")

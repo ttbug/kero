@@ -7687,3 +7687,263 @@ func DocPreviewFallbackNote() string { return In(i18n.Locale()).DocPreviewFallba
 func (msgs Messages) DocPreviewFallbackNote() string {
 	return Catalog.Format(msgs.locale, "docPreviewFallbackNote", nil)
 }
+
+// SetAtmosphereGroup says "Ambient Atmosphere"
+// in the language the app shows.
+func SetAtmosphereGroup() string { return In(i18n.Locale()).SetAtmosphereGroup() }
+
+// SetAtmosphereGroup says "Ambient Atmosphere"
+// in the language of msgs.
+func (msgs Messages) SetAtmosphereGroup() string {
+	return Catalog.Format(msgs.locale, "setAtmosphereGroup", nil)
+}
+
+// SetAtmosphereGroupDetail says "GPU shader backdrop and translucent particles layered smoothly behind panes at 30 fps."
+// in the language the app shows.
+func SetAtmosphereGroupDetail() string { return In(i18n.Locale()).SetAtmosphereGroupDetail() }
+
+// SetAtmosphereGroupDetail says "GPU shader backdrop and translucent particles layered smoothly behind panes at 30 fps."
+// in the language of msgs.
+func (msgs Messages) SetAtmosphereGroupDetail() string {
+	return Catalog.Format(msgs.locale, "setAtmosphereGroupDetail", nil)
+}
+
+// SetAtmosphere says "Atmosphere"
+// in the language the app shows.
+func SetAtmosphere() string { return In(i18n.Locale()).SetAtmosphere() }
+
+// SetAtmosphere says "Atmosphere"
+// in the language of msgs.
+func (msgs Messages) SetAtmosphere() string {
+	return Catalog.Format(msgs.locale, "setAtmosphere", nil)
+}
+
+// SetAtmosphereDetail says "Choose a dynamic environment rendered behind your workspace."
+// in the language the app shows.
+func SetAtmosphereDetail() string { return In(i18n.Locale()).SetAtmosphereDetail() }
+
+// SetAtmosphereDetail says "Choose a dynamic environment rendered behind your workspace."
+// in the language of msgs.
+func (msgs Messages) SetAtmosphereDetail() string {
+	return Catalog.Format(msgs.locale, "setAtmosphereDetail", nil)
+}
+
+// SetAtmosphereIntensity says "Intensity"
+// in the language the app shows.
+func SetAtmosphereIntensity() string { return In(i18n.Locale()).SetAtmosphereIntensity() }
+
+// SetAtmosphereIntensity says "Intensity"
+// in the language of msgs.
+func (msgs Messages) SetAtmosphereIntensity() string {
+	return Catalog.Format(msgs.locale, "setAtmosphereIntensity", nil)
+}
+
+// SetAtmosphereIntensityDetail says "Adjusts particle density and ambient glow strength."
+// in the language the app shows.
+func SetAtmosphereIntensityDetail() string { return In(i18n.Locale()).SetAtmosphereIntensityDetail() }
+
+// SetAtmosphereIntensityDetail says "Adjusts particle density and ambient glow strength."
+// in the language of msgs.
+func (msgs Messages) SetAtmosphereIntensityDetail() string {
+	return Catalog.Format(msgs.locale, "setAtmosphereIntensityDetail", nil)
+}
+
+// SetAtmosphereStatic says "Static Eco (0 fps)"
+// in the language the app shows.
+func SetAtmosphereStatic() string { return In(i18n.Locale()).SetAtmosphereStatic() }
+
+// SetAtmosphereStatic says "Static Eco (0 fps)"
+// in the language of msgs.
+func (msgs Messages) SetAtmosphereStatic() string {
+	return Catalog.Format(msgs.locale, "setAtmosphereStatic", nil)
+}
+
+// SetAtmosphereStaticDetail says "Freezes the scene into a calm still composition with zero frame updates."
+// in the language the app shows.
+func SetAtmosphereStaticDetail() string { return In(i18n.Locale()).SetAtmosphereStaticDetail() }
+
+// SetAtmosphereStaticDetail says "Freezes the scene into a calm still composition with zero frame updates."
+// in the language of msgs.
+func (msgs Messages) SetAtmosphereStaticDetail() string {
+	return Catalog.Format(msgs.locale, "setAtmosphereStaticDetail", nil)
+}
+
+// SetAtmosphereInteractive says "Interactive Effect"
+// in the language the app shows.
+func SetAtmosphereInteractive() string { return In(i18n.Locale()).SetAtmosphereInteractive() }
+
+// SetAtmosphereInteractive says "Interactive Effect"
+// in the language of msgs.
+func (msgs Messages) SetAtmosphereInteractive() string {
+	return Catalog.Format(msgs.locale, "setAtmosphereInteractive", nil)
+}
+
+// SetAtmosphereReduceMotion says "Paused by system Reduce Motion"
+// in the language the app shows.
+func SetAtmosphereReduceMotion() string { return In(i18n.Locale()).SetAtmosphereReduceMotion() }
+
+// SetAtmosphereReduceMotion says "Paused by system Reduce Motion"
+// in the language of msgs.
+func (msgs Messages) SetAtmosphereReduceMotion() string {
+	return Catalog.Format(msgs.locale, "setAtmosphereReduceMotion", nil)
+}
+
+// AtmoOff says "Off"
+// in the language the app shows.
+func AtmoOff() string { return In(i18n.Locale()).AtmoOff() }
+
+// AtmoOff says "Off"
+// in the language of msgs.
+func (msgs Messages) AtmoOff() string {
+	return Catalog.Format(msgs.locale, "atmoOff", nil)
+}
+
+// AtmoRain says "Cinema Rainstorm"
+// in the language the app shows.
+func AtmoRain() string { return In(i18n.Locale()).AtmoRain() }
+
+// AtmoRain says "Cinema Rainstorm"
+// in the language of msgs.
+func (msgs Messages) AtmoRain() string {
+	return Catalog.Format(msgs.locale, "atmoRain", nil)
+}
+
+// AtmoSnow says "Winter First Snow"
+// in the language the app shows.
+func AtmoSnow() string { return In(i18n.Locale()).AtmoSnow() }
+
+// AtmoSnow says "Winter First Snow"
+// in the language of msgs.
+func (msgs Messages) AtmoSnow() string {
+	return Catalog.Format(msgs.locale, "atmoSnow", nil)
+}
+
+// AtmoStarfall says "Deep Space Starfall"
+// in the language the app shows.
+func AtmoStarfall() string { return In(i18n.Locale()).AtmoStarfall() }
+
+// AtmoStarfall says "Deep Space Starfall"
+// in the language of msgs.
+func (msgs Messages) AtmoStarfall() string {
+	return Catalog.Format(msgs.locale, "atmoStarfall", nil)
+}
+
+// AtmoFirefly says "Summer Fireflies"
+// in the language the app shows.
+func AtmoFirefly() string { return In(i18n.Locale()).AtmoFirefly() }
+
+// AtmoFirefly says "Summer Fireflies"
+// in the language of msgs.
+func (msgs Messages) AtmoFirefly() string {
+	return Catalog.Format(msgs.locale, "atmoFirefly", nil)
+}
+
+// AtmoEggRain says "Test Flash"
+// in the language the app shows.
+func AtmoEggRain() string { return In(i18n.Locale()).AtmoEggRain() }
+
+// AtmoEggRain says "Test Flash"
+// in the language of msgs.
+func (msgs Messages) AtmoEggRain() string {
+	return Catalog.Format(msgs.locale, "atmoEggRain", nil)
+}
+
+// AtmoEggSnow says "Wind Gust"
+// in the language the app shows.
+func AtmoEggSnow() string { return In(i18n.Locale()).AtmoEggSnow() }
+
+// AtmoEggSnow says "Wind Gust"
+// in the language of msgs.
+func (msgs Messages) AtmoEggSnow() string {
+	return Catalog.Format(msgs.locale, "atmoEggSnow", nil)
+}
+
+// AtmoEggStarfall says "Meteor Shower"
+// in the language the app shows.
+func AtmoEggStarfall() string { return In(i18n.Locale()).AtmoEggStarfall() }
+
+// AtmoEggStarfall says "Meteor Shower"
+// in the language of msgs.
+func (msgs Messages) AtmoEggStarfall() string {
+	return Catalog.Format(msgs.locale, "atmoEggStarfall", nil)
+}
+
+// AtmoEggFirefly says "Sync Firefly Wave"
+// in the language the app shows.
+func AtmoEggFirefly() string { return In(i18n.Locale()).AtmoEggFirefly() }
+
+// AtmoEggFirefly says "Sync Firefly Wave"
+// in the language of msgs.
+func (msgs Messages) AtmoEggFirefly() string {
+	return Catalog.Format(msgs.locale, "atmoEggFirefly", nil)
+}
+
+// AtmoEggDefault says "Trigger Effect"
+// in the language the app shows.
+func AtmoEggDefault() string { return In(i18n.Locale()).AtmoEggDefault() }
+
+// AtmoEggDefault says "Trigger Effect"
+// in the language of msgs.
+func (msgs Messages) AtmoEggDefault() string {
+	return Catalog.Format(msgs.locale, "atmoEggDefault", nil)
+}
+
+// AtmoButtonTip says "Ambient Atmosphere"
+// in the language the app shows.
+func AtmoButtonTip() string { return In(i18n.Locale()).AtmoButtonTip() }
+
+// AtmoButtonTip says "Ambient Atmosphere"
+// in the language of msgs.
+func (msgs Messages) AtmoButtonTip() string {
+	return Catalog.Format(msgs.locale, "atmoButtonTip", nil)
+}
+
+// AtmoPopoverTitle says "Ambient Atmosphere"
+// in the language the app shows.
+func AtmoPopoverTitle() string { return In(i18n.Locale()).AtmoPopoverTitle() }
+
+// AtmoPopoverTitle says "Ambient Atmosphere"
+// in the language of msgs.
+func (msgs Messages) AtmoPopoverTitle() string {
+	return Catalog.Format(msgs.locale, "atmoPopoverTitle", nil)
+}
+
+// AtmoToastOff says "Turn on an atmosphere preset first"
+// in the language the app shows.
+func AtmoToastOff() string { return In(i18n.Locale()).AtmoToastOff() }
+
+// AtmoToastOff says "Turn on an atmosphere preset first"
+// in the language of msgs.
+func (msgs Messages) AtmoToastOff() string {
+	return Catalog.Format(msgs.locale, "atmoToastOff", nil)
+}
+
+// ActionAtmosphereCycle says "Cycle Atmosphere"
+// in the language the app shows.
+func ActionAtmosphereCycle() string { return In(i18n.Locale()).ActionAtmosphereCycle() }
+
+// ActionAtmosphereCycle says "Cycle Atmosphere"
+// in the language of msgs.
+func (msgs Messages) ActionAtmosphereCycle() string {
+	return Catalog.Format(msgs.locale, "actionAtmosphereCycle", nil)
+}
+
+// ActionAtmosphereStatic says "Toggle Atmosphere Static Eco Mode"
+// in the language the app shows.
+func ActionAtmosphereStatic() string { return In(i18n.Locale()).ActionAtmosphereStatic() }
+
+// ActionAtmosphereStatic says "Toggle Atmosphere Static Eco Mode"
+// in the language of msgs.
+func (msgs Messages) ActionAtmosphereStatic() string {
+	return Catalog.Format(msgs.locale, "actionAtmosphereStatic", nil)
+}
+
+// ActionAtmosphereEasterEgg says "Trigger Atmosphere Effect"
+// in the language the app shows.
+func ActionAtmosphereEasterEgg() string { return In(i18n.Locale()).ActionAtmosphereEasterEgg() }
+
+// ActionAtmosphereEasterEgg says "Trigger Atmosphere Effect"
+// in the language of msgs.
+func (msgs Messages) ActionAtmosphereEasterEgg() string {
+	return Catalog.Format(msgs.locale, "actionAtmosphereEasterEgg", nil)
+}

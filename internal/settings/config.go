@@ -197,6 +197,11 @@ var keys = []key{
 	choiceKey("window-theme", "the app's appearance", func(s *Settings) *string { return &s.Appearance }, "system", "light", "dark"),
 	choiceKey("language", "the app's language; system follows the system's", func(s *Settings) *string { return &s.Language }, append([]string{"system"}, Languages...)...),
 	boolKey("window-translucent", "let the desktop show through the window", func(s *Settings) *bool { return &s.Vibrancy }),
+	choiceKey("atmosphere", "ambient dynamic backdrop behind panes", func(s *Settings) *string { return &s.Atmosphere }, AtmospherePresets...),
+	numberKey("atmosphere-intensity", "ambient atmosphere particle density and glow intensity (0.1 to 1.0)",
+		func(s *Settings) float64 { return float64(math.Round(float64(s.AtmosphereIntensity)*100) / 100) },
+		func(s *Settings, v float64) { s.AtmosphereIntensity = float32(v) }),
+	boolKey("atmosphere-static", "freeze the ambient atmosphere at 0 fps static composition", func(s *Settings) *bool { return &s.AtmosphereStatic }),
 
 	stringKey("font-family", "the terminals' font: empty for JetBrains Mono Nerd Font, which Kero carries; monospace for the system's", func(s *Settings) *string { return &s.FontFamily }),
 	numberKey("font-size", "in points", func(s *Settings) float64 { return float64(s.FontSize) }, func(s *Settings, n float64) { s.FontSize = float32(n) }),
