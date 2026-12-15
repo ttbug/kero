@@ -20,20 +20,80 @@ func TestWheelSectorFromPoint(t *testing.T) {
 	}
 	for i := range count {
 		a := wheelAngle(i, count)
-		dx := float32(94 * math.Cos(a))
-		dy := float32(94 * math.Sin(a))
-		if got := wheelSectorAt(dx, dy, 36, 140, count); got != i {
+		dx := float32(float64(wheelOrbitRad) * math.Cos(a))
+		dy := float32(float64(wheelOrbitRad) * math.Sin(a))
+		if got := wheelSectorAt(dx, dy, wheelHubRad*0.75, wheelOuterRad, count); got != i {
 			t.Errorf("sector at angle %v (idx %d) = %d, want %d", a, i, got, i)
 		}
 	}
-	if got := wheelSectorAt(0, 0, 36, 140, count); got != -1 {
+	if got := wheelSectorAt(0, 0, wheelHubRad*0.75, wheelOuterRad, count); got != -1 {
 		t.Errorf("center deadzone = %d, want -1", got)
 	}
-	if got := wheelSectorAt(10, 10, 36, 140, count); got != -1 {
+	if got := wheelSectorAt(10, 10, wheelHubRad*0.75, wheelOuterRad, count); got != -1 {
 		t.Errorf("inside innerR = %d, want -1", got)
 	}
-	if got := wheelSectorAt(150, 0, 36, 140, count); got != -1 {
+	if got := wheelSectorAt(wheelOuterRad+10, 0, wheelHubRad*0.75, wheelOuterRad, count); got != -1 {
 		t.Errorf("outside outerR = %d, want -1", got)
+	}
+}
+
+func TestWheelConcentricGeometryAndLayers(t *testing.T) {
+	if !(wheelHubRad < wheelTrackInnerRad && wheelTrackInnerRad < wheelOrbitRad-wheelNodeRad) {
+		t.Fatalf("inner ring radii invalid: hub=%v trackInner=%v orbit-node=%v", wheelHubRad, wheelTrackInnerRad, wheelOrbitRad-wheelNodeRad)
+	}
+	if !(wheelOrbitRad+wheelNodeRad < wheelTrackOuterRad && wheelTrackOuterRad < wheelOuterRad && wheelOuterRad < wheelHalf) {
+		t.Fatalf("outer ring radii invalid: orbit+node=%v trackOuter=%v outer=%v half=%v", wheelOrbitRad+wheelNodeRad, wheelTrackOuterRad, wheelOuterRad, wheelHalf)
+	}
+
+	items := wheelItems(&darkPalette)
+	count := len(items)
+	chord := float32(2 * float64(wheelOrbitRad) * math.Sin(math.Pi/float64(count)))
+	if chord <= 2*wheelNodeRad+20 {
+		t.Fatalf("adjacent satellite chord = %.1f, want > %.1f for comfortable spacing", chord, 2*wheelNodeRad+20)
+	}
+
+	luma := func(c [3]uint8) float64 {
+		return 0.2126*float64(c[0]) + 0.7152*float64(c[1]) + 0.0722*float64(c[2])
+	}
+
+	for _, dark := range []bool{false, true} {
+		a := testApp(t)
+		a.local().conn = connReady
+		a.st = proto.State{
+			Projects: []proto.Project{{ID: "p1", Name: "tty7", Dir: "/tmp/tty7"}},
+		}
+		tt := ui.NewTester(a.view, 1100, 700)
+		tt.SetDark(dark)
+		tt.Frame()
+
+		addLabel := locales.NewSessionIn("tty7")
+		if err := tt.Click(addLabel); err != nil {
+			t.Fatalf("dark=%v: click project + failed: %v", dark, err)
+		}
+		tt.Frame()
+
+		cx, cy := wheelCenter(a.wheel.anchorX, a.wheel.anchorY, 1100, 700)
+		img := tt.Image()
+		sample := func(x, y float32) [3]uint8 {
+			c := img.RGBAAt(int(math.Round(float64(x))), int(math.Round(float64(y))))
+			return [3]uint8{c.R, c.G, c.B}
+		}
+		// Sample along +90 deg (6 o'clock, halfway between nodes 3 and 4) for pure surface tones.
+		bezel := sample(cx, cy+110)
+		track := sample(cx, cy+60)
+		hub := sample(cx, cy+31)
+
+		if bezel == track || track == hub || bezel == hub {
+			t.Fatalf("dark=%v: wheel layers collapsed into flat tones: bezel=%v track=%v hub=%v", dark, bezel, track, hub)
+		}
+		// Recessed orbital track should be darker than both the outer bezel and elevated hub island.
+		if !(luma(track) < luma(bezel) && luma(track) < luma(hub)) {
+			t.Fatalf("dark=%v: expected recessed track luma < bezel and hub: track=%.1f (%v) bezel=%.1f (%v) hub=%.1f (%v)",
+				dark, luma(track), track, luma(bezel), bezel, luma(hub), hub)
+		}
+		if dark && luma(hub) <= luma(bezel) {
+			t.Fatalf("dark=true: expected elevated hub brighter than bezel: hub=%.1f bezel=%.1f", luma(hub), luma(bezel))
+		}
 	}
 }
 
