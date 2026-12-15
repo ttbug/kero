@@ -12,7 +12,7 @@ import (
 	"kero/locales"
 )
 
-const paneGap = 4 // between panes, where the divider is
+const paneGap = 6 // between panes, where the divider is
 
 // paneRef returns the handle a pane's terminal binds, which its focus
 // follows.

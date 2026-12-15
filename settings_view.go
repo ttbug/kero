@@ -270,7 +270,7 @@ func (a *App) settingsView(c *ui.Context) {
 			}
 		})
 		ui.Column(c).Grow(1).MinWidth(0).Padding(cardGap, cardGap, cardGap, 0).Children(func() {
-			card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(radLG).Background(pal.card), pal).Clip()
+			card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(radLG).Background(pal.paneBg), pal).Clip()
 			card.Children(func() {
 				page := settingsPages[0]
 				for _, p := range settingsPages {
@@ -321,7 +321,7 @@ func (a *App) settingsView(c *ui.Context) {
 						})
 					})
 					edge := ui.Box(c.Key("edge")).Absolute().Top(0).Left(0).Right(0).Height(headerH).PassThrough().
-						Material(glass.ScrollEdge{Hard: true, Background: pal.card})
+						Material(glass.ScrollEdge{Hard: true, Background: pal.paneBg})
 					edge.Opacity(edge.Animate("on", b2f(edgeOn), 160*time.Millisecond))
 					ui.Row(c).Absolute().Top(0).Left(0).Right(0).Height(headerH).AlignItems(ui.Center).Padding(0, 10, 0, 24).DragWindow().Children(func() {
 						ui.Text(c, page.title()).FontSize(15).FontWeight(650).TextColor(pal.text)
@@ -858,7 +858,7 @@ func backgroundName(id, name string) string {
 func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
 	s := &a.set
 	active := s.Atmosphere != "off" && s.Atmosphere != ""
-	ui.Column(c.Key("atmo-settings-card")).Radius(14).Background(pal.chip).Border(1, pal.text.Alpha(0.08)).Padding(16, 18).Children(func() {
+	ui.Column(c.Key("atmo-settings-card")).Radius(12).Background(pal.chip).Border(0.5, pal.text.Alpha(0.06)).Padding(16, 18).Children(func() {
 		hdr := ui.Row(c.Key("atmo-hdr")).AlignItems(ui.Center).Padding(0, 0, 14, 0)
 		hdr.Children(func() {
 			searchHighlight(c, hdr, locales.SetAtmosphere(), pal, 8, 4)
@@ -869,18 +869,18 @@ func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
 			pure := ui.ButtonBase(c.Key("atmo-pure-bg")).Height(30).Padding(0, 11).Gap(6).Radius(8).AlignItems(ui.Center).
 				Label(locales.AtmoPureBackground())
 			pureBg := ui.Transparent
-			pureBorder := pal.text.Alpha(0.14)
-			pureBorderW := float32(1)
+			pureBorder := pal.text.Alpha(0.12)
+			pureBorderW := float32(0.5)
 			pureFg := pal.textMuted
 			switch {
 			case offSelected:
 				pureBg = pal.accent.Alpha(0.16)
 				pureBorder = pal.accent
-				pureBorderW = 1.2
+				pureBorderW = 1.0
 				pureFg = pal.text
 			case pure.Hovered():
 				pureBg = pal.rowHover
-				pureBorder = pal.text.Alpha(0.24)
+				pureBorder = pal.text.Alpha(0.22)
 				pureFg = pal.text
 			}
 			pure.Background(pureBg).Border(pureBorderW, pureBorder).TextColor(pureFg).Children(func() {
@@ -906,7 +906,7 @@ func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
 			return
 		}
 
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Margin(14, 0, 0, 0).Background(pal.text.Alpha(0.08))
+		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Margin(14, 0, 0, 0).Background(pal.divider)
 
 		// Row 1: Preset-specific 3-level discrete intensity pills.
 		intRow := ui.Row(c.Key("atmo-row-intensity")).Padding(13, 0).Gap(12).AlignItems(ui.Center)
@@ -920,20 +920,20 @@ func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
 					b := ui.ButtonBase(c.Key("atmo-level-"+strconv.Itoa(idx))).Height(30).Padding(0, 13).Radius(8).Center().Label(lbl)
 					selected := idx == selIdx
 					bg := ui.Transparent
-					border := pal.text.Alpha(0.14)
-					borderW := float32(1)
+					border := pal.text.Alpha(0.12)
+					borderW := float32(0.5)
 					fg := pal.textMuted
 					weight := 500
 					switch {
 					case selected:
 						bg = pal.accent.Alpha(0.18)
 						border = pal.accent
-						borderW = 1.2
+						borderW = 1.0
 						fg = pal.text
 						weight = 600
 					case b.Hovered():
 						bg = pal.rowHover
-						border = pal.text.Alpha(0.24)
+						border = pal.text.Alpha(0.22)
 						fg = pal.text
 					}
 					b.Background(bg).Border(borderW, border).TextColor(fg).Children(func() {
@@ -946,7 +946,7 @@ func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
 			})
 		})
 
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.text.Alpha(0.08))
+		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
 
 		// Row 2: Special Effects (periodic auto-effect toggle + manual trigger button).
 		eggRow := ui.Row(c.Key("atmo-row-egg")).Padding(13, 0).Gap(12).AlignItems(ui.Center)
@@ -966,20 +966,20 @@ func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
 				autoLbl := atmosphereAutoEffectLabel(s.Atmosphere)
 				autoBtn := ui.ButtonBase(c.Key("atmo-auto-effect")).Height(30).Padding(0, 13).Radius(8).Center().Label(autoLbl)
 				autoBg := ui.Transparent
-				autoBorder := pal.text.Alpha(0.14)
-				autoBorderW := float32(1)
+				autoBorder := pal.text.Alpha(0.12)
+				autoBorderW := float32(0.5)
 				autoFg := pal.textMuted
 				autoWeight := 500
 				switch {
 				case s.AtmosphereAutoEffect:
 					autoBg = pal.accent.Alpha(0.18)
 					autoBorder = pal.accent
-					autoBorderW = 1.2
+					autoBorderW = 1.0
 					autoFg = pal.text
 					autoWeight = 600
 				case autoBtn.Hovered():
 					autoBg = pal.rowHover
-					autoBorder = pal.text.Alpha(0.24)
+					autoBorder = pal.text.Alpha(0.22)
 					autoFg = pal.text
 				}
 				autoBtn.Background(autoBg).Border(autoBorderW, autoBorder).TextColor(autoFg).Children(func() {
@@ -1001,7 +1001,7 @@ func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
 				if pal.dark {
 					eggFg = pal.accent.Mix(ui.RGB(255, 255, 255), 0.30)
 				}
-				eggBtn.Background(eggBg).Border(1, pal.accent.Alpha(0.45)).TextColor(eggFg).Children(func() {
+				eggBtn.Background(eggBg).Border(0.5, pal.accent.Alpha(0.45)).TextColor(eggFg).Children(func() {
 					ui.Icon(c, atmosphereCardIcon(s.Atmosphere)).Size(13, 13).Shrink(0)
 					ui.Text(c, eggLbl).FontSize(12.5).FontWeight(550).SingleLine()
 				})
@@ -1011,7 +1011,7 @@ func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
 			})
 		})
 
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.text.Alpha(0.08))
+		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
 
 		// Row 3: Static Eco (0 fps) toggle.
 		staticRow := ui.Row(c.Key("atmo-row-static")).Padding(13, 0, 2, 0).Gap(16).AlignItems(ui.Center)
@@ -1034,13 +1034,13 @@ func (a *App) atmospherePresetCard(c *ui.Context, pal *palette, id string) {
 
 	card := ui.ButtonBase(c.Key("atmo-card-"+id)).Column().AlignItems(ui.Stretch).Grow(1).Basis(0).MinWidth(0).
 		Radius(12).Padding(13, 15).Gap(5).Clip().Label(title)
-	borderCol := pal.text.Alpha(0.09)
-	borderW := float32(1)
+	borderCol := pal.text.Alpha(0.08)
+	borderW := float32(0.5)
 	if selected {
 		borderCol = pal.accent
-		borderW = 1.5
+		borderW = 1.0
 	} else if card.Hovered() {
-		borderCol = pal.text.Alpha(0.24)
+		borderCol = pal.text.Alpha(0.20)
 	}
 	card.LinearGradient(grad).Border(borderW, borderCol).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Height(20).Children(func() {

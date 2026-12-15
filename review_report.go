@@ -53,7 +53,7 @@ func (a *App) reviewReportView(c *ui.Context, pal *palette) {
 	current := s.Review.PlanDoc == r.plan.Path && !s.Review.SentBack
 	ui.DialogBase(c.Key("review-report"), &r.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.overlay)
-		floating(panel.Width(580).Padding(20).Gap(12).Radius(14), pal).Label(locales.ReviewPlanChip())
+		floating(panel.Width(580).Padding(20).Gap(12).Radius(radXL), pal).Label(locales.ReviewPlanChip())
 		ui.Text(c, locales.ReviewPlanChip()).FontSize(16).FontWeight(650).TextColor(pal.text)
 		ui.Scroll(c.Key("findings")).MaxHeight(350).Children(func() {
 			ui.Column(c).Gap(9).Padding(0, 8, 0, 0).Children(func() {

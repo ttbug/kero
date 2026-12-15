@@ -41,8 +41,8 @@ func (a *App) paneContextBanner(c *ui.Context, pal *palette, s *proto.Session, p
 	} else {
 		box = ui.Row(c.Key("context-warning")).Height(40).Padding(0, 10).Gap(8).AlignItems(ui.Center)
 	}
-	box.Shrink(0).MinWidth(0)
-	box.Background(pal.attention.Alpha(0.08)).BorderColor(pal.attention.Alpha(0.25)).BorderWidth(0, 0, 0.5, 0).Children(func() {
+	box.Shrink(0).MinWidth(0).Margin(0, 10, 6, 10).Radius(radMD)
+	box.Background(pal.attention.Alpha(0.08)).Border(0.5, pal.attention.Alpha(0.22)).Children(func() {
 		if !narrow {
 			ui.Text(c, locales.ContextWarningBadge()).FontSize(11).FontWeight(600).TextColor(pal.attention).SingleLine().Shrink(0)
 		}

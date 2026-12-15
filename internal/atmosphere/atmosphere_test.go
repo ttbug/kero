@@ -117,6 +117,18 @@ func TestPresetOffProducesNoAnimation(t *testing.T) {
 	}
 }
 
+func TestBackdropAlphaMatchesVibrancy(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		if a := (atmosphere.Config{Dark: dark, Vibrancy: false}).BackdropAlpha(); a != 1.0 {
+			t.Fatalf("dark=%v Vibrancy=false: BackdropAlpha = %v, want 1.0", dark, a)
+		}
+		a := (atmosphere.Config{Dark: dark, Vibrancy: true}).BackdropAlpha()
+		if a <= 0 || a > 0.65 {
+			t.Fatalf("dark=%v Vibrancy=true: BackdropAlpha = %v, want in (0, 0.65]", dark, a)
+		}
+	}
+}
+
 func TestEasterEggsCompleteAndReturnToStaticZeroFPS(t *testing.T) {
 	for _, preset := range atmosphere.ActivePresets {
 		t.Run(string(preset), func(t *testing.T) {

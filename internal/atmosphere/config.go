@@ -91,9 +91,9 @@ func (c Config) BackdropAlpha() float32 {
 		return 1.0
 	}
 	if c.Dark {
-		return 0.86
+		return 0.62
 	}
-	return 0.82
+	return 0.56
 }
 
 // BaseColor returns the root background color for c, matching the preset's

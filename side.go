@@ -424,7 +424,7 @@ func (a *App) sideEdge(c *ui.Context, pal *palette, row float32) {
 // the window's right edge, whose header keeps room for the window's
 // controls (controlsRoom).
 func (a *App) viewerCard(c *ui.Context, pal *palette, s *proto.Session, v *sideView, width float32) {
-	card := paned(ui.Column(c.Key("side")).Width(width).Shrink(0).MinHeight(0).Radius(radLG).Clip().Background(pal.card), pal).
+	card := paned(ui.Column(c.Key("side")).Width(width).Shrink(0).MinHeight(0).Radius(radLG).Clip().Background(pal.paneBg), pal).
 		Focusable().Bind(a.paneRef("side-card"))
 	if a.side.workspace {
 		card.Grow(1)
@@ -892,7 +892,8 @@ func (a *App) changesViewer(c *ui.Context, pal *palette, s *proto.Session, width
 			if i+1 < len(rows) && rows[i+1].diff {
 				gap = 0
 			}
-			ui.Column(c).FillWidth().AlignItems(ui.Stretch).Padding(0, 0, gap, 0).Background(pal.card).Children(func() {
+			ui.Column(c).FillWidth().AlignItems(ui.Stretch).Padding(0, 0, gap, 0).
+				Material(frostedSurface{blur: 12, tint: pal.popoverGlass, opaque: pal.card}).Children(func() {
 				a.fileHeader(c, pal, scope, res.Root, r.f, func() {
 					// Folding it as the list pins it brings it back where
 					// it stays: at the top.
@@ -1214,7 +1215,7 @@ func (a *App) codeTheme(c *ui.Context, pal *palette) *editor.Theme {
 	key := fmt.Sprint(pal.dark, added, removed, modified)
 	if a.side.theme == nil || a.side.themeKey != key {
 		t := editor.DefaultTheme(c.Theme())
-		t.Background, t.Text = pal.card, pal.text
+		t.Background, t.Text = ui.Transparent, pal.text
 		t.Added, t.Deleted, t.Modified = added, removed, modified
 		a.side.theme, a.side.themeKey = t, key
 	}

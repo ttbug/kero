@@ -333,7 +333,7 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 	})
 	// The space between and below the rows moves the window, as the top
 	// bar does, and a double click there starts a session, as ⌘T does.
-	list := ui.Scroll(c.Key("sessions")).Grow(1).Padding(0, 6, 16, 6).Scrollbars(false).DragWindow()
+	list := ui.Scroll(c.Key("sessions")).Grow(1).Padding(2, 10, 16, 10).Scrollbars(false).DragWindow()
 	if list.WindowDoubleClicked() {
 		a.defer_(func() { a.newSession("") })
 	}
@@ -478,9 +478,9 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			hasSelected = true
 		}
 	}
-	top := float32(10)
+	top := float32(12)
 	if gi == 0 {
-		top = 4
+		top = 6
 	}
 	card := sideCardSurface(ui.Column(c.Key("card-"+key)).Margin(top, 0, 0, 0).Radius(radLG).
 		Background(pal.sideCard).Clip(), pal, hasSelected)
@@ -628,7 +628,7 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 		if len(g.sessions) == 0 {
 			return
 		}
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Margin(0, 8, 0, 8).Background(pal.divider)
+		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Margin(2, 10, 0, 10).Background(pal.divider)
 		now := c.Now()
 		detailed := a.set.SidebarRows != "compact"
 		rowHt := float32(rowH)
@@ -752,16 +752,19 @@ func (a *App) projectFilesRow(c *ui.Context, pal *palette, g group) {
 		title = "Files & Diff"
 		shortcut = a.keys("changes.toggle")
 	}
-	ui.Box(c).AlignSelf(ui.Stretch).Height(1).Margin(0, 8, 0, 8).Background(pal.divider)
-	row := ui.Row(c.Key("files-"+g.key())).Height(28).Padding(0, 8, 0, 10).Gap(6).AlignItems(ui.Center)
+	row := ui.Row(c.Key("files-"+g.key())).Height(28).Margin(0, 4, 2, 4).Padding(0, 8, 0, 8).Gap(6).Radius(radSM).AlignItems(ui.Center)
+	activeWorkspace := false
 	for _, s := range g.sessions {
 		if a.side.workspace && s.ID == a.selected {
-			row.Background(pal.rowSelected).Radius(radSM)
+			activeWorkspace = true
+			row.Background(pal.rowSelected)
 			break
 		}
 	}
+	hovered := false
 	if len(g.sessions) > 0 {
-		if row.Hovered() {
+		hovered = row.Hovered()
+		if hovered && !activeWorkspace {
 			row.Background(pal.rowHover)
 		}
 		if row.Clicked() {
@@ -784,7 +787,7 @@ func (a *App) projectFilesRow(c *ui.Context, pal *palette, g group) {
 					TextColor(pal.attention).Padding(1, 5).Radius(radXS).Background(pal.attnSoft).SingleLine().Shrink(0)
 			}
 		}
-		if len(g.sessions) > 0 && shortcut != "" {
+		if len(g.sessions) > 0 && shortcut != "" && (hovered || activeWorkspace) {
 			ui.Text(c, shortcut).FontSize(10.5).TextColor(pal.textFaint).
 				Padding(1, 5).Radius(radXS).Background(pal.chip).SingleLine().Shrink(0)
 		}
@@ -1622,7 +1625,7 @@ func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
 			a.sidebarAttentionCard(c, pal, waitingList)
 		}
 	}
-	ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.divider)
+	ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
 	ui.Row(c).Height(36).Shrink(0).Padding(0, 10, 2, 10).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
 		switch a.local().conn {
 		case connReady:

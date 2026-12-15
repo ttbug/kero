@@ -46,7 +46,11 @@ func (a *App) mountAtmosphere(c *ui.Context, row ui.Element) {
 		backdrop(c, row)
 		return
 	}
-	c.Root().Background(cfg.BaseColor())
+	if cfg.Vibrancy {
+		c.Root().Background(ui.Transparent)
+	} else {
+		c.Root().Background(cfg.BaseColor())
+	}
 	ctrl.Advance(c.Now())
 	row.Draw(ctrl.PaintBack)
 	row.DrawOver(ctrl.PaintOver)
@@ -236,11 +240,15 @@ func atmosphereCardStyle(id string, dark bool) (ui.LinearGradient, ui.Color) {
 			left, right, iconCol = ui.RGB(238, 244, 236), ui.RGB(244, 238, 222), ui.RGB(178, 120, 10)
 		}
 	}
+	alpha := float32(0.78)
+	if dark {
+		alpha = 0.72
+	}
 	return ui.LinearGradient{
 		Angle: 105,
 		Stops: []ui.GradientStop{
-			{Color: left, At: 0},
-			{Color: right, At: 1},
+			{Color: left.Alpha(alpha), At: 0},
+			{Color: right.Alpha(alpha), At: 1},
 		},
 	}, iconCol
 }
@@ -325,7 +333,7 @@ func (a *App) atmosphereFooterButton(c *ui.Context, pal *palette) {
 		}
 
 		if active {
-			ui.Box(c).AlignSelf(ui.Stretch).Height(1).Margin(6, 4).Background(pal.divider)
+			ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Margin(6, 4).Background(pal.divider)
 			ui.Column(c).Padding(2, 6).Gap(6).Children(func() {
 				pct := int(math.Round(float64(a.atmosphereConfig(c).ClampedIntensity() * 100)))
 				ui.Row(c).AlignItems(ui.Center).Children(func() {

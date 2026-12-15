@@ -97,18 +97,18 @@ var lightPalette = palette{
 	rowSelected:    ui.RGBA(255, 255, 255, 0.78),
 	rowSelBorder:   ui.RGBA(20, 24, 40, 0.045),
 	rowShadow:      ui.RGBA(20, 20, 50, 0.08),
-	sideCard:       ui.RGBA(255, 255, 255, 0.44),
+	sideCard:       ui.RGBA(255, 255, 255, 0.38),
 	sideCardBorder: ui.RGBA(20, 24, 40, 0.045),
 	sideIconBg:     ui.RGBA(0, 0, 0, 0.03),
 	sideTree:       ui.RGBA(0, 0, 0, 0.13),
 
 	card:          ui.Hex("#ffffff"),
-	paneBg:        ui.RGBA(255, 255, 255, 0.76),
+	paneBg:        ui.RGBA(255, 255, 255, 0.68),
 	cardBorder:    ui.RGBA(0, 0, 0, 0.07),
 	cardShadow:    ui.RGBA(0, 0, 0, 0.07),
 	cardShadow2:   ui.RGBA(0, 0, 0, 0.035),
 	floatShadow:   ui.RGBA(20, 20, 40, 0.14),
-	cardDim:       ui.RGBA(255, 255, 255, 0.48),
+	cardDim:       ui.RGBA(255, 255, 255, 0.42),
 	veil:          ui.RGBA(246, 247, 251, 0.18),
 	buttonBg:      ui.Hex("#ffffff"),
 	control:       ui.RGBA(255, 255, 255, 0.88),
@@ -130,7 +130,7 @@ var lightPalette = palette{
 
 	overlay:      ui.RGBA(10, 10, 30, 0.12),
 	popover:      ui.Hex("#ffffff"),
-	popoverGlass: ui.RGBA(252, 252, 254, 0.84),
+	popoverGlass: ui.RGBA(252, 252, 254, 0.72),
 	kbd:          ui.RGBA(0, 0, 0, 0.04),
 	kbdBorder:    ui.RGBA(0, 0, 0, 0.09),
 }
@@ -151,12 +151,12 @@ var darkPalette = palette{
 	sideTree:       ui.RGBA(255, 255, 255, 0.13),
 
 	card:         ui.Hex("#232328"),
-	paneBg:       ui.RGBA(35, 35, 42, 0.68),
+	paneBg:       ui.RGBA(35, 35, 42, 0.60),
 	cardBorder:   ui.RGBA(255, 255, 255, 0.08),
 	cardShadow:   ui.RGBA(0, 0, 0, 0.35),
 	cardShadow2:  ui.RGBA(0, 0, 0, 0.2),
 	floatShadow:  ui.RGBA(0, 0, 0, 0.45),
-	cardDim:      ui.RGBA(35, 35, 42, 0.42),
+	cardDim:      ui.RGBA(35, 35, 42, 0.36),
 	veil:         ui.RGBA(14, 13, 18, 0.24),
 	edge:         ui.RGBA(255, 255, 255, 0.075),
 	edgeHigh:     ui.RGBA(255, 255, 255, 0.11),
@@ -180,7 +180,7 @@ var darkPalette = palette{
 
 	overlay:      ui.RGBA(0, 0, 0, 0.35),
 	popover:      ui.Hex("#232327"),
-	popoverGlass: ui.RGBA(32, 32, 38, 0.80),
+	popoverGlass: ui.RGBA(30, 31, 38, 0.70),
 	kbd:          ui.RGBA(255, 255, 255, 0.06),
 	kbdBorder:    ui.RGBA(255, 255, 255, 0.1),
 }
@@ -232,25 +232,35 @@ func backdrop(c *ui.Context, row ui.Element) {
 		// letting the desktop show a little.
 		bg := l.pal.sidebar
 		if c.Vibrancy() {
-			bg = bg.Alpha(0.76)
+			alpha := float32(0.52)
+			if l.pal.dark {
+				alpha = 0.58
+			}
+			bg = bg.Alpha(alpha)
 		}
 		c.Root().Background(bg)
 		return
 	}
-	base := l.base
+	base, glow := l.base, l.glow
 	if c.Vibrancy() {
-		alpha := float32(0.80)
+		alpha := float32(0.56)
 		if l.pal.dark {
-			alpha = 0.84
+			alpha = 0.62
 		}
 		stops := make([]ui.GradientStop, len(base.Stops))
 		for i, st := range base.Stops {
 			stops[i] = ui.GradientStop{Color: st.Color.Alpha(alpha), At: st.At}
 		}
 		base.Stops = stops
+		glowStops := make([]ui.GradientStop, len(glow.Stops))
+		for i, st := range glow.Stops {
+			col := st.Color
+			glowStops[i] = ui.GradientStop{Color: col.Alpha(float32(col.A) / 255.0 * 0.60), At: st.At}
+		}
+		glow.Stops = glowStops
 	}
 	c.Root().LinearGradient(base)
-	row.LinearGradient(l.glow)
+	row.LinearGradient(glow)
 }
 
 // A look is a theme in one appearance, which colors the whole window: a
@@ -418,11 +428,11 @@ func tinted(th *terminal.Theme, accent ui.Color) *palette {
 	p.done, p.onDone = fg, bg
 	p.accent = accent
 	if p.dark {
-		p.paneBg = bg.Alpha(0.72)
-		p.cardDim = bg.Alpha(0.44)
+		p.paneBg = bg.Alpha(0.62)
+		p.cardDim = bg.Alpha(0.38)
 		p.veil = bg.Mix(ui.Hex("#000000"), 0.55).Alpha(0.24)
 		p.popover = bg.Mix(white, 0.04)
-		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.82)
+		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.72)
 		p.sideCard = fg.Alpha(0.032)
 		p.sideCardBorder = fg.Alpha(0.045)
 		p.sideIconBg = fg.Alpha(0.05)
@@ -433,14 +443,14 @@ func tinted(th *terminal.Theme, accent ui.Color) *palette {
 		p.control = fg.Alpha(0.08)
 		p.controlHover = fg.Alpha(0.13)
 	} else {
-		p.paneBg = bg.Alpha(0.78)
-		p.cardDim = bg.Alpha(0.50)
+		p.paneBg = bg.Alpha(0.70)
+		p.cardDim = bg.Alpha(0.44)
 		p.veil = bg.Alpha(0.18)
 		p.rowSelected = bg.Mix(white, 0.80).Alpha(0.80)
 		p.rowSelBorder = fg.Alpha(0.045)
 		p.popover = bg.Mix(white, 0.6)
-		p.popoverGlass = bg.Mix(white, 0.6).Alpha(0.84)
-		p.sideCard = bg.Mix(white, 0.70).Alpha(0.46)
+		p.popoverGlass = bg.Mix(white, 0.6).Alpha(0.74)
+		p.sideCard = bg.Mix(white, 0.70).Alpha(0.40)
 		p.sideCardBorder = fg.Alpha(0.045)
 		p.sideIconBg = fg.Alpha(0.035)
 		p.sideTree = fg.Alpha(0.14)

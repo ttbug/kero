@@ -160,7 +160,7 @@ func (a *App) endedSection(c *ui.Context, pal *palette, key, title string, list 
 	hdr.Children(func() {
 		ui.Text(c, title).FontSize(12.5).FontWeight(600).TextColor(pal.textMuted).SingleLine()
 		ui.Textf(c, "%d", len(list)).FontSize(12.5).TextColor(pal.textFaint).FontFeatures("tnum")
-		ui.Box(c).Grow(1).Height(1).Background(pal.textFaint.Alpha(0.18))
+		ui.Box(c).Grow(1).Height(0.5).Background(pal.textFaint.Alpha(0.18))
 		if len(list) > 0 {
 			chev := ui.Icon(c, chevronIcon).Size(11, 11).TextColor(pal.textFaint)
 			chev.Rotate(chev.AnimateTo("turn", 90*b2f(*open), ui.Snappy))

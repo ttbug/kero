@@ -901,8 +901,11 @@ func TestPaneSurfaceTranslucency(t *testing.T) {
 		if pal.popover.A != 255 {
 			t.Errorf("%s (dark=%v): pal.popover alpha = %d, want 255", tc.theme, tc.dark, pal.popover.A)
 		}
-		if pal.popoverGlass.A == 0 || pal.popoverGlass.A >= 255 {
-			t.Errorf("%s (dark=%v): pal.popoverGlass alpha = %d, want translucent (0 < A < 255)", tc.theme, tc.dark, pal.popoverGlass.A)
+		if pal.popoverGlass.A == 0 || pal.popoverGlass.A > 195 {
+			t.Errorf("%s (dark=%v): pal.popoverGlass alpha = %d, want light translucent (0 < A <= 195)", tc.theme, tc.dark, pal.popoverGlass.A)
+		}
+		if pal.paneBg.A >= pal.popoverGlass.A+25 {
+			t.Errorf("%s (dark=%v): pal.paneBg alpha = %d unexpectedly heavier than popoverGlass %d", tc.theme, tc.dark, pal.paneBg.A, pal.popoverGlass.A)
 		}
 	}
 

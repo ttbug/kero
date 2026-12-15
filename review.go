@@ -86,7 +86,7 @@ func (a *App) reviewView(c *ui.Context, pal *palette) {
 	submit := false
 	ui.DialogBase(c.Key("review"), &d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.overlay)
-		floating(panel.Width(540).Padding(22).Gap(12).Radius(14), pal).Label(locales.ReviewDialogTitle())
+		floating(panel.Width(540).Padding(22).Gap(12).Radius(radXL), pal).Label(locales.ReviewDialogTitle())
 
 		srcName := agentDisplayName(d.sourceAgent)
 		ui.Text(c, locales.ReviewDialogTitle()).FontSize(16).FontWeight(650).TextColor(pal.text)
@@ -329,9 +329,8 @@ func (a *App) paneReviewBanner(c *ui.Context, pal *palette, s *proto.Session, p 
 	if pal.dark {
 		bg = pal.success.Alpha(0.08)
 	}
-	banner := ui.Column(c.Key("review-banner")).Shrink(0)
+	banner := ui.Column(c.Key("review-banner")).Shrink(0).Margin(0, 10, 6, 10).Radius(radMD).Clip().Border(0.5, pal.success.Alpha(0.16))
 	banner.Children(func() {
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.divider)
 		ui.Row(c.Key("row")).Height(38).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(bg).Children(func() {
 			// Left status badge.
 			ui.Row(c.Key("badge")).Height(22).Padding(0, 8).Gap(5).Radius(6).AlignItems(ui.Center).Shrink(0).
@@ -442,6 +441,5 @@ func (a *App) paneReviewBanner(c *ui.Context, pal *palette, s *proto.Session, p 
 				}
 			})
 		})
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.divider)
 	})
 }

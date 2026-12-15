@@ -376,7 +376,7 @@ func (a *App) docPreviewView(c *ui.Context) {
 	root := ui.Column(c.Key("doc-preview-root")).Fill().Background(pal.card)
 	root.Children(func() {
 		a.docPreviewHeader(c, pal, bar, headerBg)
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.divider)
+		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
 		a.docPreviewBody(c, pal)
 	})
 }
@@ -570,7 +570,7 @@ func (a *App) docPreviewBody(c *ui.Context, pal *palette) {
 					ui.Row(c.Key("fallback-note")).Padding(6, 14).Background(pal.attnSoft).Children(func() {
 						ui.Text(c, locales.DocPreviewFallbackNote()).FontSize(12).TextColor(pal.attention).SingleLine()
 					})
-					ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.divider)
+					ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
 				}
 				a.docPreviewSourceEditor(c, pal)
 			})

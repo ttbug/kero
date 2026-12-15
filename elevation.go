@@ -77,27 +77,31 @@ func chosen(e ui.Element, pal *palette) ui.Element {
 }
 
 // menu lifts a menu gently over the window with a subtle frosted glass surface,
-// a crisp 0.5px hairline, and a single diffused shadow.
+// a crisp 0.5px hairline, a top inner sheen, and a single diffused shadow.
 func menu(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return e.Material(frostedSurface{blur: 14, tint: pal.popoverGlass, opaque: pal.popover}).
+		return e.Material(frostedSurface{blur: 18, tint: pal.popoverGlass, opaque: pal.popover}).
 			Border(0.5, pal.text.Alpha(0.09)).
+			InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.14)).
 			Shadow(0, 6, 18, -2, ui.RGBA(0, 0, 0, 0.28))
 	}
-	return e.Material(frostedSurface{blur: 14, tint: pal.popoverGlass, opaque: pal.popover}).
+	return e.Material(frostedSurface{blur: 18, tint: pal.popoverGlass, opaque: pal.popover}).
 		Border(0.5, ui.RGBA(20, 24, 40, 0.08)).
+		InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.65)).
 		Shadow(0, 6, 16, -2, ui.RGBA(20, 24, 40, 0.12))
 }
 
 // floating lifts a surface above the window: the palette, dialogs, find bar.
 func floating(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return e.Material(frostedSurface{blur: 14, tint: pal.popoverGlass, opaque: pal.popover}).
+		return e.Material(frostedSurface{blur: 20, tint: pal.popoverGlass, opaque: pal.popover}).
 			Border(0.5, pal.text.Alpha(0.09)).
+			InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.16)).
 			Shadow(0, 12, 32, -4, ui.RGBA(0, 0, 0, 0.34))
 	}
-	return e.Material(frostedSurface{blur: 14, tint: pal.popoverGlass, opaque: pal.popover}).
+	return e.Material(frostedSurface{blur: 20, tint: pal.popoverGlass, opaque: pal.popover}).
 		Border(0.5, ui.RGBA(20, 24, 40, 0.08)).
+		InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.70)).
 		Shadow(0, 10, 28, -4, ui.RGBA(20, 24, 40, 0.12))
 }
 

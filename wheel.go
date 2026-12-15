@@ -293,31 +293,36 @@ func (a *App) wheelView(c *ui.Context, pal *palette) {
 		mx, my := r.X+r.W/2, r.Y+r.H/2
 		chassis := ui.Rect{X: mx - wheelOuterRad, Y: my - wheelOuterRad, W: wheelOuterRad * 2, H: wheelOuterRad * 2}
 
-		chassisBg := ui.RGBA(249, 251, 254, 0.86)
-		hubBg := ui.RGBA(241, 245, 251, 0.90)
+		reduceTrans := p.Preferences().ReduceTransparency
+		chassisBg := pal.popoverGlass
+		hubBg := pal.card.Mix(pal.sidebar, 0.35).Alpha(0.80)
+		nodeFill := pal.card.Alpha(0.82)
 		rimAlpha := float32(0.38)
 		innerRimCol := ui.RGBA(0, 0, 0, 0.05)
 		orbitCol := ui.RGBA(15, 23, 42, 0.14)
-		nodeFill := ui.RGBA(255, 255, 255, 0.90)
 		nodeStroke := ui.RGBA(15, 23, 42, 0.12)
 		dashedStroke := ui.RGBA(15, 23, 42, 0.25)
 		shadowCol := ui.RGBA(15, 23, 42, 0.12)
 		if pal.dark {
-			chassisBg = ui.RGBA(18, 22, 30, 0.84)
-			hubBg = ui.RGBA(14, 17, 24, 0.88)
+			hubBg = pal.card.Mix(ui.Hex("#000000"), 0.16).Alpha(0.76)
+			nodeFill = pal.card.Mix(ui.Hex("#ffffff"), 0.04).Alpha(0.76)
 			rimAlpha = 0.45
 			innerRimCol = ui.RGBA(255, 255, 255, 0.05)
 			orbitCol = ui.RGBA(255, 255, 255, 0.14)
-			nodeFill = ui.RGBA(26, 31, 42, 0.88)
 			nodeStroke = ui.RGBA(255, 255, 255, 0.12)
 			dashedStroke = ui.RGBA(255, 255, 255, 0.25)
 			shadowCol = ui.RGBA(0, 0, 0, 0.36)
 		}
+		if reduceTrans {
+			chassisBg = pal.popover
+			hubBg = hubBg.Alpha(1)
+			nodeFill = nodeFill.Alpha(1)
+		}
 
 		// 1. Soft outer elevation shadow & backdrop blur.
 		p.Shadow(chassis, wheelOuterRad, 0, 6, 20, -2, shadowCol)
-		if !p.Preferences().ReduceTransparency {
-			glass.Blur{Radius: 14}.PaintMaterial(p, chassis, [4]float32{wheelOuterRad, wheelOuterRad, wheelOuterRad, wheelOuterRad})
+		if !reduceTrans {
+			glass.Blur{Radius: 18}.PaintMaterial(p, chassis, [4]float32{wheelOuterRad, wheelOuterRad, wheelOuterRad, wheelOuterRad})
 		}
 
 		// 2. Circular chassis fill + soft accent rim + inner hairline.

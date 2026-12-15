@@ -513,8 +513,12 @@ func (a *App) overviewCard(c *ui.Context, pal *palette, item overviewItem, termB
 		// Card body: live colored terminal snapshot (bottom-aligned, zero PTY reflow).
 		const previewH = float32(184)
 		const padY = float32(6)
+		previewBg := termBg.Alpha(0.76)
+		if pal.dark {
+			previewBg = termBg.Alpha(0.68)
+		}
 		preview := ui.Box(c.Key("ov-preview-"+p.ID)).Height(previewH).Radius(8).Clip().
-			Background(termBg).Border(0.5, pal.divider)
+			Background(previewBg).Border(0.5, pal.divider)
 		preview.Children(func() {
 			if p.Browser() {
 				label := p.Title

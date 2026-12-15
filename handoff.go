@@ -90,7 +90,7 @@ func (a *App) handoffView(c *ui.Context, pal *palette) {
 	submit := false
 	ui.DialogBase(c.Key("handoff"), &d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(pal.overlay)
-		floating(panel.Width(540).Padding(22).Gap(12).Radius(14), pal).Label(locales.HandoffDialogTitle())
+		floating(panel.Width(540).Padding(22).Gap(12).Radius(radXL), pal).Label(locales.HandoffDialogTitle())
 
 		srcName := proto.AgentNames[d.sourceAgent]
 		if srcName == "" {
@@ -362,9 +362,8 @@ func (a *App) paneHandoffBanner(c *ui.Context, pal *palette, s *proto.Session, p
 	}
 
 	chain := a.handoffChain(s)
-	banner := ui.Column(c.Key("handoff-banner")).Shrink(0)
+	banner := ui.Column(c.Key("handoff-banner")).Shrink(0).Margin(0, 10, 6, 10).Radius(radMD).Clip().Border(0.5, sepCol)
 	banner.Children(func() {
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.divider)
 		ui.Row(c.Key("row1")).Height(36).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(row1Bg).Children(func() {
 			// Left relay/status badge.
 			var badgeLabel string
@@ -425,8 +424,8 @@ func (a *App) paneHandoffBanner(c *ui.Context, pal *palette, s *proto.Session, p
 		})
 
 		if len(chain) >= 2 {
-			ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(sepCol)
-			ui.Row(c.Key("timeline")).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(sepCol)
+			ui.Row(c.Key("timeline")).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(row1Bg.Alpha(0.5)).Children(func() {
 				ui.Text(c, locales.HandoffTimelineLabel()).FontSize(11.5).TextColor(pal.textFaint).SingleLine().Shrink(0)
 				for idx, node := range chain {
 					if idx > 0 {
