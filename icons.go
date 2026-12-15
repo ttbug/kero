@@ -80,6 +80,8 @@ var (
 	atmoSnowIcon     = icon(`<path d="M8 2.2v11.6M3 5.1l10 5.8M13 5.1L3 10.9"/><path d="M6.8 3.3L8 4.4l1.2-1.1M6.8 12.7L8 11.6l1.2 1.1"/>`)
 	atmoStarfallIcon = icon(`<path d="M13 3L7.8 8.2"/><path d="M11 2.5L7 6.5" stroke-width="1"/><path d="M13.5 5L9.5 9" stroke-width="1"/><path d="M5 8.8l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z"/>`)
 	atmoFireflyIcon  = icon(`<circle cx="5.2" cy="10.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="10.8" cy="6.2" r="1.6" fill="currentColor" stroke="none"/><circle cx="10.8" cy="6.2" r="3.4" stroke-width="1"/><circle cx="8.2" cy="12.2" r="1" fill="currentColor" stroke="none"/>`)
+	atmoBoltIcon     = icon(`<path d="M9.1 1.8L3.7 8.9h4.1l-1 5.3 5.5-7.1H8.2l.9-5.3z"/>`)
+	atmoSparkleIcon  = icon(`<path d="M8 2l1.2 3.8L13 7l-3.8 1.2L8 12 6.8 8.2 3 7l3.8-1.2z"/><circle cx="12.4" cy="12" r="0.9" fill="currentColor" stroke="none"/>`)
 )
 
 // programIcons are the logos of programs a pane may run, by the name kerod

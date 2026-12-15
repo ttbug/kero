@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	rainDropCap   = 150
-	rainRippleCap = 30
-	rainGlassCap  = 12
+	rainDropCap    = 150
+	rainRippleCap  = 30
+	rainGlassCap   = 12
+	rainBoltSegCap = 48
 )
 
 // rainTiltDeg rotates downward vertical capsules to match slantRatio = -0.17.
@@ -42,19 +43,29 @@ type glassDrop struct {
 	active bool
 }
 
+type boltSeg struct {
+	x0, y0 float32
+	x1, y1 float32
+	width  float32
+	startT float32
+	branch uint8 // 0=trunk, 1=primary fork, 2=secondary twig
+}
+
 type rainScene struct {
 	rng     atmosphere.RNG
 	drops   []rainDrop
 	ripples []rainRipple
 	glass   []glassDrop
 
-	elapsed   float32
-	flash     float32
-	flashAge  float32
-	flashing  bool
-	nextFlash float32
-	easterEgg bool
-	w, h      float32
+	elapsed     float32
+	flash       float32
+	flashAge    float32
+	flashing    bool
+	nextFlash   float32
+	easterEgg   bool
+	boltOriginX float32
+	boltSegs    []boltSeg
+	w, h        float32
 
 	shader   *atmosphere.CompiledShader
 	vals     *shader.Values
@@ -64,13 +75,15 @@ type rainScene struct {
 func newRainScene() *rainScene {
 	cs := atmosphere.RainShader()
 	return &rainScene{
-		rng:       atmosphere.NewRNG(0x5241494e),
-		drops:     make([]rainDrop, rainDropCap),
-		ripples:   make([]rainRipple, rainRippleCap),
-		glass:     make([]glassDrop, rainGlassCap),
-		nextFlash: 9.0,
-		shader:    cs,
-		vals:      cs.NewValues(),
+		rng:         atmosphere.NewRNG(0x5241494e),
+		drops:       make([]rainDrop, rainDropCap),
+		ripples:     make([]rainRipple, rainRippleCap),
+		glass:       make([]glassDrop, rainGlassCap),
+		nextFlash:   9.0,
+		boltOriginX: 0.74,
+		boltSegs:    make([]boltSeg, 0, rainBoltSegCap),
+		shader:      cs,
+		vals:        cs.NewValues(),
 	}
 }
 
@@ -158,13 +171,14 @@ func (s *rainScene) Update(dt float32, cfg atmosphere.Config) {
 	if s.flashing {
 		s.flashAge += dt
 		s.flash = lightningEnvelope(s.flashAge)
-		if s.flashAge >= 1.25 {
+		if s.flashAge >= 1.15 {
 			s.flashing = false
 			s.easterEgg = false
 			s.flash = 0
+			s.boltSegs = s.boltSegs[:0]
 			s.nextFlash = s.rng.Range(12, 19)
 		}
-	} else {
+	} else if !cfg.DisableAutoEffect {
 		s.nextFlash -= dt
 		if s.nextFlash <= 0 {
 			s.startFlash(false)
@@ -237,11 +251,18 @@ func (s *rainScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Config
 	s.vals.
 		Float(s.shader.Uniform("Time"), s.elapsed).
 		Float(s.shader.Uniform("Flash"), s.flash).
+		Float(s.shader.Uniform("BoltX"), s.boltOriginX).
 		Float(s.shader.Uniform("Intensity"), intensity).
 		Float(s.shader.Uniform("Dark"), dark).
 		Float(s.shader.Uniform("Alpha"), cfg.BackdropAlpha())
 	atmosphere.DrawShaderBackdrop(p, ui.Rect{W: w, H: h}, s.shader.Shader, s.vals, &s.cpuCache,
-		float32(math.Round(float64(s.elapsed*6))), float32(math.Round(float64(s.flash*40))), intensity, dark, cfg.BackdropAlpha())
+		float32(math.Round(float64(s.elapsed*6))), float32(math.Round(float64(s.flash*40))), intensity, dark, cfg.BackdropAlpha(), float32(math.Round(float64(s.boltOriginX*40))))
+
+	if s.flash > 0.01 && len(s.boltSegs) > 0 {
+		strength := s.flash * (0.72 + 0.28*intensity)
+		reveal := 0.25 + 0.75*atmosphere.Smoothstep(0, 0.055, s.flashAge)
+		drawLightningBolt(p, s.boltSegs, s.boltOriginX, w, h, strength, reveal, cfg.Dark, false)
+	}
 
 	var rainCol ui.Color
 	if cfg.Dark {
@@ -250,7 +271,7 @@ func (s *rainScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Config
 		rainCol = ui.RGB(94, 118, 156)
 	}
 	widths := [3]float32{0.85, 1.15, 1.5}
-	intScale := (0.65 + 0.35*intensity) * (1 + s.flash*0.35)
+	intScale := (0.65 + 0.35*intensity) * (1 + s.flash*0.15)
 	tilt := ui.Rotation(rainTiltDeg)
 
 	activeDrops := s.activeDropCount(intensity)
@@ -273,7 +294,7 @@ func (s *rainScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Config
 		rippleCol = ui.RGB(82, 110, 152)
 		backStrength = 0.52
 	}
-	backStrength *= (0.65 + 0.35*intensity) * (1 + s.flash*0.4)
+	backStrength *= (0.65 + 0.35*intensity) * (1 + s.flash*0.15)
 	activeRipples := s.activeRippleCount(intensity)
 	for i := range activeRipples {
 		drawRipple(p, s.ripples[i], rippleCol, backStrength)
@@ -286,15 +307,11 @@ func (s *rainScene) PaintOver(p *ui.Painter, w, h float32, cfg atmosphere.Config
 	}
 	intensity := cfg.ClampedIntensity()
 
-	// Subtle full-screen lightning ambient flash over panes (non-blocking).
-	if s.flash > 0.01 {
-		flashAlpha := s.flash * (0.045 + 0.03*intensity)
-		col := ui.RGB(214, 230, 255)
-		if !cfg.Dark {
-			flashAlpha *= 0.65
-			col = ui.RGB(255, 255, 255)
-		}
-		p.Fill(ui.Rect{W: w, H: h}, col.Alpha(flashAlpha), 0)
+	// Localized lightning bolt halo & core over panes (no full-screen flash).
+	if s.flash > 0.04 && len(s.boltSegs) > 0 {
+		strength := s.flash * (0.72 + 0.28*intensity)
+		reveal := 0.25 + 0.75*atmosphere.Smoothstep(0, 0.055, s.flashAge)
+		drawLightningBolt(p, s.boltSegs, s.boltOriginX, w, h, strength, reveal, cfg.Dark, true)
 	}
 
 	// Subtle foreground water-surface ripple sheen in the bottom ~12% band so
@@ -308,7 +325,7 @@ func (s *rainScene) PaintOver(p *ui.Painter, w, h float32, cfg atmosphere.Config
 		rippleCol = ui.RGB(82, 110, 152)
 		overStrength = 0.16
 	}
-	overStrength *= (0.65 + 0.35*intensity) * (1 + s.flash*0.4)
+	overStrength *= (0.65 + 0.35*intensity) * (1 + s.flash*0.15)
 	activeRipples := s.activeRippleCount(intensity)
 	for i := range activeRipples {
 		rp := s.ripples[i]
@@ -354,7 +371,137 @@ func (s *rainScene) startFlash(easter bool) {
 	s.flashing = true
 	s.flashAge = 0
 	s.easterEgg = s.easterEgg || easter
+	s.generateBolt()
 	s.flash = lightningEnvelope(0)
+}
+
+func (s *rainScene) generateBolt() {
+	s.boltSegs = s.boltSegs[:0]
+
+	originX := s.rng.Range(0.24, 0.88)
+	if abs32(originX-s.boltOriginX) < 0.14 {
+		if originX < 0.56 {
+			originX += 0.22
+		} else {
+			originX -= 0.22
+		}
+		originX = atmosphere.Clamp(originX, 0.24, 0.88)
+	}
+	s.boltOriginX = originX
+
+	// Main trunk: 16 downward-monotonic jagged segments via 4 midpoint-displacement levels.
+	var trunk [17][2]float32
+	trunk[0] = [2]float32{originX, 0.0}
+	trunk[16] = [2]float32{
+		atmosphere.Clamp(originX+s.rng.Range(-0.18, 0.18), 0.12, 0.92),
+		s.rng.Range(0.60, 0.86),
+	}
+	for lvl := range 4 {
+		step := 16 >> lvl
+		half := step >> 1
+		spreadX := float32(0.082 * math.Pow(0.56, float64(lvl)))
+		spreadY := float32(0.014 * math.Pow(0.55, float64(lvl)))
+		for i := 0; i < 16; i += step {
+			a := trunk[i]
+			b := trunk[i+step]
+			mx := 0.5*(a[0]+b[0]) + s.rng.Range(-spreadX, spreadX)
+			my := 0.5*(a[1]+b[1]) + s.rng.Range(-spreadY, spreadY)
+			loY := a[1] + (b[1]-a[1])*0.18
+			hiY := a[1] + (b[1]-a[1])*0.82
+			trunk[i+half] = [2]float32{
+				atmosphere.Clamp(mx, 0.04, 0.96),
+				atmosphere.Clamp(my, loY, hiY),
+			}
+		}
+	}
+
+	for i := range 16 {
+		t0 := float32(i) / 16.0
+		s.boltSegs = append(s.boltSegs, boltSeg{
+			x0:     trunk[i][0],
+			y0:     trunk[i][1],
+			x1:     trunk[i+1][0],
+			y1:     trunk[i+1][1],
+			width:  atmosphere.Lerp(1.05, 0.52, t0),
+			startT: t0 * 0.85,
+			branch: 0,
+		})
+	}
+
+	// Three primary forked branches at distinct trunk bands, alternating sides.
+	anchorBands := [3][2]int{{3, 5}, {6, 9}, {10, 12}}
+	sideSign := float32(1)
+	if s.rng.Float() < 0.5 {
+		sideSign = -1
+	}
+	for b := range 3 {
+		lo, hi := anchorBands[b][0], anchorBands[b][1]
+		idx := lo + int(s.rng.Next()%uint64(hi-lo))
+		side := sideSign
+		if b%2 == 1 {
+			side = -sideSign
+		}
+		start := trunk[idx]
+		dx := side * s.rng.Range(0.065, 0.155)
+		dy := s.rng.Range(0.11, 0.24)
+		var bpts [5][2]float32
+		bpts[0] = start
+		bpts[4] = [2]float32{
+			atmosphere.Clamp(start[0]+dx, 0.03, 0.97),
+			atmosphere.Clamp(start[1]+dy, start[1]+0.05, 0.94),
+		}
+		for lvl := range 2 {
+			step := 4 >> lvl
+			half := step >> 1
+			spreadX := float32(0.034 * math.Pow(0.55, float64(lvl)))
+			spreadY := float32(0.010 * math.Pow(0.55, float64(lvl)))
+			for i := 0; i < 4; i += step {
+				pa := bpts[i]
+				pb := bpts[i+step]
+				mx := 0.5*(pa[0]+pb[0]) + s.rng.Range(-spreadX, spreadX)
+				my := 0.5*(pa[1]+pb[1]) + s.rng.Range(-spreadY, spreadY)
+				loY := pa[1] + (pb[1]-pa[1])*0.18
+				hiY := pa[1] + (pb[1]-pa[1])*0.82
+				bpts[i+half] = [2]float32{
+					atmosphere.Clamp(mx, 0.03, 0.97),
+					atmosphere.Clamp(my, loY, hiY),
+				}
+			}
+		}
+		baseT := (float32(idx) / 16.0) * 0.85
+		for j := range 4 {
+			tj := float32(j) / 4.0
+			s.boltSegs = append(s.boltSegs, boltSeg{
+				x0:     bpts[j][0],
+				y0:     bpts[j][1],
+				x1:     bpts[j+1][0],
+				y1:     bpts[j+1][1],
+				width:  atmosphere.Lerp(0.56, 0.24, tj),
+				startT: baseT + tj*0.18,
+				branch: 1,
+			})
+		}
+
+		// Short 2-segment secondary twig off the first two primary branches.
+		if b < 2 {
+			tStart := bpts[2]
+			tdx := side * s.rng.Range(0.025, 0.055)
+			tdy := s.rng.Range(0.05, 0.10)
+			tEnd := [2]float32{
+				atmosphere.Clamp(tStart[0]+tdx, 0.03, 0.97),
+				atmosphere.Clamp(tStart[1]+tdy, tStart[1]+0.03, 0.95),
+			}
+			tMid := [2]float32{
+				atmosphere.Clamp(0.5*(tStart[0]+tEnd[0])+s.rng.Range(-0.016, 0.016), 0.03, 0.97),
+				atmosphere.Clamp(0.5*(tStart[1]+tEnd[1])+s.rng.Range(-0.006, 0.006), tStart[1]+0.01, tEnd[1]-0.01),
+			}
+			twigT := baseT + 0.10
+			s.boltSegs = append(s.boltSegs,
+				boltSeg{x0: tStart[0], y0: tStart[1], x1: tMid[0], y1: tMid[1], width: 0.28, startT: twigT, branch: 2},
+				boltSeg{x0: tMid[0], y0: tMid[1], x1: tEnd[0], y1: tEnd[1], width: 0.16, startT: twigT + 0.05, branch: 2},
+			)
+		}
+	}
 }
 
 func (s *rainScene) activeDropCount(intensity float32) int {
@@ -437,14 +584,82 @@ func drawRipple(p *ui.Painter, rp rainRipple, col ui.Color, strength float32) {
 	})
 }
 
+func drawLightningBolt(p *ui.Painter, segs []boltSeg, originX, w, h, strength, reveal float32, dark, over bool) {
+	if strength <= 0.01 || len(segs) == 0 || w <= 0 || h <= 0 {
+		return
+	}
+	baseScale := atmosphere.Clamp(min(w, h)/620.0, 0.72, 1.35)
+
+	paintPass := func(widthScale float32, col ui.Color) {
+		if col.A == 0 {
+			return
+		}
+		for i := range segs {
+			seg := segs[i]
+			if reveal <= seg.startT {
+				continue
+			}
+			frac := atmosphere.Clamp((reveal-seg.startT)/0.14, 0, 1)
+			x0 := seg.x0 * w
+			y0 := seg.y0 * h
+			x1 := (seg.x0 + (seg.x1-seg.x0)*frac) * w
+			y1 := (seg.y0 + (seg.y1-seg.y0)*frac) * h
+			dx := x1 - x0
+			dy := y1 - y0
+			segLen := float32(math.Hypot(float64(dx), float64(dy)))
+			if segLen < 0.5 {
+				continue
+			}
+			thick := max(seg.width*widthScale*baseScale, 0.8)
+			half := thick * 0.5
+			deg := float32(math.Atan2(float64(dy), float64(dx)) * 180 / math.Pi)
+			p.Transform(ui.Rotation(deg), x0, y0, func() {
+				p.Fill(ui.Rect{X: x0 - half, Y: y0 - half, W: segLen + thick, H: thick}, col, half)
+			})
+		}
+	}
+
+	if over {
+		var haloCol, coreCol ui.Color
+		if dark {
+			haloCol = ui.RGB(145, 195, 255).Alpha(min(strength*0.14, 0.18))
+			coreCol = ui.RGB(238, 246, 255).Alpha(min(strength*0.44, 0.50))
+			paintPass(5.4, haloCol)
+			paintPass(1.7, coreCol)
+		} else {
+			haloCol = ui.RGB(78, 124, 222).Alpha(min(strength*0.18, 0.22))
+			coreCol = ui.RGB(248, 252, 255).Alpha(min(strength*0.42, 0.48))
+			paintPass(4.8, haloCol)
+			paintPass(1.6, coreCol)
+		}
+		return
+	}
+
+	ox := originX * w
+	if dark {
+		// Soft cloud-entry bloom; broad cloud glow is handled smoothly by the backdrop shader.
+		atmosphere.FillCircle(p, ox, 2, 14*baseScale, ui.RGB(150, 200, 255).Alpha(min(strength*0.11, 0.14)))
+		atmosphere.FillCircle(p, ox, 2, 7*baseScale, ui.RGB(215, 236, 255).Alpha(min(strength*0.18, 0.22)))
+		paintPass(13.0, ui.RGB(115, 175, 255).Alpha(min(strength*0.13, 0.16)))
+		paintPass(5.2, ui.RGB(162, 208, 255).Alpha(min(strength*0.38, 0.44)))
+		paintPass(2.0, ui.RGB(246, 250, 255).Alpha(min(strength*0.95, 0.98)))
+	} else {
+		atmosphere.FillCircle(p, ox, 2, 12*baseScale, ui.RGB(78, 124, 222).Alpha(min(strength*0.10, 0.13)))
+		atmosphere.FillCircle(p, ox, 2, 6*baseScale, ui.RGB(235, 244, 255).Alpha(min(strength*0.16, 0.20)))
+		paintPass(12.0, ui.RGB(72, 118, 218).Alpha(min(strength*0.16, 0.20)))
+		paintPass(4.8, ui.RGB(72, 118, 218).Alpha(min(strength*0.50, 0.56)))
+		paintPass(1.9, ui.RGB(248, 252, 255).Alpha(min(strength*0.95, 0.98)))
+	}
+}
+
 // lightningEnvelope returns a natural double-peak flash intensity curve in [0, 1].
 func lightningEnvelope(age float32) float32 {
-	if age < 0 || age > 1.25 {
+	if age < 0 || age > 1.15 {
 		return 0
 	}
-	// Peak 1 near 0.06s (1.0), dip near 0.18s, peak 2 near 0.30s (0.72), decay.
-	p1 := float32(math.Exp(-math.Pow(float64((age-0.06)/0.045), 2)))
-	p2 := 0.75 * float32(math.Exp(-math.Pow(float64((age-0.29)/0.075), 2)))
-	tail := 0.25 * float32(math.Exp(-float64(max(0, age-0.25))*3.2))
+	// Peak 1 near 0.06s (1.0), dip near 0.16s, peak 2 near 0.28s (0.82), decay.
+	p1 := float32(math.Exp(-math.Pow(float64((age-0.06)/0.042), 2)))
+	p2 := 0.82 * float32(math.Exp(-math.Pow(float64((age-0.28)/0.072), 2)))
+	tail := 0.22 * float32(math.Exp(-float64(max(0, age-0.25))*3.5))
 	return atmosphere.Clamp(max(p1, max(p2, tail)), 0, 1)
 }

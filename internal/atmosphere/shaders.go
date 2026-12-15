@@ -14,6 +14,7 @@ package main
 
 var Time float
 var Flash float
+var BoltX float
 var Intensity float
 var Dark float
 var Alpha float
@@ -48,14 +49,16 @@ func Fragment(dst vec4, pos vec2) vec4 {
 		col -= vec3(0.035, 0.030, 0.025) * cloudMask * (0.45 + 0.55*Intensity)
 	}
 
-	// Upper-right lightning cloud diffuse glow.
-	d := length((uv - vec2(0.76, 0.14)) * vec2(1.35, 1.0))
-	glow := exp(-d*3.1) * (0.14 + Flash*0.62)
+	// Localized lightning cloud diffuse glow around BoltX.
+	d := length((uv - vec2(BoltX, 0.08)) * vec2(1.9, 1.35))
+	glow := exp(-d*4.6) * (0.09 + Flash*0.36)
 	col += glowCol * glow * (0.55 + 0.45*Intensity)
 
-	// Subtle wet lower-horizon reflection.
+	// Subtle wet lower-horizon reflection localized beneath BoltX.
 	horizon := smoothstep(0.76, 1.0, uv.y)
-	col += glowCol * horizon * (0.04 + Flash*0.14)
+	boltDx := uv.x - BoltX
+	boltReflect := exp(-boltDx*boltDx*16.0) * Flash * 0.08
+	col += glowCol * horizon * (0.04 + boltReflect)
 
 	col = clamp(col, vec3(0.0), vec3(1.0))
 	return vec4(col*Alpha, Alpha)
@@ -254,7 +257,7 @@ func compileOne(src string, uniformNames ...string) (*CompiledShader, error) {
 
 func ensureShaders() {
 	compileOnce.Do(func() {
-		rainShader, compileErr = compileOne(rainBackdropShaderSrc, "Time", "Flash", "Intensity", "Dark", "Alpha")
+		rainShader, compileErr = compileOne(rainBackdropShaderSrc, "Time", "Flash", "BoltX", "Intensity", "Dark", "Alpha")
 		if compileErr != nil {
 			compileErr = fmt.Errorf("rain shader: %w", compileErr)
 			return
@@ -313,7 +316,7 @@ type CPUBackdropCache struct {
 	cv      *ui.Canvas
 	w, h    int
 	hasKey  bool
-	lastKey [5]float32
+	lastKey [6]float32
 }
 
 // DrawShaderBackdrop draws s across r using vals directly on GPU, or through a
@@ -329,7 +332,7 @@ func DrawShaderBackdrop(p *ui.Painter, r ui.Rect, s *shader.Shader, vals *shader
 		return
 	}
 	cw, ch := scaledCanvasSize(r.W, r.H, 96)
-	var curKey [5]float32
+	var curKey [6]float32
 	for i := 0; i < len(key) && i < len(curKey); i++ {
 		curKey[i] = key[i]
 	}

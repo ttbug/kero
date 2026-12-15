@@ -202,6 +202,7 @@ var keys = []key{
 		func(s *Settings) float64 { return float64(math.Round(float64(s.AtmosphereIntensity)*100) / 100) },
 		func(s *Settings, v float64) { s.AtmosphereIntensity = float32(v) }),
 	boolKey("atmosphere-static", "freeze the ambient atmosphere at 0 fps static composition", func(s *Settings) *bool { return &s.AtmosphereStatic }),
+	boolKey("atmosphere-auto-effect", "allow periodic ambient atmosphere events such as lightning, gusts, meteors, and firefly waves", func(s *Settings) *bool { return &s.AtmosphereAutoEffect }),
 
 	stringKey("font-family", "the terminals' font: empty for JetBrains Mono Nerd Font, which Kero carries; monospace for the system's", func(s *Settings) *string { return &s.FontFamily }),
 	numberKey("font-size", "in points", func(s *Settings) float64 { return float64(s.FontSize) }, func(s *Settings, n float64) { s.FontSize = float32(n) }),

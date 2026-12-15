@@ -25,12 +25,13 @@ func (a *App) atmosphereConfig(c *ui.Context) atmosphere.Config {
 		intensity = atmosphere.DefaultIntensity
 	}
 	return atmosphere.Config{
-		Preset:       atmosphere.ParsePreset(a.set.Atmosphere),
-		Intensity:    intensity,
-		StaticEco:    a.set.AtmosphereStatic,
-		ReduceMotion: c.Preferences().ReduceMotion,
-		Dark:         c.Theme().Dark,
-		Vibrancy:     c.Vibrancy(),
+		Preset:            atmosphere.ParsePreset(a.set.Atmosphere),
+		Intensity:         intensity,
+		StaticEco:         a.set.AtmosphereStatic,
+		DisableAutoEffect: !a.set.AtmosphereAutoEffect,
+		ReduceMotion:      c.Preferences().ReduceMotion,
+		Dark:              c.Theme().Dark,
+		Vibrancy:          c.Vibrancy(),
 	}
 }
 
@@ -117,6 +118,131 @@ func atmospherePresetIcon(id string) *ui.SVG {
 	default:
 		return sparklesIcon
 	}
+}
+
+func atmosphereCardIcon(id string) *ui.SVG {
+	switch atmosphere.ParsePreset(id) {
+	case atmosphere.PresetRain:
+		return atmoBoltIcon
+	case atmosphere.PresetSnow:
+		return atmoSnowIcon
+	case atmosphere.PresetStarfall:
+		return globeIcon
+	case atmosphere.PresetFirefly:
+		return atmoSparkleIcon
+	default:
+		return sparklesIcon
+	}
+}
+
+func atmospherePresetDesc(id string) string {
+	switch atmosphere.ParsePreset(id) {
+	case atmosphere.PresetRain:
+		return locales.AtmoRainDesc()
+	case atmosphere.PresetSnow:
+		return locales.AtmoSnowDesc()
+	case atmosphere.PresetStarfall:
+		return locales.AtmoStarfallDesc()
+	case atmosphere.PresetFirefly:
+		return locales.AtmoFireflyDesc()
+	default:
+		return ""
+	}
+}
+
+func atmosphereIntensityTitle(id string) string {
+	switch atmosphere.ParsePreset(id) {
+	case atmosphere.PresetRain:
+		return locales.AtmoIntensityRain()
+	case atmosphere.PresetSnow:
+		return locales.AtmoIntensitySnow()
+	case atmosphere.PresetStarfall:
+		return locales.AtmoIntensityStarfall()
+	case atmosphere.PresetFirefly:
+		return locales.AtmoIntensityFirefly()
+	default:
+		return locales.SetAtmosphereIntensity()
+	}
+}
+
+func atmosphereIntensityLevels(id string) [3]string {
+	switch atmosphere.ParsePreset(id) {
+	case atmosphere.PresetRain:
+		return [3]string{locales.AtmoLevelRainLow(), locales.AtmoLevelRainMid(), locales.AtmoLevelRainHigh()}
+	case atmosphere.PresetSnow:
+		return [3]string{locales.AtmoLevelSnowLow(), locales.AtmoLevelSnowMid(), locales.AtmoLevelSnowHigh()}
+	case atmosphere.PresetStarfall:
+		return [3]string{locales.AtmoLevelStarfallLow(), locales.AtmoLevelStarfallMid(), locales.AtmoLevelStarfallHigh()}
+	case atmosphere.PresetFirefly:
+		return [3]string{locales.AtmoLevelFireflyLow(), locales.AtmoLevelFireflyMid(), locales.AtmoLevelFireflyHigh()}
+	default:
+		return [3]string{"35%", "75%", "100%"}
+	}
+}
+
+var atmosphereIntensityLevelValues = [3]float32{0.35, 0.75, 1.0}
+
+func atmosphereIntensityLevelIndex(v float32) int {
+	switch {
+	case v < 0.50:
+		return 0
+	case v <= 0.85:
+		return 1
+	default:
+		return 2
+	}
+}
+
+func atmosphereAutoEffectLabel(id string) string {
+	switch atmosphere.ParsePreset(id) {
+	case atmosphere.PresetRain:
+		return locales.AtmoAutoRain()
+	case atmosphere.PresetSnow:
+		return locales.AtmoAutoSnow()
+	case atmosphere.PresetStarfall:
+		return locales.AtmoAutoStarfall()
+	case atmosphere.PresetFirefly:
+		return locales.AtmoAutoFirefly()
+	default:
+		return locales.SetAtmosphereInteractive()
+	}
+}
+
+func atmosphereCardStyle(id string, dark bool) (ui.LinearGradient, ui.Color) {
+	var left, right, iconCol ui.Color
+	switch atmosphere.ParsePreset(id) {
+	case atmosphere.PresetRain:
+		if dark {
+			left, right, iconCol = ui.RGB(21, 27, 42), ui.RGB(24, 41, 70), ui.RGB(88, 152, 248)
+		} else {
+			left, right, iconCol = ui.RGB(235, 240, 250), ui.RGB(216, 228, 247), ui.RGB(37, 99, 235)
+		}
+	case atmosphere.PresetSnow:
+		if dark {
+			left, right, iconCol = ui.RGB(22, 30, 42), ui.RGB(28, 47, 66), ui.RGB(98, 182, 232)
+		} else {
+			left, right, iconCol = ui.RGB(235, 244, 251), ui.RGB(217, 233, 246), ui.RGB(14, 130, 198)
+		}
+	case atmosphere.PresetStarfall:
+		if dark {
+			left, right, iconCol = ui.RGB(23, 25, 41), ui.RGB(35, 29, 58), ui.RGB(128, 136, 236)
+		} else {
+			left, right, iconCol = ui.RGB(237, 239, 250), ui.RGB(226, 224, 246), ui.RGB(91, 91, 214)
+		}
+	default: // firefly
+		if dark {
+			left, right, iconCol = ui.RGB(26, 31, 29), ui.RGB(45, 39, 29), ui.RGB(228, 184, 62)
+		} else {
+			left, right, iconCol = ui.RGB(238, 244, 236), ui.RGB(244, 238, 222), ui.RGB(178, 120, 10)
+		}
+	}
+	return ui.LinearGradient{
+		Angle: 105,
+		Stops: []ui.GradientStop{
+			{Color: left, At: 0},
+			{Color: right, At: 1},
+		},
+	}, iconCol
 }
 
 // atmosphereFooterButton renders the sidebar footer button and its compact

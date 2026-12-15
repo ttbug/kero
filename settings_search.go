@@ -48,6 +48,7 @@ func settingsIndex() []searchEntry {
 		{"appearance", locales.SetTranslucent(), "window-translucent vibrancy blur material transparency"},
 		{"appearance", locales.SetAtmosphere(), "atmosphere ambient rain snow starfall firefly backdrop shader particle"},
 		{"appearance", locales.SetAtmosphereIntensity(), "atmosphere-intensity density opacity glow brightness"},
+		{"appearance", locales.SetAtmosphereInteractive(), "atmosphere-auto-effect lightning flash gust meteor wave 偶发闪电 彩蛋 试闪"},
 		{"appearance", locales.SetAtmosphereStatic(), "atmosphere-static eco freeze 0fps static battery"},
 		{"appearance", locales.SetBackground(), "theme background wash colors terminal petal mist meadow dusk tide apricot aurora dune paper plain gradient color"},
 

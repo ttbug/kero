@@ -7688,11 +7688,11 @@ func (msgs Messages) DocPreviewFallbackNote() string {
 	return Catalog.Format(msgs.locale, "docPreviewFallbackNote", nil)
 }
 
-// SetAtmosphereGroup says "Ambient Atmosphere"
+// SetAtmosphereGroup says "Dynamic Atmosphere"
 // in the language the app shows.
 func SetAtmosphereGroup() string { return In(i18n.Locale()).SetAtmosphereGroup() }
 
-// SetAtmosphereGroup says "Ambient Atmosphere"
+// SetAtmosphereGroup says "Dynamic Atmosphere"
 // in the language of msgs.
 func (msgs Messages) SetAtmosphereGroup() string {
 	return Catalog.Format(msgs.locale, "setAtmosphereGroup", nil)
@@ -7758,21 +7758,21 @@ func (msgs Messages) SetAtmosphereStatic() string {
 	return Catalog.Format(msgs.locale, "setAtmosphereStatic", nil)
 }
 
-// SetAtmosphereStaticDetail says "Freezes the scene into a calm still composition with zero frame updates."
+// SetAtmosphereStaticDetail says "Keeps the static ambient scene at 0 fps; sleeps automatically when occluded."
 // in the language the app shows.
 func SetAtmosphereStaticDetail() string { return In(i18n.Locale()).SetAtmosphereStaticDetail() }
 
-// SetAtmosphereStaticDetail says "Freezes the scene into a calm still composition with zero frame updates."
+// SetAtmosphereStaticDetail says "Keeps the static ambient scene at 0 fps; sleeps automatically when occluded."
 // in the language of msgs.
 func (msgs Messages) SetAtmosphereStaticDetail() string {
 	return Catalog.Format(msgs.locale, "setAtmosphereStaticDetail", nil)
 }
 
-// SetAtmosphereInteractive says "Interactive Effect"
+// SetAtmosphereInteractive says "Special Effects"
 // in the language the app shows.
 func SetAtmosphereInteractive() string { return In(i18n.Locale()).SetAtmosphereInteractive() }
 
-// SetAtmosphereInteractive says "Interactive Effect"
+// SetAtmosphereInteractive says "Special Effects"
 // in the language of msgs.
 func (msgs Messages) SetAtmosphereInteractive() string {
 	return Catalog.Format(msgs.locale, "setAtmosphereInteractive", nil)
@@ -7798,6 +7798,26 @@ func (msgs Messages) AtmoOff() string {
 	return Catalog.Format(msgs.locale, "atmoOff", nil)
 }
 
+// AtmoPureBackground says "Clean Backdrop (0 fps)"
+// in the language the app shows.
+func AtmoPureBackground() string { return In(i18n.Locale()).AtmoPureBackground() }
+
+// AtmoPureBackground says "Clean Backdrop (0 fps)"
+// in the language of msgs.
+func (msgs Messages) AtmoPureBackground() string {
+	return Catalog.Format(msgs.locale, "atmoPureBackground", nil)
+}
+
+// AtmoEnabledBadge says "Active"
+// in the language the app shows.
+func AtmoEnabledBadge() string { return In(i18n.Locale()).AtmoEnabledBadge() }
+
+// AtmoEnabledBadge says "Active"
+// in the language of msgs.
+func (msgs Messages) AtmoEnabledBadge() string {
+	return Catalog.Format(msgs.locale, "atmoEnabledBadge", nil)
+}
+
 // AtmoRain says "Cinema Rainstorm"
 // in the language the app shows.
 func AtmoRain() string { return In(i18n.Locale()).AtmoRain() }
@@ -7806,6 +7826,16 @@ func AtmoRain() string { return In(i18n.Locale()).AtmoRain() }
 // in the language of msgs.
 func (msgs Messages) AtmoRain() string {
 	return Catalog.Format(msgs.locale, "atmoRain", nil)
+}
+
+// AtmoRainDesc says "Slanted rain · Ripples · Lightning"
+// in the language the app shows.
+func AtmoRainDesc() string { return In(i18n.Locale()).AtmoRainDesc() }
+
+// AtmoRainDesc says "Slanted rain · Ripples · Lightning"
+// in the language of msgs.
+func (msgs Messages) AtmoRainDesc() string {
+	return Catalog.Format(msgs.locale, "atmoRainDesc", nil)
 }
 
 // AtmoSnow says "Winter First Snow"
@@ -7818,6 +7848,16 @@ func (msgs Messages) AtmoSnow() string {
 	return Catalog.Format(msgs.locale, "atmoSnow", nil)
 }
 
+// AtmoSnowDesc says "Frost mist · Powder snow · Wind gusts"
+// in the language the app shows.
+func AtmoSnowDesc() string { return In(i18n.Locale()).AtmoSnowDesc() }
+
+// AtmoSnowDesc says "Frost mist · Powder snow · Wind gusts"
+// in the language of msgs.
+func (msgs Messages) AtmoSnowDesc() string {
+	return Catalog.Format(msgs.locale, "atmoSnowDesc", nil)
+}
+
 // AtmoStarfall says "Deep Space Starfall"
 // in the language the app shows.
 func AtmoStarfall() string { return In(i18n.Locale()).AtmoStarfall() }
@@ -7826,6 +7866,16 @@ func AtmoStarfall() string { return In(i18n.Locale()).AtmoStarfall() }
 // in the language of msgs.
 func (msgs Messages) AtmoStarfall() string {
 	return Catalog.Format(msgs.locale, "atmoStarfall", nil)
+}
+
+// AtmoStarfallDesc says "Twinkling stars · Milky Way · Meteors"
+// in the language the app shows.
+func AtmoStarfallDesc() string { return In(i18n.Locale()).AtmoStarfallDesc() }
+
+// AtmoStarfallDesc says "Twinkling stars · Milky Way · Meteors"
+// in the language of msgs.
+func (msgs Messages) AtmoStarfallDesc() string {
+	return Catalog.Format(msgs.locale, "atmoStarfallDesc", nil)
 }
 
 // AtmoFirefly says "Summer Fireflies"
@@ -7838,11 +7888,221 @@ func (msgs Messages) AtmoFirefly() string {
 	return Catalog.Format(msgs.locale, "atmoFirefly", nil)
 }
 
-// AtmoEggRain says "Test Flash"
+// AtmoFireflyDesc says "Warm glow · Meadow · Firefly wave"
+// in the language the app shows.
+func AtmoFireflyDesc() string { return In(i18n.Locale()).AtmoFireflyDesc() }
+
+// AtmoFireflyDesc says "Warm glow · Meadow · Firefly wave"
+// in the language of msgs.
+func (msgs Messages) AtmoFireflyDesc() string {
+	return Catalog.Format(msgs.locale, "atmoFireflyDesc", nil)
+}
+
+// AtmoIntensityRain says "Rain Intensity"
+// in the language the app shows.
+func AtmoIntensityRain() string { return In(i18n.Locale()).AtmoIntensityRain() }
+
+// AtmoIntensityRain says "Rain Intensity"
+// in the language of msgs.
+func (msgs Messages) AtmoIntensityRain() string {
+	return Catalog.Format(msgs.locale, "atmoIntensityRain", nil)
+}
+
+// AtmoIntensitySnow says "Snow Intensity"
+// in the language the app shows.
+func AtmoIntensitySnow() string { return In(i18n.Locale()).AtmoIntensitySnow() }
+
+// AtmoIntensitySnow says "Snow Intensity"
+// in the language of msgs.
+func (msgs Messages) AtmoIntensitySnow() string {
+	return Catalog.Format(msgs.locale, "atmoIntensitySnow", nil)
+}
+
+// AtmoIntensityStarfall says "Star Density"
+// in the language the app shows.
+func AtmoIntensityStarfall() string { return In(i18n.Locale()).AtmoIntensityStarfall() }
+
+// AtmoIntensityStarfall says "Star Density"
+// in the language of msgs.
+func (msgs Messages) AtmoIntensityStarfall() string {
+	return Catalog.Format(msgs.locale, "atmoIntensityStarfall", nil)
+}
+
+// AtmoIntensityFirefly says "Firefly Density"
+// in the language the app shows.
+func AtmoIntensityFirefly() string { return In(i18n.Locale()).AtmoIntensityFirefly() }
+
+// AtmoIntensityFirefly says "Firefly Density"
+// in the language of msgs.
+func (msgs Messages) AtmoIntensityFirefly() string {
+	return Catalog.Format(msgs.locale, "atmoIntensityFirefly", nil)
+}
+
+// AtmoLevelRainLow says "Light"
+// in the language the app shows.
+func AtmoLevelRainLow() string { return In(i18n.Locale()).AtmoLevelRainLow() }
+
+// AtmoLevelRainLow says "Light"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelRainLow() string {
+	return Catalog.Format(msgs.locale, "atmoLevelRainLow", nil)
+}
+
+// AtmoLevelRainMid says "Moderate"
+// in the language the app shows.
+func AtmoLevelRainMid() string { return In(i18n.Locale()).AtmoLevelRainMid() }
+
+// AtmoLevelRainMid says "Moderate"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelRainMid() string {
+	return Catalog.Format(msgs.locale, "atmoLevelRainMid", nil)
+}
+
+// AtmoLevelRainHigh says "Storm"
+// in the language the app shows.
+func AtmoLevelRainHigh() string { return In(i18n.Locale()).AtmoLevelRainHigh() }
+
+// AtmoLevelRainHigh says "Storm"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelRainHigh() string {
+	return Catalog.Format(msgs.locale, "atmoLevelRainHigh", nil)
+}
+
+// AtmoLevelSnowLow says "Light"
+// in the language the app shows.
+func AtmoLevelSnowLow() string { return In(i18n.Locale()).AtmoLevelSnowLow() }
+
+// AtmoLevelSnowLow says "Light"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelSnowLow() string {
+	return Catalog.Format(msgs.locale, "atmoLevelSnowLow", nil)
+}
+
+// AtmoLevelSnowMid says "Steady"
+// in the language the app shows.
+func AtmoLevelSnowMid() string { return In(i18n.Locale()).AtmoLevelSnowMid() }
+
+// AtmoLevelSnowMid says "Steady"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelSnowMid() string {
+	return Catalog.Format(msgs.locale, "atmoLevelSnowMid", nil)
+}
+
+// AtmoLevelSnowHigh says "Blizzard"
+// in the language the app shows.
+func AtmoLevelSnowHigh() string { return In(i18n.Locale()).AtmoLevelSnowHigh() }
+
+// AtmoLevelSnowHigh says "Blizzard"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelSnowHigh() string {
+	return Catalog.Format(msgs.locale, "atmoLevelSnowHigh", nil)
+}
+
+// AtmoLevelStarfallLow says "Sparse"
+// in the language the app shows.
+func AtmoLevelStarfallLow() string { return In(i18n.Locale()).AtmoLevelStarfallLow() }
+
+// AtmoLevelStarfallLow says "Sparse"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelStarfallLow() string {
+	return Catalog.Format(msgs.locale, "atmoLevelStarfallLow", nil)
+}
+
+// AtmoLevelStarfallMid says "Starry"
+// in the language the app shows.
+func AtmoLevelStarfallMid() string { return In(i18n.Locale()).AtmoLevelStarfallMid() }
+
+// AtmoLevelStarfallMid says "Starry"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelStarfallMid() string {
+	return Catalog.Format(msgs.locale, "atmoLevelStarfallMid", nil)
+}
+
+// AtmoLevelStarfallHigh says "Shower"
+// in the language the app shows.
+func AtmoLevelStarfallHigh() string { return In(i18n.Locale()).AtmoLevelStarfallHigh() }
+
+// AtmoLevelStarfallHigh says "Shower"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelStarfallHigh() string {
+	return Catalog.Format(msgs.locale, "atmoLevelStarfallHigh", nil)
+}
+
+// AtmoLevelFireflyLow says "Few"
+// in the language the app shows.
+func AtmoLevelFireflyLow() string { return In(i18n.Locale()).AtmoLevelFireflyLow() }
+
+// AtmoLevelFireflyLow says "Few"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelFireflyLow() string {
+	return Catalog.Format(msgs.locale, "atmoLevelFireflyLow", nil)
+}
+
+// AtmoLevelFireflyMid says "Meadow"
+// in the language the app shows.
+func AtmoLevelFireflyMid() string { return In(i18n.Locale()).AtmoLevelFireflyMid() }
+
+// AtmoLevelFireflyMid says "Meadow"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelFireflyMid() string {
+	return Catalog.Format(msgs.locale, "atmoLevelFireflyMid", nil)
+}
+
+// AtmoLevelFireflyHigh says "Swarm"
+// in the language the app shows.
+func AtmoLevelFireflyHigh() string { return In(i18n.Locale()).AtmoLevelFireflyHigh() }
+
+// AtmoLevelFireflyHigh says "Swarm"
+// in the language of msgs.
+func (msgs Messages) AtmoLevelFireflyHigh() string {
+	return Catalog.Format(msgs.locale, "atmoLevelFireflyHigh", nil)
+}
+
+// AtmoAutoRain says "Random Lightning"
+// in the language the app shows.
+func AtmoAutoRain() string { return In(i18n.Locale()).AtmoAutoRain() }
+
+// AtmoAutoRain says "Random Lightning"
+// in the language of msgs.
+func (msgs Messages) AtmoAutoRain() string {
+	return Catalog.Format(msgs.locale, "atmoAutoRain", nil)
+}
+
+// AtmoAutoSnow says "Random Gusts"
+// in the language the app shows.
+func AtmoAutoSnow() string { return In(i18n.Locale()).AtmoAutoSnow() }
+
+// AtmoAutoSnow says "Random Gusts"
+// in the language of msgs.
+func (msgs Messages) AtmoAutoSnow() string {
+	return Catalog.Format(msgs.locale, "atmoAutoSnow", nil)
+}
+
+// AtmoAutoStarfall says "Random Meteors"
+// in the language the app shows.
+func AtmoAutoStarfall() string { return In(i18n.Locale()).AtmoAutoStarfall() }
+
+// AtmoAutoStarfall says "Random Meteors"
+// in the language of msgs.
+func (msgs Messages) AtmoAutoStarfall() string {
+	return Catalog.Format(msgs.locale, "atmoAutoStarfall", nil)
+}
+
+// AtmoAutoFirefly says "Periodic Wave"
+// in the language the app shows.
+func AtmoAutoFirefly() string { return In(i18n.Locale()).AtmoAutoFirefly() }
+
+// AtmoAutoFirefly says "Periodic Wave"
+// in the language of msgs.
+func (msgs Messages) AtmoAutoFirefly() string {
+	return Catalog.Format(msgs.locale, "atmoAutoFirefly", nil)
+}
+
+// AtmoEggRain says "Test Lightning"
 // in the language the app shows.
 func AtmoEggRain() string { return In(i18n.Locale()).AtmoEggRain() }
 
-// AtmoEggRain says "Test Flash"
+// AtmoEggRain says "Test Lightning"
 // in the language of msgs.
 func (msgs Messages) AtmoEggRain() string {
 	return Catalog.Format(msgs.locale, "atmoEggRain", nil)

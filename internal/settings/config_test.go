@@ -935,17 +935,17 @@ func TestPromoteActiveProject(t *testing.T) {
 
 func TestAtmosphereSettings(t *testing.T) {
 	def := Default()
-	if def.Atmosphere != "off" || def.AtmosphereIntensity != 0.75 || def.AtmosphereStatic {
+	if def.Atmosphere != "off" || def.AtmosphereIntensity != 0.75 || def.AtmosphereStatic || !def.AtmosphereAutoEffect {
 		t.Fatalf("unexpected defaults: %+v", def)
 	}
 
-	s, probs := parse("atmosphere = starfall\natmosphere-intensity = 0.55\natmosphere-static = true\n")
-	if len(probs) != 0 || s.Atmosphere != "starfall" || math.Abs(float64(s.AtmosphereIntensity-0.55)) > 1e-4 || !s.AtmosphereStatic {
+	s, probs := parse("atmosphere = starfall\natmosphere-intensity = 0.55\natmosphere-static = true\natmosphere-auto-effect = false\n")
+	if len(probs) != 0 || s.Atmosphere != "starfall" || math.Abs(float64(s.AtmosphereIntensity-0.55)) > 1e-4 || !s.AtmosphereStatic || s.AtmosphereAutoEffect {
 		t.Fatalf("parse failed: s=%+v probs=%q", s, probs)
 	}
 
 	out := format(s, "")
-	if !strings.Contains(out, "atmosphere = starfall\n") || !strings.Contains(out, "atmosphere-intensity = 0.55\n") || !strings.Contains(out, "atmosphere-static = true\n") {
+	if !strings.Contains(out, "atmosphere = starfall\n") || !strings.Contains(out, "atmosphere-intensity = 0.55\n") || !strings.Contains(out, "atmosphere-static = true\n") || !strings.Contains(out, "atmosphere-auto-effect = false\n") {
 		t.Fatalf("format unexpected:\n%s", out)
 	}
 
@@ -954,8 +954,8 @@ func TestAtmosphereSettings(t *testing.T) {
 		t.Fatalf("round-trip failed: back=%+v want=%+v probs=%q", back, s, probs)
 	}
 
-	bad, _ := parse("atmosphere = tornado\natmosphere-intensity = 3.5\n")
-	if bad.Atmosphere != "off" || bad.AtmosphereIntensity != 0.75 {
-		t.Fatalf("invalid values did not normalize: %+v", bad)
+	bad, probs := parse("atmosphere = tornado\natmosphere-intensity = 3.5\natmosphere-auto-effect = maybe\n")
+	if bad.Atmosphere != "off" || bad.AtmosphereIntensity != 0.75 || !bad.AtmosphereAutoEffect || len(probs) == 0 {
+		t.Fatalf("invalid values did not normalize: %+v probs=%q", bad, probs)
 	}
 }

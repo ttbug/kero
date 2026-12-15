@@ -143,7 +143,7 @@ func (s *snowScene) Update(dt float32, cfg atmosphere.Config) {
 			s.gust = 0
 			s.nextGust = s.rng.Range(10, 18)
 		}
-	} else {
+	} else if !cfg.DisableAutoEffect {
 		s.nextGust -= dt
 		if s.nextGust <= 0 {
 			s.startGust(false)

@@ -742,34 +742,7 @@ func (a *App) appearancePage(c *ui.Context, pal *palette) {
 			toggle(c.Key("vibrancy"), &s.Vibrancy, pal)
 		})
 	})
-	settingsGroup(c, pal, locales.SetAtmosphereGroup(), locales.SetAtmosphereGroupDetail(), func() {
-		settingRow(c, pal, locales.SetAtmosphere(), locales.SetAtmosphereDetail(), func() {
-			popup(c, "atmosphere", &s.Atmosphere, settings.AtmospherePresets, atmospherePresetName, 200, pal)
-		})
-		if s.Atmosphere != "off" {
-			settingRow(c, pal, locales.SetAtmosphereIntensity(), locales.SetAtmosphereIntensityDetail(), func() {
-				v := float64(a.atmosphereConfig(c).ClampedIntensity())
-				slider(c, "atmo-intensity", &v, 0.1, 1.0, 160, pal).OnChange(func() {
-					a.set.AtmosphereIntensity = float32(math.Round(v*20) / 20)
-				})
-				ui.Textf(c, "%d%%", int(math.Round(v*100))).FontSize(12.5).FontFeatures("tnum").TextColor(pal.textMuted).Width(36)
-			})
-			settingRow(c, pal, locales.SetAtmosphereStatic(), locales.SetAtmosphereStaticDetail(), func() {
-				toggle(c.Key("atmo-static"), &s.AtmosphereStatic, pal)
-			})
-			eggDetail := ""
-			if c.Preferences().ReduceMotion {
-				eggDetail = locales.SetAtmosphereReduceMotion()
-			}
-			settingRow(c, pal, locales.SetAtmosphereInteractive(), eggDetail, func() {
-				if c.Preferences().ReduceMotion {
-					ui.Text(c, "0 fps").FontSize(12.5).TextColor(pal.textFaint)
-				} else if button(c, "atmo-egg", atmosphereEasterEggLabel(s.Atmosphere), "", false, pal) {
-					a.triggerAtmosphereEasterEgg()
-				}
-			})
-		}
-	})
+	a.atmosphereSettingsCard(c, pal)
 	ui.Column(c).Gap(8).Children(func() {
 		groupTitle(c, pal, locales.SetBackground())
 		// A theme for each appearance: the tiles of one show its colors.
@@ -880,6 +853,216 @@ func backgroundName(id, name string) string {
 		return t()
 	}
 	return name
+}
+
+func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
+	s := &a.set
+	active := s.Atmosphere != "off" && s.Atmosphere != ""
+	ui.Column(c.Key("atmo-settings-card")).Radius(14).Background(pal.chip).Border(1, pal.text.Alpha(0.08)).Padding(16, 18).Children(func() {
+		hdr := ui.Row(c.Key("atmo-hdr")).AlignItems(ui.Center).Padding(0, 0, 14, 0)
+		hdr.Children(func() {
+			searchHighlight(c, hdr, locales.SetAtmosphere(), pal, 8, 4)
+			ui.Text(c, locales.SetAtmosphereGroup()).FontSize(14.5).FontWeight(650).TextColor(pal.text).SingleLine()
+			ui.Spacer(c)
+
+			offSelected := !active
+			pure := ui.ButtonBase(c.Key("atmo-pure-bg")).Height(30).Padding(0, 11).Gap(6).Radius(8).AlignItems(ui.Center).
+				Label(locales.AtmoPureBackground())
+			pureBg := ui.Transparent
+			pureBorder := pal.text.Alpha(0.14)
+			pureBorderW := float32(1)
+			pureFg := pal.textMuted
+			switch {
+			case offSelected:
+				pureBg = pal.accent.Alpha(0.16)
+				pureBorder = pal.accent
+				pureBorderW = 1.2
+				pureFg = pal.text
+			case pure.Hovered():
+				pureBg = pal.rowHover
+				pureBorder = pal.text.Alpha(0.24)
+				pureFg = pal.text
+			}
+			pure.Background(pureBg).Border(pureBorderW, pureBorder).TextColor(pureFg).Children(func() {
+				ui.Icon(c, terminalIcon).Size(13, 13).Shrink(0)
+				ui.Text(c, locales.AtmoPureBackground()).FontSize(12.5).FontWeight(500).SingleLine()
+			})
+			if pure.Clicked() {
+				s.Atmosphere = "off"
+			}
+		})
+
+		ui.Column(c).Gap(10).Children(func() {
+			for _, pair := range [2][2]string{{"rain", "snow"}, {"starfall", "firefly"}} {
+				ui.Row(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
+					for _, id := range pair {
+						a.atmospherePresetCard(c, pal, id)
+					}
+				})
+			}
+		})
+
+		if !active {
+			return
+		}
+
+		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Margin(14, 0, 0, 0).Background(pal.text.Alpha(0.08))
+
+		// Row 1: Preset-specific 3-level discrete intensity pills.
+		intRow := ui.Row(c.Key("atmo-row-intensity")).Padding(13, 0).Gap(12).AlignItems(ui.Center)
+		intRow.Children(func() {
+			searchHighlight(c, intRow, locales.SetAtmosphereIntensity(), pal, 8, 2)
+			ui.Text(c, atmosphereIntensityTitle(s.Atmosphere)).FontSize(13.5).TextColor(pal.text).Grow(1).SingleLine()
+			levels := atmosphereIntensityLevels(s.Atmosphere)
+			selIdx := atmosphereIntensityLevelIndex(a.atmosphereConfig(c).ClampedIntensity())
+			ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
+				for idx, lbl := range levels {
+					b := ui.ButtonBase(c.Key("atmo-level-"+strconv.Itoa(idx))).Height(30).Padding(0, 13).Radius(8).Center().Label(lbl)
+					selected := idx == selIdx
+					bg := ui.Transparent
+					border := pal.text.Alpha(0.14)
+					borderW := float32(1)
+					fg := pal.textMuted
+					weight := 500
+					switch {
+					case selected:
+						bg = pal.accent.Alpha(0.18)
+						border = pal.accent
+						borderW = 1.2
+						fg = pal.text
+						weight = 600
+					case b.Hovered():
+						bg = pal.rowHover
+						border = pal.text.Alpha(0.24)
+						fg = pal.text
+					}
+					b.Background(bg).Border(borderW, border).TextColor(fg).Children(func() {
+						ui.Text(c, lbl).FontSize(12.5).FontWeight(weight).SingleLine()
+					})
+					if b.Clicked() {
+						s.AtmosphereIntensity = atmosphereIntensityLevelValues[idx]
+					}
+				}
+			})
+		})
+
+		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.text.Alpha(0.08))
+
+		// Row 2: Special Effects (periodic auto-effect toggle + manual trigger button).
+		eggRow := ui.Row(c.Key("atmo-row-egg")).Padding(13, 0).Gap(12).AlignItems(ui.Center)
+		eggRow.Children(func() {
+			searchHighlight(c, eggRow, locales.SetAtmosphereInteractive(), pal, 8, 2)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Text(c, locales.SetAtmosphereInteractive()).FontSize(13.5).TextColor(pal.text).SingleLine()
+				if c.Preferences().ReduceMotion {
+					ui.Text(c, locales.SetAtmosphereReduceMotion()).FontSize(12).TextColor(pal.textMuted)
+				}
+			})
+			if c.Preferences().ReduceMotion {
+				ui.Text(c, "0 fps").FontSize(12.5).TextColor(pal.textFaint).Shrink(0)
+				return
+			}
+			ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
+				autoLbl := atmosphereAutoEffectLabel(s.Atmosphere)
+				autoBtn := ui.ButtonBase(c.Key("atmo-auto-effect")).Height(30).Padding(0, 13).Radius(8).Center().Label(autoLbl)
+				autoBg := ui.Transparent
+				autoBorder := pal.text.Alpha(0.14)
+				autoBorderW := float32(1)
+				autoFg := pal.textMuted
+				autoWeight := 500
+				switch {
+				case s.AtmosphereAutoEffect:
+					autoBg = pal.accent.Alpha(0.18)
+					autoBorder = pal.accent
+					autoBorderW = 1.2
+					autoFg = pal.text
+					autoWeight = 600
+				case autoBtn.Hovered():
+					autoBg = pal.rowHover
+					autoBorder = pal.text.Alpha(0.24)
+					autoFg = pal.text
+				}
+				autoBtn.Background(autoBg).Border(autoBorderW, autoBorder).TextColor(autoFg).Children(func() {
+					ui.Text(c, autoLbl).FontSize(12.5).FontWeight(autoWeight).SingleLine()
+				})
+				if autoBtn.Clicked() {
+					s.AtmosphereAutoEffect = !s.AtmosphereAutoEffect
+				}
+
+				eggLbl := atmosphereEasterEggLabel(s.Atmosphere)
+				eggBtn := ui.ButtonBase(c.Key("atmo-egg")).Height(30).Padding(0, 13).Gap(6).Radius(8).AlignItems(ui.Center).Label(eggLbl)
+				eggBg := pal.accent.Alpha(0.12)
+				if eggBtn.Pressed() {
+					eggBg = pal.accent.Alpha(0.26)
+				} else if eggBtn.Hovered() {
+					eggBg = pal.accent.Alpha(0.20)
+				}
+				eggFg := pal.accent
+				if pal.dark {
+					eggFg = pal.accent.Mix(ui.RGB(255, 255, 255), 0.30)
+				}
+				eggBtn.Background(eggBg).Border(1, pal.accent.Alpha(0.45)).TextColor(eggFg).Children(func() {
+					ui.Icon(c, atmosphereCardIcon(s.Atmosphere)).Size(13, 13).Shrink(0)
+					ui.Text(c, eggLbl).FontSize(12.5).FontWeight(550).SingleLine()
+				})
+				if eggBtn.Clicked() {
+					a.triggerAtmosphereEasterEgg()
+				}
+			})
+		})
+
+		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.text.Alpha(0.08))
+
+		// Row 3: Static Eco (0 fps) toggle.
+		staticRow := ui.Row(c.Key("atmo-row-static")).Padding(13, 0, 2, 0).Gap(16).AlignItems(ui.Center)
+		staticRow.Children(func() {
+			searchHighlight(c, staticRow, locales.SetAtmosphereStatic(), pal, 8, 2)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Text(c, locales.SetAtmosphereStatic()).FontSize(13.5).TextColor(pal.text)
+				ui.Text(c, locales.SetAtmosphereStaticDetail()).FontSize(12).TextColor(pal.textMuted).LineHeight(1.35)
+			})
+			toggle(c.Key("atmo-static"), &s.AtmosphereStatic, pal)
+		})
+	})
+}
+
+func (a *App) atmospherePresetCard(c *ui.Context, pal *palette, id string) {
+	selected := a.set.Atmosphere == id
+	title := atmospherePresetName(id)
+	desc := atmospherePresetDesc(id)
+	grad, iconCol := atmosphereCardStyle(id, pal.dark)
+
+	card := ui.ButtonBase(c.Key("atmo-card-"+id)).Column().AlignItems(ui.Stretch).Grow(1).Basis(0).MinWidth(0).
+		Radius(12).Padding(13, 15).Gap(5).Clip().Label(title)
+	borderCol := pal.text.Alpha(0.09)
+	borderW := float32(1)
+	if selected {
+		borderCol = pal.accent
+		borderW = 1.5
+	} else if card.Hovered() {
+		borderCol = pal.text.Alpha(0.24)
+	}
+	card.LinearGradient(grad).Border(borderW, borderCol).Children(func() {
+		ui.Row(c).AlignItems(ui.Center).Height(20).Children(func() {
+			ui.Icon(c, atmosphereCardIcon(id)).Size(16, 16).TextColor(iconCol).Shrink(0)
+			ui.Spacer(c)
+			if selected {
+				badgeFg := pal.accent
+				if pal.dark {
+					badgeFg = pal.accent.Mix(ui.RGB(255, 255, 255), 0.35)
+				}
+				ui.Row(c.Key("atmo-enabled-"+id)).Padding(2, 9).Radius(10).AlignItems(ui.Center).
+					Background(pal.accent.Alpha(0.22)).Children(func() {
+					ui.Text(c, locales.AtmoEnabledBadge()).FontSize(11).FontWeight(600).TextColor(badgeFg).SingleLine()
+				})
+			}
+		})
+		ui.Text(c, title).FontSize(14).FontWeight(650).TextColor(pal.text).SingleLine()
+		ui.Text(c, desc).FontSize(11.5).TextColor(pal.textMuted).SingleLine()
+	})
+	if card.Clicked() {
+		a.set.Atmosphere = id
+	}
 }
 
 // backgroundTile previews one of kero's themes as windows of an

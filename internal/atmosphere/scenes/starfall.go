@@ -105,10 +105,12 @@ func (s *starfallScene) Update(dt float32, cfg atmosphere.Config) {
 	}
 	s.elapsed += dt
 
-	s.nextMeteor -= dt
-	if s.nextMeteor <= 0 {
-		s.spawnMeteor(0, false)
-		s.nextMeteor = s.rng.Range(3.6, 6.8)
+	if !cfg.DisableAutoEffect {
+		s.nextMeteor -= dt
+		if s.nextMeteor <= 0 {
+			s.spawnMeteor(0, false)
+			s.nextMeteor = s.rng.Range(3.6, 6.8)
+		}
 	}
 
 	for i := range s.meteors {

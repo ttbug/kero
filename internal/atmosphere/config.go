@@ -56,12 +56,13 @@ const DefaultIntensity float32 = 0.75
 
 // Config holds the runtime parameters controlling an atmosphere scene.
 type Config struct {
-	Preset       Preset
-	Intensity    float32
-	StaticEco    bool
-	ReduceMotion bool
-	Dark         bool
-	Vibrancy     bool
+	Preset            Preset
+	Intensity         float32
+	StaticEco         bool
+	DisableAutoEffect bool
+	ReduceMotion      bool
+	Dark              bool
+	Vibrancy          bool
 }
 
 // Active reports whether an atmosphere preset other than off is enabled.

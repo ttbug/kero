@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/settings"
@@ -77,11 +78,112 @@ func TestAtmosphereFooterPopoverAndSettings(t *testing.T) {
 			a.ss.page = "appearance"
 			tt := ui.NewTesterWith(a.settingsView, 820, 620, ui.TesterOptions{Dark: dark})
 
-			if !tt.HasText(locales.SetAtmosphereGroup()) || !tt.HasText(locales.AtmoEggFirefly()) {
+			if !tt.HasText(locales.SetAtmosphereGroup()) || !tt.HasText(locales.AtmoEggFirefly()) || !tt.HasText(locales.AtmoEnabledBadge()) {
 				t.Fatalf("appearance settings missing atmosphere controls; texts=%q", tt.Texts())
 			}
 			shot(t, tt, "atmosphere-settings-"+mode)
 		})
+	}
+}
+
+func TestAtmosphereSettingsCardInteractions(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		for _, dark := range []bool{false, true} {
+			mode := "light"
+			if dark {
+				mode = "dark"
+			}
+			t.Run(locale+"/"+mode, func(t *testing.T) {
+				i18n.SetLocaleFunc(func() string { return locale })
+				t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+
+				a := testApp(t)
+				a.set.Atmosphere = "off"
+				a.ss.page = "appearance"
+				tt := ui.NewTesterWith(a.settingsView, 820, 820, ui.TesterOptions{Dark: dark})
+
+				if !tt.HasText(locales.AtmoPureBackground()) || tt.HasText(locales.AtmoIntensityRain()) {
+					t.Fatalf("off state should show pure background pill and hide intensity row; texts=%q", tt.Texts())
+				}
+
+				// Select Cinema Rainstorm card.
+				if err := tt.Click(locales.AtmoRain()); err != nil {
+					t.Fatalf("click rain card: %v", err)
+				}
+				tt.Frame()
+				if a.set.Atmosphere != "rain" {
+					t.Fatalf("Atmosphere = %q, want rain", a.set.Atmosphere)
+				}
+				for _, want := range []string{
+					locales.AtmoEnabledBadge(),
+					locales.AtmoRainDesc(),
+					locales.AtmoIntensityRain(),
+					locales.AtmoLevelRainLow(),
+					locales.AtmoLevelRainMid(),
+					locales.AtmoLevelRainHigh(),
+					locales.AtmoAutoRain(),
+					locales.AtmoEggRain(),
+					locales.SetAtmosphereStatic(),
+				} {
+					if !tt.HasText(want) {
+						t.Fatalf("%s/%s: missing expected text %q; texts=%q", locale, mode, want, tt.Texts())
+					}
+				}
+				shot(t, tt, "atmosphere-settings-rain-"+locale+"-"+mode)
+
+				// Click Storm (high) pill, then Light (low) pill located left of Moderate.
+				if err := tt.Click(locales.AtmoLevelRainHigh()); err != nil {
+					t.Fatalf("click rain high pill: %v", err)
+				}
+				tt.Frame()
+				if a.set.AtmosphereIntensity != 1.0 {
+					t.Fatalf("AtmosphereIntensity = %v, want 1.0", a.set.AtmosphereIntensity)
+				}
+				midRect, ok := tt.Find(locales.AtmoLevelRainMid())
+				if !ok {
+					t.Fatalf("missing mid intensity pill %q", locales.AtmoLevelRainMid())
+				}
+				tt.ClickAt(midRect.X-34, midRect.Y+midRect.H/2)
+				tt.Frame()
+				if a.set.AtmosphereIntensity != 0.35 {
+					t.Fatalf("AtmosphereIntensity = %v, want 0.35", a.set.AtmosphereIntensity)
+				}
+
+				// Toggle periodic auto-effect pill off and back on.
+				if !a.set.AtmosphereAutoEffect {
+					t.Fatal("expected AtmosphereAutoEffect to default to true")
+				}
+				if err := tt.Click(locales.AtmoAutoRain()); err != nil {
+					t.Fatalf("click auto-effect pill off: %v", err)
+				}
+				tt.Frame()
+				if a.set.AtmosphereAutoEffect {
+					t.Fatal("expected AtmosphereAutoEffect=false after click")
+				}
+				if err := tt.Click(locales.AtmoAutoRain()); err != nil {
+					t.Fatalf("click auto-effect pill on: %v", err)
+				}
+				tt.Frame()
+				if !a.set.AtmosphereAutoEffect {
+					t.Fatal("expected AtmosphereAutoEffect=true after second click")
+				}
+
+				// Click manual trigger button.
+				if err := tt.Click(locales.AtmoEggRain()); err != nil {
+					t.Fatalf("click egg trigger: %v", err)
+				}
+				tt.Frame()
+
+				// Switch back to Pure Background (0 fps).
+				if err := tt.Click(locales.AtmoPureBackground()); err != nil {
+					t.Fatalf("click pure background pill: %v", err)
+				}
+				tt.Frame()
+				if a.set.Atmosphere != "off" {
+					t.Fatalf("Atmosphere = %q, want off", a.set.Atmosphere)
+				}
+			})
+		}
 	}
 }
 

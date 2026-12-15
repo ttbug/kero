@@ -28,8 +28,10 @@ type fireflyScene struct {
 
 	elapsed    float32
 	waveActive bool
+	waveEaster bool
 	waveX      float32
 	waveAlpha  float32
+	nextWave   float32
 	w, h       float32
 
 	shader   *atmosphere.CompiledShader
@@ -40,10 +42,11 @@ type fireflyScene struct {
 func newFireflyScene() *fireflyScene {
 	cs := atmosphere.FireflyShader()
 	return &fireflyScene{
-		rng:    atmosphere.NewRNG(0x46495245),
-		flies:  make([]firefly, fireflyCap),
-		shader: cs,
-		vals:   cs.NewValues(),
+		rng:      atmosphere.NewRNG(0x46495245),
+		flies:    make([]firefly, fireflyCap),
+		nextWave: 16.0,
+		shader:   cs,
+		vals:     cs.NewValues(),
 	}
 }
 
@@ -94,10 +97,17 @@ func (s *fireflyScene) Update(dt float32, cfg atmosphere.Config) {
 			s.waveActive = false
 			s.waveAlpha = 0
 		}
+	} else if !cfg.DisableAutoEffect {
+		s.nextWave -= dt
+		if s.nextWave <= 0 {
+			s.startWave(false)
+			s.nextWave = s.rng.Range(16, 26)
+		}
 	}
 
 	active := s.activeCount(cfg.ClampedIntensity())
 	waveRadius := max(s.w*0.09, 75)
+	anyBoost := false
 	for i := range active {
 		f := &s.flies[i]
 		// Gentle organic direction steering.
@@ -134,6 +144,12 @@ func (s *fireflyScene) Update(dt float32, cfg atmosphere.Config) {
 				}
 			}
 		}
+		if f.syncBoost > 0.02 {
+			anyBoost = true
+		}
+	}
+	if !s.waveActive && !anyBoost {
+		s.waveEaster = false
 	}
 }
 
@@ -209,25 +225,22 @@ func (s *fireflyScene) PaintOver(p *ui.Painter, w, h float32, cfg atmosphere.Con
 }
 
 func (s *fireflyScene) TriggerEasterEgg() {
+	s.startWave(true)
+}
+
+func (s *fireflyScene) startWave(easter bool) {
 	if s.w <= 0 {
 		s.waveX = -80
 	} else {
 		s.waveX = -s.w * 0.12
 	}
 	s.waveActive = true
+	s.waveEaster = s.waveEaster || easter
 	s.waveAlpha = 0.25
 }
 
 func (s *fireflyScene) EasterEggActive() bool {
-	if s.waveActive {
-		return true
-	}
-	for i := range s.flies {
-		if s.flies[i].syncBoost > 0.02 {
-			return true
-		}
-	}
-	return false
+	return s.waveEaster
 }
 
 func (s *fireflyScene) activeCount(intensity float32) int {

@@ -42,12 +42,13 @@ type Settings struct {
 	KeepDisplayOn        bool   `json:"keepDisplayOn"`        // while it is, its display stays on too: macOS and Windows
 
 	// Appearance
-	Appearance          string  `json:"appearance"`          // "system", "light" or "dark"
-	Language            string  `json:"language"`            // "system", or one of Languages
-	Vibrancy            bool    `json:"vibrancy"`            // the window's material under the wash
-	Atmosphere          string  `json:"atmosphere"`          // one of AtmospherePresets
-	AtmosphereIntensity float32 `json:"atmosphereIntensity"` // 0.1 to 1.0
-	AtmosphereStatic    bool    `json:"atmosphereStatic"`    // 0 fps static eco mode
+	Appearance           string  `json:"appearance"`           // "system", "light" or "dark"
+	Language             string  `json:"language"`             // "system", or one of Languages
+	Vibrancy             bool    `json:"vibrancy"`             // the window's material under the wash
+	Atmosphere           string  `json:"atmosphere"`           // one of AtmospherePresets
+	AtmosphereIntensity  float32 `json:"atmosphereIntensity"`  // 0.1 to 1.0
+	AtmosphereStatic     bool    `json:"atmosphereStatic"`     // 0 fps static eco mode
+	AtmosphereAutoEffect bool    `json:"atmosphereAutoEffect"` // periodic lightning/gusts/meteors/waves
 
 	// Terminal
 	FontFamily string  `json:"fontFamily"` // "" the font kero carries; "monospace" the system's
@@ -176,6 +177,7 @@ func Default() Settings {
 		Vibrancy:             true,
 		Atmosphere:           "off",
 		AtmosphereIntensity:  0.75,
+		AtmosphereAutoEffect: true,
 		DimUnfocused:         true,
 		FontSize:             13,
 		LineHeight:           1.22,

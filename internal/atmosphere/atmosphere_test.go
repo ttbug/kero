@@ -224,12 +224,9 @@ func TestRetinaNoMaskAtlasOverflowOrTextFlicker(t *testing.T) {
 				t.Fatal("expected static label in Retina scene")
 			}
 			// Sample an interior opaque rectangle covering the label text (scale=2).
-			// Note: PaintOver skips central/opaque card or only draws faint full-screen
-			// flash in rain; for rain we avoid flashing by testing static card outside flash
-			// or checking during non-flash frames; actually rain's flash changes over time,
-			// so wait out the 1.3s flash or skip rain's PaintOver full-screen flash? Wait:
-			// in this test, rain has PaintOver full-screen flash for 1.25s, so let's inspect
-			// the label text box pixels AFTER any initial flash or test glyph stability directly.
+			// During an active lightning strike in rain, PaintOver may draw a localized
+			// bolt over the card area, so wait out the 1.15s strike first and verify
+			// glyph stability across 30 frames with zero MaskAtlas eviction flicker.
 			if preset == atmosphere.PresetRain {
 				tt.Advance(1400 * time.Millisecond)
 				tt.Frame()
@@ -297,6 +294,188 @@ func TestRainBottomRipplesVisible(t *testing.T) {
 	b2 := cropRGBA(tt.Image(), 0, int(360*0.80), 640, 72)
 	if bytes.Equal(b1, b2) {
 		t.Fatal("bottom ripple pixels did not animate over 120ms")
+	}
+}
+
+func TestRainLightningBoltNoFullScreenFlash(t *testing.T) {
+	cfg := atmosphere.Config{Preset: atmosphere.PresetRain, Intensity: 0.9, Dark: true}
+	sc := scenes.New(atmosphere.PresetRain)
+	sc.Resize(640, 360)
+	sc.TriggerEasterEgg()
+	sc.Update(0.06, cfg)
+
+	bg := ui.RGB(30, 32, 40)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, bg, 0)
+			sc.PaintOver(p, r.W, r.H, cfg)
+		})
+	}, 640, 360, ui.TesterOptions{Dark: true})
+
+	checkPaintOver := func(label string) {
+		tt.Frame()
+		img := tt.Image()
+		minRow, maxRow := 360, -1
+		bright := 0
+		for y := 0; y < 300; y++ {
+			for x := 0; x < 640; x++ {
+				c := img.RGBAAt(x, y)
+				if int(c.R)+int(c.G)+int(c.B) > 220 {
+					bright++
+					if y < minRow {
+						minRow = y
+					}
+					if y > maxRow {
+						maxRow = y
+					}
+				}
+			}
+		}
+		if bright < 20 || maxRow-minRow <= int(360*0.30) {
+			t.Fatalf("%s: expected vertical bolt in PaintOver; bright=%d span=%d", label, bright, maxRow-minRow)
+		}
+
+		untouched := 0
+		total := 0
+		for y := 40; y < 300; y++ {
+			for x := 120; x < 520; x++ {
+				total++
+				c := img.RGBAAt(x, y)
+				if c.R == 30 && c.G == 32 && c.B == 40 {
+					untouched++
+				}
+			}
+		}
+		if float64(untouched)/float64(total) < 0.80 {
+			t.Fatalf("%s: PaintOver flashed too much of screen; untouched=%d/%d", label, untouched, total)
+		}
+	}
+
+	checkPaintOver("peak1(0.06s)")
+	sc.Update(0.22, cfg) // 0.28s peak 2
+	checkPaintOver("peak2(0.28s)")
+
+	for _, dark := range []bool{false, true} {
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		t.Run(mode, func(t *testing.T) {
+			mcfg := atmosphere.Config{Preset: atmosphere.PresetRain, Intensity: 0.85, Dark: dark}
+			msc := scenes.New(atmosphere.PresetRain)
+			msc.Resize(640, 360)
+
+			mtt := ui.NewTesterWith(func(c *ui.Context) {
+				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+					msc.PaintBack(p, r.W, r.H, mcfg)
+					msc.PaintOver(p, r.W, r.H, mcfg)
+				})
+			}, 640, 360, ui.TesterOptions{Dark: dark})
+
+			// Trigger strike 1 and inspect near peak 2 (0.27s).
+			msc.TriggerEasterEgg()
+			msc.Update(0.27, mcfg)
+			mtt.Frame()
+			strike1 := clonePix(mtt.Image())
+
+			// Count bright white-blue bolt core pixels in upper 75% of viewport.
+			corePixels := 0
+			img1 := mtt.Image()
+			for y := 4; y < int(360*0.75); y++ {
+				for x := 4; x < 636; x++ {
+					c := img1.RGBAAt(x, y)
+					if c.R > 215 && c.G > 225 && c.B > 240 {
+						corePixels++
+					}
+				}
+			}
+			if corePixels < 25 {
+				t.Fatalf("%s: expected visible lightning bolt core pixels, got %d", mode, corePixels)
+			}
+
+			// Advance past 1.15s envelope so strike completes and bolt disappears.
+			for range 12 {
+				msc.Update(0.10, mcfg)
+			}
+			if msc.EasterEggActive() {
+				t.Fatalf("%s: expected EasterEggActive=false after >1.2s", mode)
+			}
+			mtt.Frame()
+			settled := clonePix(mtt.Image())
+			if bytes.Equal(strike1, settled) {
+				t.Fatalf("%s: expected scene to change after bolt faded", mode)
+			}
+
+			// Second strike should generate a distinct bolt shape/column.
+			msc.TriggerEasterEgg()
+			msc.Update(0.06, mcfg)
+			mtt.Frame()
+			strike2 := clonePix(mtt.Image())
+			if bytes.Equal(strike1, strike2) {
+				t.Fatalf("%s: expected second lightning strike to generate a distinct bolt", mode)
+			}
+		})
+	}
+}
+
+func TestDisableAutoEffectSuppressesPeriodicButAllowsManualEasterEgg(t *testing.T) {
+	cfg := atmosphere.Config{
+		Preset:            atmosphere.PresetRain,
+		Intensity:         0.85,
+		DisableAutoEffect: true,
+		Dark:              true,
+	}
+	sc := scenes.New(atmosphere.PresetRain)
+	sc.Resize(640, 360)
+
+	// Advance well past the default 9s initial flash delay and 19s max interval.
+	for range 500 {
+		sc.Update(0.05, cfg)
+	}
+	bg := ui.RGB(30, 32, 40)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, bg, 0)
+			sc.PaintOver(p, r.W, r.H, cfg)
+		})
+	}, 640, 360, ui.TesterOptions{Dark: true})
+
+	tt.Frame()
+	imgIdle := tt.Image()
+	brightIdle := 0
+	for y := 0; y < 280; y++ {
+		for x := 0; x < 640; x++ {
+			c := imgIdle.RGBAAt(x, y)
+			// Lightning core in PaintOver reaches sum > 340 over (30,32,40),
+			// whereas peripheral glass droplets stay below sum 250.
+			if int(c.R)+int(c.G)+int(c.B) > 300 {
+				brightIdle++
+			}
+		}
+	}
+	if brightIdle != 0 {
+		t.Fatalf("expected zero auto lightning pixels with DisableAutoEffect=true, got %d", brightIdle)
+	}
+
+	// Manual TriggerEasterEgg must still work even when periodic auto-effects are disabled.
+	sc.TriggerEasterEgg()
+	sc.Update(0.06, cfg)
+	if !sc.EasterEggActive() {
+		t.Fatal("expected manual TriggerEasterEgg to activate even when DisableAutoEffect=true")
+	}
+	tt.Frame()
+	imgBolt := tt.Image()
+	brightBolt := 0
+	for y := 0; y < 280; y++ {
+		for x := 0; x < 640; x++ {
+			c := imgBolt.RGBAAt(x, y)
+			if int(c.R)+int(c.G)+int(c.B) > 300 {
+				brightBolt++
+			}
+		}
+	}
+	if brightBolt < 20 {
+		t.Fatalf("expected manual lightning bolt with DisableAutoEffect=true, got %d pixels", brightBolt)
 	}
 }
 
