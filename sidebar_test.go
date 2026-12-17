@@ -127,6 +127,7 @@ func TestSidebarFollowsTheme(t *testing.T) {
 		{"paper-dark", "paper", true},
 		{"tokyonight-moon", "TokyoNight Moon", true},
 		{"catppuccin-mocha", "Catppuccin Mocha", true},
+		{"nord", "Nord", true},
 		{"tokyonight-day", "TokyoNight Day", false},
 		{"plain-light", "plain", false},
 		{"plain-dark", "plain", true},
@@ -1007,5 +1008,45 @@ func TestSidebarHidesScrollbarWhileScrolling(t *testing.T) {
 			}
 			shot(t, tt, tc.shot)
 		})
+	}
+}
+
+func TestGhosttyDarkBackdropPreservesThemeTint(t *testing.T) {
+	nord := lookNamed("Nord", true)
+	if !nord.ghostty || !nord.pal.dark {
+		t.Fatalf("Nord look = (ghostty=%v, dark=%v), want (true, true)", nord.ghostty, nord.pal.dark)
+	}
+	if got := nord.backdropAlpha(true); got != 0.78 {
+		t.Fatalf("Nord backdropAlpha(true) = %v, want 0.78", got)
+	}
+	if got := nord.backdropAlpha(false); got != 1 {
+		t.Fatalf("Nord backdropAlpha(false) = %v, want 1", got)
+	}
+	if len(nord.base.Stops) != 2 {
+		t.Fatalf("Nord base stops = %d, want 2", len(nord.base.Stops))
+	}
+	top := nord.base.Stops[0].Color
+	topL, _, _ := oklch(top)
+	cardL, _, _ := oklch(nord.pal.card)
+	if topL >= cardL || cardL-topL > 0.025 {
+		t.Fatalf("Nord top lightness = %.4f, card lightness = %.4f; want subtle darken (0 < cardL-topL <= 0.025)", topL, cardL)
+	}
+	if top.B <= top.R {
+		t.Fatalf("Nord top stop %+v lost cool slate-blue tint (want B > R)", top)
+	}
+	for _, tc := range []struct {
+		theme string
+		dark  bool
+		want  float32
+	}{
+		{"mist", true, 0.62},
+		{"mist", false, 0.56},
+		{"plain", true, 0.58},
+		{"plain", false, 0.52},
+		{"TokyoNight Day", false, 0.56},
+	} {
+		if got := lookNamed(tc.theme, tc.dark).backdropAlpha(true); got != tc.want {
+			t.Errorf("%s (dark=%v) backdropAlpha(true) = %v, want %v", tc.theme, tc.dark, got, tc.want)
+		}
 	}
 }

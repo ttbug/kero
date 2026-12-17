@@ -220,6 +220,25 @@ var darkTermTheme = &terminal.Theme{
 	},
 }
 
+// backdropAlpha returns the window wash's opacity over vibrancy material.
+func (l *look) backdropAlpha(vibrancy bool) float32 {
+	if !vibrancy {
+		return 1
+	}
+	switch {
+	case l.plain && l.pal.dark:
+		return 0.58
+	case l.plain:
+		return 0.52
+	case l.ghostty && l.pal.dark:
+		return 0.78
+	case l.pal.dark:
+		return 0.62
+	default:
+		return 0.56
+	}
+}
+
 // backdrop paints the window's wash of color, under the sidebar and
 // between the cards: the base on the root, a glow from the top right on
 // row, which holds everything else. It lies over the window's material,
@@ -232,21 +251,14 @@ func backdrop(c *ui.Context, row ui.Element) {
 		// letting the desktop show a little.
 		bg := l.pal.sidebar
 		if c.Vibrancy() {
-			alpha := float32(0.52)
-			if l.pal.dark {
-				alpha = 0.58
-			}
-			bg = bg.Alpha(alpha)
+			bg = bg.Alpha(l.backdropAlpha(true))
 		}
 		c.Root().Background(bg)
 		return
 	}
 	base, glow := l.base, l.glow
 	if c.Vibrancy() {
-		alpha := float32(0.56)
-		if l.pal.dark {
-			alpha = 0.62
-		}
+		alpha := l.backdropAlpha(true)
 		stops := make([]ui.GradientStop, len(base.Stops))
 		for i, st := range base.Stops {
 			stops[i] = ui.GradientStop{Color: st.Color.Alpha(alpha), At: st.At}
@@ -273,6 +285,7 @@ type look struct {
 	pal        *palette
 	base, glow ui.LinearGradient
 	plain      bool // the window's material, under the sidebar's color
+	ghostty    bool // a Ghostty theme, whose own background washes the window
 }
 
 // looks are the window's in the light and in the dark, as the settings
@@ -403,10 +416,10 @@ func ghosttyLook(th *terminal.Theme) *look {
 	if _, c, _ := oklch(accent); c < 0.05 {
 		accent = th.Palette[4]
 	}
-	l := &look{term: th, pal: tinted(th, accent)}
+	l := &look{term: th, pal: tinted(th, accent), ghostty: true}
 	shade, glow := float32(0.03), float32(0.16)
 	if l.pal.dark {
-		shade, glow = 0.04, 0.2
+		shade, glow = 0.02, 0.2
 	}
 	l.base = ui.LinearGradient{Angle: 180, Oklab: true, Stops: []ui.GradientStop{
 		{Color: ui.Oklch(max(bl-shade, 0), bc, bh), At: 0}, {Color: ui.Oklch(max(bl-shade/2, 0), bc, bh), At: 1}}}
