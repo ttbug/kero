@@ -137,11 +137,23 @@ func TestSessionHoverClose(t *testing.T) {
 					tt.Frame()
 					// A busy session asks first, as Close Session does
 					// (confirm-close).
-					if a.confirm == nil || !a.confirm.open || a.session(id) == nil {
+					if a.confirm == nil || !a.confirm.open || !a.signals().confirmOpen.Peek() || a.session(id) == nil {
 						t.Fatal("closing a working session did not ask first")
 					}
-					a.confirm.run()
+					if _, ok := tt.Find(locales.ConfirmCloseTitle("hover target")); !ok {
+						t.Fatalf("confirmation dialog title not shown; texts %q", tt.Texts())
+					}
+					tt.MoveTo(ui.Point{X: 1000, Y: 600})
 					tt.Frame()
+					confirmBtn, ok := tt.AccessByRole(ui.RoleButton, locales.ActionCloseSession())
+					if !ok {
+						t.Fatalf("missing confirm button %q", locales.ActionCloseSession())
+					}
+					tt.ClickAt(ui.Point{X: confirmBtn.Bounds.X + confirmBtn.Bounds.W/2, Y: confirmBtn.Bounds.Y + confirmBtn.Bounds.H/2})
+					tt.Frame()
+					if a.confirm != nil || a.signals().confirmOpen.Peek() {
+						t.Fatalf("confirmation dialog remained open after confirm: %+v", a.confirm)
+					}
 					if a.session(id) != nil || len(a.st.Sessions) != 1 || a.selected != remaining {
 						t.Fatalf("wrong session closed: selected=%q sessions=%v", a.selected, a.st.Sessions)
 					}
@@ -1226,4 +1238,151 @@ func TestDoubleClickSidebarNewSession(t *testing.T) {
 		t.Errorf("a single click created %+v", p)
 	case <-time.After(200 * time.Millisecond):
 	}
+}
+
+func TestCloseOtherProjectBusySessionShowsConfirmImmediately(t *testing.T) {
+	a := testApp(t)
+	a.set.ConfirmClose = true
+	a.st.Projects = append(a.st.Projects, proto.Project{ID: "p2", Name: "other-project", Dir: "/tmp/other"})
+	a.st.Sessions = append(a.st.Sessions, proto.Session{
+		ID:      "s2",
+		Project: "p2",
+		Name:    "agent task",
+		Process: "claude",
+		Status:  proto.Working,
+		Panes:   []proto.Pane{{ID: "c", Shell: "zsh", Agent: "claude", Process: "claude", Status: proto.Working, Progress: -1}},
+		Focus:   "c",
+	})
+	tt := ui.NewTester(a.view, 1100, 640)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	row, ok := tt.Find("agent task")
+	if !ok {
+		t.Fatalf("missing other project session row; texts %q", tt.Texts())
+	}
+	hoverClose := func() ui.Rect {
+		tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
+		tt.Frame()
+		btn, ok := tt.Find(locales.ActionCloseSession())
+		if !ok {
+			t.Fatalf("hover did not show close button for s2; texts %q", tt.Texts())
+		}
+		tt.ClickAt(ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2})
+		tt.Frame()
+		return btn
+	}
+
+	hoverClose()
+	if a.selected != "s1" {
+		t.Fatalf("closing another project's session changed selected to %q, want s1", a.selected)
+	}
+	if !a.signals().confirmOpen.Peek() || a.confirm == nil || !a.confirm.open {
+		t.Fatalf("confirmation dialog not opened immediately: confirm=%+v openSig=%v", a.confirm, a.signals().confirmOpen.Peek())
+	}
+	wantTitle := locales.ConfirmCloseTitle(a.session("s2").DisplayName(a.set.SessionName))
+	if _, ok := tt.Find(wantTitle); !ok {
+		t.Fatalf("confirmation title %q not rendered over current session; texts %q", wantTitle, tt.Texts())
+	}
+	tt.MoveTo(ui.Point{X: 1000, Y: 600})
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, locales.ActionCloseSession()); !ok {
+		t.Fatalf("missing confirm button %q", locales.ActionCloseSession())
+	}
+	shot(t, tt, "confirm-close-other-project")
+
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.confirm != nil || a.signals().confirmOpen.Peek() {
+		t.Fatalf("Escape did not dismiss confirmation: confirm=%+v openSig=%v", a.confirm, a.signals().confirmOpen.Peek())
+	}
+	if a.session("s2") == nil || a.selected != "s1" {
+		t.Fatalf("cancelling closed session or changed selection: s2=%v selected=%q", a.session("s2"), a.selected)
+	}
+
+	hoverClose()
+	if a.selected != "s1" || !a.signals().confirmOpen.Peek() {
+		t.Fatalf("reopening close confirm failed: selected=%q openSig=%v", a.selected, a.signals().confirmOpen.Peek())
+	}
+	if _, ok := tt.Find(wantTitle); !ok {
+		t.Fatalf("reopened confirmation title %q not rendered; texts %q", wantTitle, tt.Texts())
+	}
+	tt.MoveTo(ui.Point{X: 1000, Y: 600})
+	tt.Frame()
+	confirmBtn, ok := tt.AccessByRole(ui.RoleButton, locales.ActionCloseSession())
+	if !ok {
+		t.Fatalf("missing confirm button %q on second open", locales.ActionCloseSession())
+	}
+	tt.ClickAt(ui.Point{X: confirmBtn.Bounds.X + confirmBtn.Bounds.W/2, Y: confirmBtn.Bounds.Y + confirmBtn.Bounds.H/2})
+	tt.Frame()
+	if a.session("s2") != nil {
+		t.Fatalf("confirming did not close s2; sessions=%v", a.st.Sessions)
+	}
+	if a.confirm != nil || a.signals().confirmOpen.Peek() {
+		t.Fatalf("confirmation stayed open after confirming: %+v", a.confirm)
+	}
+	if a.selected != "s1" {
+		t.Fatalf("closing other project's session changed selected to %q, want s1", a.selected)
+	}
+}
+
+func TestConfirmDialogSyncsOnDirectConfirmTriggers(t *testing.T) {
+	a := testApp(t)
+	a.set.ConfirmClose = true
+	a.st.Sessions[0].Process = "claude"
+	a.st.Sessions[0].Status = proto.Working
+	a.st.Sessions[0].Panes[1].Process = "claude"
+	a.st.Sessions[0].Panes[1].Status = proto.Working
+	tt := ui.NewTester(a.view, 1100, 640)
+	tt.Frame()
+
+	// 1. closePane on a busy pane renders confirmation immediately without syncUI.
+	a.closePane(a.session("s1"), "b", true)
+	tt.Frame()
+	if !a.signals().confirmOpen.Peek() {
+		t.Fatal("closePane did not sync confirmOpen")
+	}
+	if _, ok := tt.Find(locales.ConfirmClosePaneTitle()); !ok {
+		t.Fatalf("closePane confirmation title %q not rendered; texts %q", locales.ConfirmClosePaneTitle(), tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.confirm != nil || a.signals().confirmOpen.Peek() {
+		t.Fatalf("Escape did not dismiss closePane confirm: %+v", a.confirm)
+	}
+
+	// 2. offerRestart syncs confirmOpen immediately.
+	a.local().daemonApp = "0.0.1"
+	a.offerRestart()
+	if !a.signals().confirmOpen.Peek() {
+		t.Fatal("offerRestart did not sync confirmOpen")
+	}
+	a.confirm = nil
+	a.syncDialogs()
+
+	// 3. quitAndEnd syncs confirmOpen immediately.
+	a.quitAndEnd()
+	if !a.signals().confirmOpen.Peek() {
+		t.Fatal("quitAndEnd did not sync confirmOpen")
+	}
+	a.confirm = nil
+	a.syncDialogs()
+
+	// 4. dropInto on clashing files syncs confirmOpen immediately.
+	dstDir := t.TempDir()
+	srcDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dstDir, "clash.txt"), []byte("dst"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(srcDir, "clash.txt")
+	if err := os.WriteFile(src, []byte("src"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.dropInto("a", dstDir, []string{src})
+	if !a.signals().confirmOpen.Peek() {
+		t.Fatal("dropInto did not sync confirmOpen")
+	}
+	a.confirm = nil
+	a.syncDialogs()
 }

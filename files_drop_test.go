@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
+	"kero/locales"
 )
 
 // copyEntry copies files and folders, replaces or keeps what has their
@@ -85,17 +86,34 @@ func TestDropFilesIntoTree(t *testing.T) {
 	tt.DropFiles(ui.Point{X: x, Y: y}, filepath.Join(from, "shot.png"))
 	tt.Frame()
 	tt.Frame()
-	if a.confirm == nil || !a.confirm.open || a.confirm.title != "Replace “shot.png”?" {
+	if a.confirm == nil || !a.confirm.open || !a.signals().confirmOpen.Peek() || a.confirm.title != "Replace “shot.png”?" {
 		t.Fatalf("no question about shot.png: %+v", a.confirm)
 	}
+	if _, ok := tt.Find(a.confirm.title); !ok {
+		t.Fatalf("question about shot.png not rendered; texts %q", tt.Texts())
+	}
 	shot(t, tt, "drop-replace")
-	a.confirm.altRun() // Skip
+	if err := tt.Click(locales.FilesSkip()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.confirm != nil || a.signals().confirmOpen.Peek() {
+		t.Fatalf("Skip did not close confirmation: %+v", a.confirm)
+	}
 	time.Sleep(100 * time.Millisecond)
 	if b, _ := os.ReadFile(filepath.Join(root, "docs", "shot.png")); string(b) != "old" {
 		t.Errorf("Skip replaced it: %q", b)
 	}
-	a.confirm.run() // Replace
-	a.confirm = nil
+	tt.DropFiles(ui.Point{X: x, Y: y}, filepath.Join(from, "shot.png"))
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click(locales.FilesReplace()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.confirm != nil || a.signals().confirmOpen.Peek() {
+		t.Fatalf("Replace did not close confirmation: %+v", a.confirm)
+	}
 	waitFor(t, func() bool { b, _ := os.ReadFile(filepath.Join(root, "docs", "shot.png")); return string(b) == "new" })
 
 	// Below the rows: into the root.

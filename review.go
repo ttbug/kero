@@ -326,6 +326,7 @@ func (a *App) sendReviewBack(s *proto.Session, fallbackNew bool) {
 					}
 				},
 			}
+			a.syncDialogs()
 			return
 		}
 		if source.Status != proto.Idle {

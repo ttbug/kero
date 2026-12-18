@@ -54,6 +54,7 @@ func (a *App) dropInto(pane, dir string, files []string) {
 		alt:     locales.FilesSkip(),
 		altRun:  func() { a.copyInto(dir, files, false) },
 	}
+	a.syncDialogs()
 }
 
 // copyInto copies files and folders into dir, off the main thread,

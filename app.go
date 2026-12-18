@@ -1668,6 +1668,7 @@ func (a *App) closeSession(id string, ask bool) {
 			destroy: true,
 			run:     func() { a.closeSession(id, false) },
 		}
+		a.syncDialogs()
 		return
 	}
 	a.endSession(id, proto.CloseParams{ID: id})
@@ -1917,6 +1918,7 @@ func (a *App) quitAndEnd() {
 		destroy: true,
 		run:     a.endAndQuit,
 	}
+	a.syncDialogs()
 }
 
 // endAndQuit ends this machine's sessions and its kerod, then quits.
@@ -1957,6 +1959,7 @@ func (a *App) endFailed(err error) {
 		alt:    locales.CommonQuitAnyway(),
 		altRun: quitApp,
 	}
+	a.syncDialogs()
 	// The window that was closed is where the ask goes: open one, as
 	// the quit that asks first does.
 	if !a.winOpen {
@@ -1990,6 +1993,7 @@ func (a *App) offerRestart() {
 		destroy: true,
 		run:     a.restartDaemon,
 	}
+	a.syncDialogs()
 }
 
 // busyCount counts a host's sessions whose programs a restart of its

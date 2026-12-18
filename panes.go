@@ -1176,6 +1176,7 @@ func (a *App) closePane(s *proto.Session, pane string, ask bool) {
 				}
 			},
 		}
+		a.syncDialogs()
 		return
 	}
 	// The neighbor taking the room takes the focus, as kerod does.
