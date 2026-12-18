@@ -88,10 +88,13 @@ func TestSidebarReferenceLayout(t *testing.T) {
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
-		for _, want := range []string{"当前项目", "会话 4", "Project Files", "Files & Diff", "+649", "−125", "3", "Shell", "Claude Code", "Codex", "新会话", "配置按钮删除", "多平台权限兼容", "优化侧边栏", "运行中", "就绪", "main", locales.EndedTitle()} {
+		for _, want := range []string{"当前项目", "会话 4", "Project Files", "Files & Diff", "+649", "−125", "3", "Shell", "Claude Code", "Codex", "新会话", "配置按钮删除", "多平台权限兼容", "优化侧边栏", "运行中", "就绪", locales.EndedTitle()} {
 			if !tt.HasText(want) {
 				t.Errorf("reference layout missing %q; texts %q", want, tt.Texts())
 			}
+		}
+		if tt.HasText("main") {
+			t.Errorf("reference layout should not show project branch chip in sidebar; texts %q", tt.Texts())
 		}
 		name := "sidebar-reference-light"
 		if dark {
@@ -1048,5 +1051,61 @@ func TestGhosttyDarkBackdropPreservesThemeTint(t *testing.T) {
 		if got := lookNamed(tc.theme, tc.dark).backdropAlpha(true); got != tc.want {
 			t.Errorf("%s (dark=%v) backdropAlpha(true) = %v, want %v", tc.theme, tc.dark, got, tc.want)
 		}
+	}
+}
+
+// Project headers in the sidebar do not render a git branch chip, while the
+// main pane's top bar keeps its gitChip and Files & Diff keeps its diff counts.
+func TestSidebarProjectHeaderHidesGitBranch(t *testing.T) {
+	a := testApp(t)
+	a.local().conn = connReady
+	a.set.SidebarRows = "compact"
+	a.terms["a"] = &termEntry{}
+	a.st.Projects = []proto.Project{
+		{ID: "p1", Name: "alpha", Dir: "/tmp/alpha"},
+		{ID: "p2", Name: "beta", Dir: "/tmp/beta"},
+	}
+	g1 := &proto.GitInfo{Root: "/tmp/alpha", Branch: "feat/sidebar-clean", Default: "main", Files: 2, Added: 18, Removed: 4}
+	g2 := &proto.GitInfo{Root: "/tmp/beta", Branch: "main", Default: "main"}
+	a.st.Sessions = []proto.Session{
+		{
+			ID: "s1", Project: "p1", Name: "one", Focus: "a",
+			Pane:  proto.Pane{ID: "a", Shell: "zsh", Agent: "claude", Status: proto.Idle, Progress: -1, Dir: "/tmp/alpha", Git: g1},
+			Panes: []proto.Pane{{ID: "a", Shell: "zsh", Agent: "claude", Status: proto.Idle, Progress: -1, Dir: "/tmp/alpha", Git: g1}},
+		},
+		{
+			ID: "s2", Project: "p2", Name: "two", Focus: "b",
+			Pane:  proto.Pane{ID: "b", Shell: "zsh", Agent: "codex", Status: proto.Idle, Progress: -1, Dir: "/tmp/beta", Git: g2},
+			Panes: []proto.Pane{{ID: "b", Shell: "zsh", Agent: "codex", Status: proto.Idle, Progress: -1, Dir: "/tmp/beta", Git: g2}},
+		},
+	}
+	a.selected = "s1"
+
+	tt := ui.NewTester(a.view, 1100, 700)
+	for _, dark := range []bool{false, true} {
+		tt.SetDark(dark)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+
+		if tt.HasText("main") {
+			t.Errorf("dark=%v: unselected project branch \"main\" appeared in sidebar; texts %q", dark, tt.Texts())
+		}
+		if r, ok := tt.Find("feat/sidebar-clean"); !ok {
+			t.Errorf("dark=%v: main pane gitChip branch \"feat/sidebar-clean\" missing; texts %q", dark, tt.Texts())
+		} else if r.X < a.prefs.SidebarWidth {
+			t.Errorf("dark=%v: branch \"feat/sidebar-clean\" rendered inside sidebar at x=%g (sidebarWidth=%g)", dark, r.X, a.prefs.SidebarWidth)
+		}
+		for _, want := range []string{"alpha", "beta", "Files & Diff", "+18", "−4"} {
+			if !tt.HasText(want) {
+				t.Errorf("dark=%v: missing %q; texts %q", dark, want, tt.Texts())
+			}
+		}
+
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		shot(t, tt, "sidebar-hide-branch-"+mode)
 	}
 }

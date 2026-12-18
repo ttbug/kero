@@ -570,14 +570,6 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			}
 			ui.Icon(c, folderIcon).Size(14, 14).TextColor(pal.textFaint).Shrink(0)
 			ui.Text(c, g.project.Name).FontSize(13).FontWeight(650).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-			// The branch its sessions share: a chip past the name, in the branch color.
-			if b := groupBranch(g); b != "" {
-				chip := ui.Row(c.Key("branch")).Height(18).Padding(0, 5).Gap(3).Radius(radSM).Background(pal.branchChip).AlignItems(ui.Center).Shrink(1).MinWidth(0)
-				chip.Children(func() {
-					ui.Icon(c, branchIcon).Size(9, 9).TextColor(pal.branchText).Shrink(0)
-					ui.Text(c, b).FontSize(10.5).TextColor(pal.branchText).SingleLine().Ellipsis("…").MaxWidth(80)
-				})
-			}
 			if g.host.remote() {
 				a.hostTag(c, pal, g.host)
 			}
@@ -827,7 +819,7 @@ func (a *App) confirmCloseProject(g group) {
 	}
 }
 
-// groupBranch is the branch a project's sessions share, for its header:
+// groupBranch is the branch a project's sessions share:
 // the one branch they all have; "" when they tell of none, or of several.
 func groupBranch(g group) string {
 	branch := ""

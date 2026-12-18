@@ -17,10 +17,8 @@ import (
 	"kero/locales"
 )
 
-// A session in a worktree of its own shows its branch by its name, and
-// by its pane's title with its changes; Toggle Changes lists what its
-// agent changed in its turn in the right sidebar, and their diffs in the
-// viewer.
+// Toggle Changes lists what a session's agent changed in its turn in the
+// right sidebar, and opens their diffs in the viewer.
 func TestSidePanel(t *testing.T) {
 	a := testApp(t)
 	s := &a.st.Sessions[0]
@@ -46,7 +44,7 @@ func TestSidePanel(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1280, 720)
 	tt.Frame()
-	for _, want := range []string{"fix-login", "Changes", "Last Turn", "Uncommitted", "Branch", "login.go", "login_test.go", "+30", "−2", "3 files"} {
+	for _, want := range []string{"Changes", "Last Turn", "Uncommitted", "Branch", "login.go", "login_test.go", "+30", "−2", "3 files"} {
 		if !tt.HasText(want) {
 			t.Errorf("no %q; texts %q", want, tt.Texts())
 		}

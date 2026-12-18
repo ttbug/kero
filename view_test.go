@@ -1028,8 +1028,8 @@ func TestSidebarRows(t *testing.T) {
 	if strings.Contains(texts, "Migrating the database") {
 		t.Errorf("a compact row shows the message")
 	}
-	if !strings.Contains(texts, "fix-login-redirect-after-oauth") {
-		t.Errorf("a compact row lost its branch; texts %q", tt.Texts())
+	if strings.Contains(texts, "fix-login-redirect-after-oauth") {
+		t.Errorf("a compact sidebar should not show the project branch chip; texts %q", tt.Texts())
 	}
 }
 
