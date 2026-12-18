@@ -513,7 +513,7 @@ func (a *App) overviewCard(pal *palette, item overviewItem, termBg style.Color, 
 		style.Background(func() style.Color {
 			p := a.palette()
 			if !p.dark {
-				return p.paneBg
+				return paneBgColor(p)
 			}
 			return p.sideCard
 		}),
@@ -603,6 +603,12 @@ func (a *App) overviewCard(pal *palette, item overviewItem, termBg style.Color, 
 			style.Background(func() style.Color {
 				cp := a.palette()
 				tb := a.overviewTermBackground(cp)
+				if ui.Current().Vibrancy().Get() {
+					if cp.dark {
+						return tb.Alpha(0.52)
+					}
+					return tb.Alpha(0.58)
+				}
 				if cp.dark {
 					return tb.Alpha(0.68)
 				}

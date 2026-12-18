@@ -388,9 +388,9 @@ func (a *App) paneCard(s *proto.Session, p *proto.Pane, top, left, right, multi 
 			return pal.card
 		}
 		if multi && !focused() && a.set.DimUnfocused {
-			return pal.cardDim
+			return cardDimColor(pal)
 		}
-		return pal.paneBg
+		return paneBgColor(pal)
 	}, ui.Animation{Duration: 140 * time.Millisecond})
 
 	card := ui.Column().Key("pane-"+pid).Style(

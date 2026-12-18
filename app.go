@@ -1308,7 +1308,7 @@ func (a *App) reloadConfig() {
 
 func vibrancyFor(s settings.Settings) mygo.Vibrancy {
 	if s.Vibrancy {
-		return mygo.VibrancySidebar
+		return mygo.VibrancyGlass
 	}
 	return mygo.VibrancyNone
 }

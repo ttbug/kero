@@ -567,7 +567,7 @@ func (a *App) viewerCard(s *proto.Session, v *sideView, width float32) {
 	c := ui.Current()
 	card := paned(ui.Column().Key("side").Style(
 		style.NoShrink(true), style.MinHeight(0), style.Radius(radLG), style.Overflow(style.Clip),
-		style.Background(func() style.Color { return a.palette().paneBg }),
+		style.Background(func() style.Color { return paneBgColor(a.palette()) }),
 		style.Dynamic(func() style.Attr {
 			_ = a.signals().sideRev.Get()
 			_ = c.Size().Get()

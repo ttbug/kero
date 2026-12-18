@@ -427,7 +427,7 @@ func (a *App) matrixView() {
 func (a *App) matrixToolbar() {
 	hdr := ui.Row().Key("matrix-toolbar").Style(
 		style.Height(headerH), style.NoShrink(true), style.Align(style.Center), style.Gap(8), style.Radius(radLG),
-		style.Background(func() style.Color { return a.palette().paneBg }),
+		style.Background(func() style.Color { return paneBgColor(a.palette()) }),
 		style.Dynamic(func() style.Attr {
 			ch := a.liveChrome()
 			leftPad := float32(12)
@@ -722,9 +722,9 @@ func (a *App) matrixCard(s *proto.Session, idx int) {
 			return pal.card
 		}
 		if !focused() && a.set.DimUnfocused {
-			return pal.cardDim
+			return cardDimColor(pal)
 		}
-		return pal.paneBg
+		return paneBgColor(pal)
 	}, ui.Animation{Duration: 140 * time.Millisecond})
 
 	card := a.bindRef("matrix-card-"+sid, ui.Column().Key("matrix-card-"+sid).Style(

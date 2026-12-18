@@ -2160,7 +2160,7 @@ func (a *App) card() {
 	// No session: one card, for what the app has to say.
 	card := paned(ui.Column().Style(
 		style.Grow(1), style.MinHeight(0), style.Radius(radLG), style.Overflow(style.Clip),
-		style.Background(func() style.Color { return a.palette().paneBg }),
+		style.Background(func() style.Color { return paneBgColor(a.palette()) }),
 	), paletteFor())
 	card.Children(func() {
 		ui.Row().Style(

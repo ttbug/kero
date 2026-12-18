@@ -59,7 +59,7 @@ func (a *App) filesWorkspace(work *proto.Session) {
 		})
 		treeEl := paned(ui.Column().Key("file-tree").Style(
 			style.Width(treeW), style.NoShrink(true), style.MinHeight(0), style.Align(style.Stretch),
-			style.Background(func() style.Color { return a.palette().paneBg }),
+			style.Background(func() style.Color { return paneBgColor(a.palette()) }),
 			style.Radius(radLG), style.Overflow(style.Clip),
 		), a.palette())
 		a.bindRef("workspace-tree", treeEl).Children(func() {

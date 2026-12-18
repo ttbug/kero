@@ -363,7 +363,7 @@ func (a *App) settingsView() {
 				return a.ss.pageSig.Get() + "|" + strconv.FormatUint(sig.themeRev.Get(), 10)
 			}, func(string) {
 				pal := a.palette()
-				card := paned(ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Radius(radLG), style.Background(pal.paneBg)), pal).Style(style.Overflow(style.Clip))
+				card := paned(ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Radius(radLG), style.Background(func() style.Color { return paneBgColor(a.palette()) })), pal).Style(style.Overflow(style.Clip))
 				card.Children(func() {
 					page := settingsPages[0]
 					curPage := a.ss.pageSig.Peek()
@@ -422,7 +422,7 @@ func (a *App) settingsView() {
 						ui.Box().Key("edge").Style(
 							style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(headerH),
 							style.Opacity(edgeOn.Get),
-						).PassThrough(true).Material(glass.ScrollEdge{Hard: true, Background: pal.paneBg})
+						).PassThrough(true).Material(glass.ScrollEdge{Hard: true, Background: paneBgColor(pal)})
 						ui.Row().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(headerH), style.Align(style.Center), style.Padding(0, 10, 0, 24)).DragWindow().Children(func() {
 							ui.Text(page.title()).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(pal.text))
 							if page.experimental {

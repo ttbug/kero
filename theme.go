@@ -106,7 +106,7 @@ var lightPalette = palette{
 	cardShadow2:   s.RGBA(0, 0, 0, 0.035),
 	floatShadow:   s.RGBA(20, 20, 40, 0.14),
 	cardDim:       s.RGBA(255, 255, 255, 0.42),
-	veil:          s.RGBA(246, 247, 251, 0.18),
+	veil:          s.RGBA(246, 247, 251, 0.14),
 	buttonBg:      s.Hex("#ffffff"),
 	control:       s.RGBA(255, 255, 255, 0.88),
 	controlHover:  s.RGBA(255, 255, 255, 0.96),
@@ -124,14 +124,14 @@ var lightPalette = palette{
 
 	overlay:      s.RGBA(10, 10, 30, 0.12),
 	popover:      s.Hex("#ffffff"),
-	popoverGlass: s.RGBA(252, 252, 254, 0.72),
+	popoverGlass: s.RGBA(252, 252, 255, 0.66),
 	kbd:          s.RGBA(0, 0, 0, 0.04),
 	kbdBorder:    s.RGBA(0, 0, 0, 0.09),
 }
 
 var darkPalette = palette{
 	dark:           true,
-	sidebar:        s.Hex("#141418"),
+	sidebar:        s.Hex("#11131a"),
 	text:           s.Hex("#ececf0"),
 	textMuted:      s.Hex("#a9a9b4"),
 	textFaint:      s.Hex("#83838f"),
@@ -139,19 +139,19 @@ var darkPalette = palette{
 	rowSelected:    s.RGBA(255, 255, 255, 0.08),
 	rowSelBorder:   s.RGBA(255, 255, 255, 0.05),
 	rowShadow:      s.RGBA(0, 0, 0, 0.25),
-	sideCard:       s.RGBA(255, 255, 255, 0.032),
+	sideCard:       s.RGBA(255, 255, 255, 0.045),
 	sideCardBorder: s.RGBA(255, 255, 255, 0.045),
 	sideIconBg:     s.RGBA(255, 255, 255, 0.05),
 	sideTree:       s.RGBA(255, 255, 255, 0.13),
 
-	card:         s.Hex("#232328"),
-	paneBg:       s.RGBA(35, 35, 42, 0.60),
+	card:         s.Hex("#181a22"),
+	paneBg:       s.RGBA(24, 26, 34, 0.62),
 	cardBorder:   s.RGBA(255, 255, 255, 0.08),
 	cardShadow:   s.RGBA(0, 0, 0, 0.35),
 	cardShadow2:  s.RGBA(0, 0, 0, 0.2),
 	floatShadow:  s.RGBA(0, 0, 0, 0.45),
-	cardDim:      s.RGBA(35, 35, 42, 0.36),
-	veil:         s.RGBA(14, 13, 18, 0.24),
+	cardDim:      s.RGBA(24, 26, 34, 0.36),
+	veil:         s.RGBA(12, 13, 20, 0.16),
 	edge:         s.RGBA(255, 255, 255, 0.075),
 	edgeHigh:     s.RGBA(255, 255, 255, 0.11),
 	buttonBg:     s.Hex("#404047"),
@@ -170,8 +170,8 @@ var darkPalette = palette{
 	success:   s.Hex("#4ec97a"),
 
 	overlay:      s.RGBA(0, 0, 0, 0.35),
-	popover:      s.Hex("#232327"),
-	popoverGlass: s.RGBA(30, 31, 38, 0.70),
+	popover:      s.Hex("#1c1e26"),
+	popoverGlass: s.RGBA(24, 26, 34, 0.62),
 	kbd:          s.RGBA(255, 255, 255, 0.06),
 	kbdBorder:    s.RGBA(255, 255, 255, 0.1),
 }
@@ -218,16 +218,48 @@ func (l *look) backdropAlpha(vibrancy bool) float32 {
 	}
 	switch {
 	case l.plain && l.pal.dark:
-		return 0.58
+		return 0.14
 	case l.plain:
-		return 0.52
+		return 0.16
 	case l.ghostty && l.pal.dark:
-		return 0.78
+		return 0.42
 	case l.pal.dark:
-		return 0.62
+		return 0.28
 	default:
-		return 0.56
+		return 0.24
 	}
+}
+
+// paneSurface returns the main card background color, thinning under vibrancy
+// so the underlying window material breathes through without obscuring text.
+func (p *palette) paneSurface(vibrancy bool) s.Color {
+	if !vibrancy {
+		return p.paneBg
+	}
+	if p.dark {
+		return p.card.Alpha(0.50)
+	}
+	return p.card.Alpha(0.56)
+}
+
+// cardDimSurface returns the unfocused split card background color, thinning
+// under vibrancy alongside paneSurface.
+func (p *palette) cardDimSurface(vibrancy bool) s.Color {
+	if !vibrancy {
+		return p.cardDim
+	}
+	if p.dark {
+		return p.card.Alpha(0.28)
+	}
+	return p.card.Alpha(0.32)
+}
+
+func paneBgColor(pal *palette) s.Color {
+	return pal.paneSurface(ui.Current().Vibrancy().Get())
+}
+
+func cardDimColor(pal *palette) s.Color {
+	return pal.cardDimSurface(ui.Current().Vibrancy().Get())
 }
 
 // backdrop paints the window's wash of color, under the sidebar and
@@ -454,10 +486,10 @@ func tinted(th *terminal.Theme, accent s.Color) *palette {
 	if p.dark {
 		p.paneBg = bg.Alpha(0.62)
 		p.cardDim = bg.Alpha(0.38)
-		p.veil = bg.Mix(s.Hex("#000000"), 0.55).Alpha(0.24)
+		p.veil = bg.Mix(s.Hex("#000000"), 0.50).Alpha(0.16)
 		p.popover = bg.Mix(white, 0.04)
-		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.72)
-		p.sideCard = fg.Alpha(0.032)
+		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.64)
+		p.sideCard = fg.Alpha(0.045)
 		p.sideCardBorder = fg.Alpha(0.045)
 		p.sideIconBg = fg.Alpha(0.05)
 		p.sideTree = fg.Alpha(0.14)
@@ -469,11 +501,11 @@ func tinted(th *terminal.Theme, accent s.Color) *palette {
 	} else {
 		p.paneBg = bg.Alpha(0.70)
 		p.cardDim = bg.Alpha(0.44)
-		p.veil = bg.Alpha(0.18)
+		p.veil = bg.Alpha(0.14)
 		p.rowSelected = bg.Mix(white, 0.80).Alpha(0.80)
 		p.rowSelBorder = fg.Alpha(0.045)
 		p.popover = bg.Mix(white, 0.6)
-		p.popoverGlass = bg.Mix(white, 0.6).Alpha(0.74)
+		p.popoverGlass = bg.Mix(white, 0.6).Alpha(0.66)
 		p.sideCard = bg.Mix(white, 0.70).Alpha(0.40)
 		p.sideCardBorder = fg.Alpha(0.045)
 		p.sideIconBg = fg.Alpha(0.035)
@@ -506,7 +538,7 @@ func toneTheme(t tone, dark bool) (*terminal.Theme, s.Color) {
 		ls = [6]float32{0.70, 0.74, 0.80, 0.70, 0.72, 0.76}
 		cs = [6]float32{0.14, 0.13, 0.12, 0.12, 0.13, 0.10}
 		bright = 0.06
-		th.Background, th.Foreground = tint(0.255, 0.02), tint(0.92, 0.015)
+		th.Background, th.Foreground = tint(0.215, 0.02), tint(0.92, 0.015)
 		th.Palette[0], th.Palette[7], th.Palette[8], th.Palette[15] = tint(0.36, 0.02), tint(0.82, 0.012), tint(0.5, 0.02), tint(0.96, 0.01)
 		th.Selection = s.Oklch(0.38, 0.06, t.accent)
 		accent = s.Oklch(0.74, 0.13, t.accent)
@@ -606,7 +638,7 @@ var washTable = map[string]wash{
 	// White paper on a desk of light gray, in ink, flat and quiet.
 	"paper": {
 		light: []string{"#f6f6f7", "#f7f7f8", "#f8f8f8"}, lightGlow: s.RGBA(255, 255, 255, 0),
-		dark: []string{"#141416", "#151517", "#161618"}, darkGlow: s.RGBA(90, 120, 200, 0.1),
+		dark: []string{"#101218", "#12141b", "#14161e"}, darkGlow: s.RGBA(105, 135, 220, 0.14),
 		tone: tone{260, 0, 0.9, 262},
 	},
 	"plain": {

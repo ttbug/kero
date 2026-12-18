@@ -44,7 +44,6 @@ func (a *App) mountAtmosphere(row ui.Element) {
 	sig := a.signals()
 	themeRev, atmoRev := sig.themeRev, sig.atmosphereRev
 
-	a.backdrop(row)
 	c.Root().Style(style.Dynamic(func() style.Attr {
 		themeRev.Get()
 		atmoRev.Get()

@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
+	"kero/internal/settings"
 
 	"kero/locales"
 )
@@ -935,8 +937,14 @@ func TestPaneSurfaceTranslucency(t *testing.T) {
 		if pal.paneBg.A == 0 || pal.paneBg.A >= 255 {
 			t.Errorf("%s (dark=%v): pal.paneBg alpha = %d, want translucent (0 < A < 255)", tc.theme, tc.dark, pal.paneBg.A)
 		}
+		if pal.paneSurface(true).A >= pal.paneSurface(false).A {
+			t.Errorf("%s (dark=%v): pal.paneSurface(true) alpha = %d, want < non-vibrancy %d", tc.theme, tc.dark, pal.paneSurface(true).A, pal.paneSurface(false).A)
+		}
 		if pal.cardDim.A == 0 || pal.cardDim.A >= pal.paneBg.A {
 			t.Errorf("%s (dark=%v): pal.cardDim alpha = %d, want < paneBg alpha %d", tc.theme, tc.dark, pal.cardDim.A, pal.paneBg.A)
+		}
+		if pal.cardDimSurface(true).A >= pal.paneSurface(true).A {
+			t.Errorf("%s (dark=%v): pal.cardDimSurface(true) alpha = %d, want < paneSurface(true) %d", tc.theme, tc.dark, pal.cardDimSurface(true).A, pal.paneSurface(true).A)
 		}
 		if pal.popover.A != 255 {
 			t.Errorf("%s (dark=%v): pal.popover alpha = %d, want 255", tc.theme, tc.dark, pal.popover.A)
@@ -946,6 +954,18 @@ func TestPaneSurfaceTranslucency(t *testing.T) {
 		}
 		if pal.paneBg.A >= pal.popoverGlass.A+25 {
 			t.Errorf("%s (dark=%v): pal.paneBg alpha = %d unexpectedly heavier than popoverGlass %d", tc.theme, tc.dark, pal.paneBg.A, pal.popoverGlass.A)
+		}
+		look := lookNamed(tc.theme, tc.dark)
+		combined := 1 - (1-look.backdropAlpha(true))*(1-float32(pal.paneSurface(true).A)/255)
+		maxCombined := float32(0.68)
+		switch {
+		case look.plain && pal.dark:
+			maxCombined = 0.60
+		case look.ghostty && pal.dark:
+			maxCombined = 0.75
+		}
+		if combined >= maxCombined {
+			t.Errorf("%s (dark=%v): combined vibrancy opacity = %.3f, want < %.2f", tc.theme, tc.dark, combined, maxCombined)
 		}
 	}
 
@@ -1055,8 +1075,8 @@ func TestGhosttyDarkBackdropPreservesThemeTint(t *testing.T) {
 	if !nord.ghostty || !nord.pal.dark {
 		t.Fatalf("Nord look = (ghostty=%v, dark=%v), want (true, true)", nord.ghostty, nord.pal.dark)
 	}
-	if got := nord.backdropAlpha(true); got != 0.78 {
-		t.Fatalf("Nord backdropAlpha(true) = %v, want 0.78", got)
+	if got := nord.backdropAlpha(true); got != 0.42 {
+		t.Fatalf("Nord backdropAlpha(true) = %v, want 0.42", got)
 	}
 	if got := nord.backdropAlpha(false); got != 1 {
 		t.Fatalf("Nord backdropAlpha(false) = %v, want 1", got)
@@ -1078,15 +1098,80 @@ func TestGhosttyDarkBackdropPreservesThemeTint(t *testing.T) {
 		dark  bool
 		want  float32
 	}{
-		{"mist", true, 0.62},
-		{"mist", false, 0.56},
-		{"plain", true, 0.58},
-		{"plain", false, 0.52},
-		{"TokyoNight Day", false, 0.56},
+		{"mist", true, 0.28},
+		{"mist", false, 0.24},
+		{"plain", true, 0.14},
+		{"plain", false, 0.16},
+		{"TokyoNight Day", false, 0.24},
 	} {
 		if got := lookNamed(tc.theme, tc.dark).backdropAlpha(true); got != tc.want {
 			t.Errorf("%s (dark=%v) backdropAlpha(true) = %v, want %v", tc.theme, tc.dark, got, tc.want)
 		}
+	}
+	if !(nord.backdropAlpha(true) > lookNamed("mist", true).backdropAlpha(true) &&
+		lookNamed("mist", true).backdropAlpha(true) > lookNamed("plain", true).backdropAlpha(true)) {
+		t.Fatalf("dark vibrancy backdropAlpha hierarchy violated: nord=%v mist=%v plain=%v",
+			nord.backdropAlpha(true), lookNamed("mist", true).backdropAlpha(true), lookNamed("plain", true).backdropAlpha(true))
+	}
+}
+
+func TestVibrancyTranslucencyAndAtmosphereBackdrop(t *testing.T) {
+	if got := vibrancyFor(settings.Settings{Vibrancy: true}); got != mygo.VibrancyGlass {
+		t.Fatalf("vibrancyFor(true) = %q, want %q", got, mygo.VibrancyGlass)
+	}
+	if got := vibrancyFor(settings.Settings{Vibrancy: false}); got != mygo.VibrancyNone {
+		t.Fatalf("vibrancyFor(false) = %q, want %q", got, mygo.VibrancyNone)
+	}
+
+	a := testApp(t)
+	a.local().conn = connReady
+	a.terms["a"], a.terms["b"] = &termEntry{}, &termEntry{}
+	tt := ui.NewTesterWith(a.view, 1100, 680, ui.TesterOptions{Dark: true})
+	tt.SetVibrancy(true)
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	shot(t, tt, "vibrancy-paper-dark")
+
+	img := tt.Image()
+	sidePix := img.RGBAAt(40, 520)
+	if sidePix.A > 85 {
+		t.Fatalf("paper dark vibrancy sidebar pixel alpha = %d, want <= 85", sidePix.A)
+	}
+	cardBounds := a.elRef("card-a").Bounds()
+	cardPix := img.RGBAAt(int(cardBounds.X+cardBounds.W/2), int(cardBounds.Y+cardBounds.H*0.7))
+	if cardPix.A < 130 || cardPix.A > 180 {
+		t.Fatalf("paper dark vibrancy card pixel alpha = %d, want in [130, 180]", cardPix.A)
+	}
+
+	// Plain dark uses the lightest wash so desktop glass shines through cleanly.
+	a.set.DarkTheme = "plain"
+	bumpSig(a.signals().themeRev)
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	shot(t, tt, "vibrancy-plain-dark")
+	if plainSideA := tt.Image().RGBAAt(40, 520).A; plainSideA > 45 {
+		t.Fatalf("plain dark vibrancy sidebar pixel alpha = %d, want <= 45", plainSideA)
+	}
+
+	// Turning vibrancy off restores an opaque root backdrop.
+	tt.SetVibrancy(false)
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if offSideA := tt.Image().RGBAAt(40, 520).A; offSideA != 255 {
+		t.Fatalf("non-vibrancy sidebar pixel alpha = %d, want 255", offSideA)
+	}
+
+	// Atmosphere + Vibrancy must not leak the non-atmosphere theme gradient behind the shader.
+	a.set.DarkTheme = "paper"
+	a.set.Atmosphere = "rain"
+	bumpSig(a.signals().themeRev)
+	bumpSig(a.signals().atmosphereRev)
+	tt.SetVibrancy(true)
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	shot(t, tt, "vibrancy-atmosphere-rain-dark")
+	if atmoSideA := tt.Image().RGBAAt(40, 520).A; atmoSideA > 125 {
+		t.Fatalf("atmosphere rain + paper dark vibrancy sidebar alpha = %d, want <= 125 (no leaked theme gradient)", atmoSideA)
 	}
 }
 

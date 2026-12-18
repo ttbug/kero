@@ -40,12 +40,18 @@ func raised(e ui.Element, pal *palette) ui.Element {
 }
 
 // paned edges a pane's card and the settings' card, flat and translucent on
-// the wash with a whisper-thin hairline and no heavy drop shadow.
+// the wash with a whisper-thin hairline and subtle top inner sheen.
 func paned(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return e.Style(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.06)))
+		return e.Style(
+			s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.085)),
+			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.08), Inset: true}),
+		)
 	}
-	return e.Style(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.06)))
+	return e.Style(
+		s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.065)),
+		s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.55), Inset: true}),
+	)
 }
 
 // panedAt edges a pane card in a split layout, receding unfocused panes with
@@ -57,20 +63,38 @@ func panedAt(e ui.Element, pal *palette, focused, multi bool) ui.Element {
 func panedAtStyle(pal *palette, focused, multi bool) s.Attr {
 	if multi && !focused {
 		if pal.dark {
-			return s.Of(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.035)))
+			return s.Of(
+				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.045)),
+				s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.04), Inset: true}),
+			)
 		}
-		return s.Of(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.035)))
+		return s.Of(
+			s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.035)),
+			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.35), Inset: true}),
+		)
 	}
 	if multi && focused {
 		if pal.dark {
-			return s.Of(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.11)))
+			return s.Of(
+				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.13)),
+				s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.10), Inset: true}),
+			)
 		}
-		return s.Of(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.09)))
+		return s.Of(
+			s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.10)),
+			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.65), Inset: true}),
+		)
 	}
 	if pal.dark {
-		return s.Of(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.06)))
+		return s.Of(
+			s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.085)),
+			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.08), Inset: true}),
+		)
 	}
-	return s.Of(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.06)))
+	return s.Of(
+		s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.065)),
+		s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.55), Inset: true}),
+	)
 }
 
 // sideCardSurface keeps sidebar project group cards borderless with an

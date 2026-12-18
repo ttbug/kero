@@ -140,8 +140,12 @@ func TestBackdropAlphaMatchesVibrancy(t *testing.T) {
 			t.Fatalf("dark=%v Vibrancy=false: BackdropAlpha = %v, want 1.0", dark, a)
 		}
 		a := (atmosphere.Config{Dark: dark, Vibrancy: true}).BackdropAlpha()
-		if a <= 0 || a > 0.65 {
-			t.Fatalf("dark=%v Vibrancy=true: BackdropAlpha = %v, want in (0, 0.65]", dark, a)
+		want := float32(0.38)
+		if dark {
+			want = 0.42
+		}
+		if a != want || a <= 0 || a > 0.45 {
+			t.Fatalf("dark=%v Vibrancy=true: BackdropAlpha = %v, want %v in (0, 0.45]", dark, a, want)
 		}
 	}
 }
