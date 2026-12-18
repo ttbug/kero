@@ -367,6 +367,32 @@ func TestRainLightningBoltNoFullScreenFlash(t *testing.T) {
 	sc.Update(0.22, cfg) // 0.28s peak 2
 	checkPaintOver("peak2(0.28s)")
 
+	// Verify bolt remains compact in vertical span across multiple consecutive strikes.
+	for strike := range 5 {
+		sc.TriggerEasterEgg()
+		sc.Update(0.06, cfg)
+		tt.Frame()
+		img := tt.Image()
+		minRow, maxRow := 360, -1
+		// Scan y < 300 (same bound as checkPaintOver) to exclude bottom-band ripples (y >= h*0.88).
+		for y := 0; y < 300; y++ {
+			for x := 0; x < 640; x++ {
+				c := img.RGBAAt(x, y)
+				if int(c.R)+int(c.G)+int(c.B) > 280 {
+					if y < minRow {
+						minRow = y
+					}
+					if y > maxRow {
+						maxRow = y
+					}
+				}
+			}
+		}
+		if minRow >= int(360*0.15) || maxRow > 274 || maxRow-minRow < int(360*0.30) {
+			t.Fatalf("strike %d: expected compact upper-mid bolt; minRow=%d maxRow=%d span=%d", strike, minRow, maxRow, maxRow-minRow)
+		}
+	}
+
 	for _, dark := range []bool{false, true} {
 		mode := "light"
 		if dark {

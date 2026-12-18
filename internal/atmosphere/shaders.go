@@ -50,14 +50,14 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	}
 
 	// Localized lightning cloud diffuse glow around BoltX.
-	d := length((uv - vec2(BoltX, 0.08)) * vec2(1.9, 1.35))
-	glow := exp(-d*4.6) * (0.09 + Flash*0.36)
+	d := length((uv - vec2(BoltX, 0.06)) * vec2(2.35, 1.65))
+	glow := exp(-d*5.2) * (0.09 + Flash*0.32)
 	col += glowCol * glow * (0.55 + 0.45*Intensity)
 
 	// Subtle wet lower-horizon reflection localized beneath BoltX.
 	horizon := smoothstep(0.76, 1.0, uv.y)
 	boltDx := uv.x - BoltX
-	boltReflect := exp(-boltDx*boltDx*16.0) * Flash * 0.08
+	boltReflect := exp(-boltDx*boltDx*22.0) * Flash * 0.06
 	col += glowCol * horizon * (0.04 + boltReflect)
 
 	col = clamp(col, vec3(0.0), vec3(1.0))

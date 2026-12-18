@@ -393,14 +393,14 @@ func (s *rainScene) generateBolt() {
 	var trunk [17][2]float32
 	trunk[0] = [2]float32{originX, 0.0}
 	trunk[16] = [2]float32{
-		atmosphere.Clamp(originX+s.rng.Range(-0.18, 0.18), 0.12, 0.92),
-		s.rng.Range(0.60, 0.86),
+		atmosphere.Clamp(originX+s.rng.Range(-0.12, 0.12), 0.12, 0.92),
+		s.rng.Range(0.42, 0.58),
 	}
 	for lvl := range 4 {
 		step := 16 >> lvl
 		half := step >> 1
-		spreadX := float32(0.082 * math.Pow(0.56, float64(lvl)))
-		spreadY := float32(0.014 * math.Pow(0.55, float64(lvl)))
+		spreadX := float32(0.058 * math.Pow(0.56, float64(lvl)))
+		spreadY := float32(0.010 * math.Pow(0.55, float64(lvl)))
 		for i := 0; i < 16; i += step {
 			a := trunk[i]
 			b := trunk[i+step]
@@ -422,7 +422,7 @@ func (s *rainScene) generateBolt() {
 			y0:     trunk[i][1],
 			x1:     trunk[i+1][0],
 			y1:     trunk[i+1][1],
-			width:  atmosphere.Lerp(1.05, 0.52, t0),
+			width:  atmosphere.Lerp(0.96, 0.48, t0),
 			startT: t0 * 0.85,
 			branch: 0,
 		})
@@ -442,19 +442,19 @@ func (s *rainScene) generateBolt() {
 			side = -sideSign
 		}
 		start := trunk[idx]
-		dx := side * s.rng.Range(0.065, 0.155)
-		dy := s.rng.Range(0.11, 0.24)
+		dx := side * s.rng.Range(0.045, 0.105)
+		dy := s.rng.Range(0.075, 0.165)
 		var bpts [5][2]float32
 		bpts[0] = start
 		bpts[4] = [2]float32{
 			atmosphere.Clamp(start[0]+dx, 0.03, 0.97),
-			atmosphere.Clamp(start[1]+dy, start[1]+0.05, 0.94),
+			atmosphere.Clamp(start[1]+dy, start[1]+0.035, 0.72),
 		}
 		for lvl := range 2 {
 			step := 4 >> lvl
 			half := step >> 1
-			spreadX := float32(0.034 * math.Pow(0.55, float64(lvl)))
-			spreadY := float32(0.010 * math.Pow(0.55, float64(lvl)))
+			spreadX := float32(0.024 * math.Pow(0.55, float64(lvl)))
+			spreadY := float32(0.007 * math.Pow(0.55, float64(lvl)))
 			for i := 0; i < 4; i += step {
 				pa := bpts[i]
 				pb := bpts[i+step]
@@ -476,7 +476,7 @@ func (s *rainScene) generateBolt() {
 				y0:     bpts[j][1],
 				x1:     bpts[j+1][0],
 				y1:     bpts[j+1][1],
-				width:  atmosphere.Lerp(0.56, 0.24, tj),
+				width:  atmosphere.Lerp(0.48, 0.21, tj),
 				startT: baseT + tj*0.18,
 				branch: 1,
 			})
@@ -485,20 +485,20 @@ func (s *rainScene) generateBolt() {
 		// Short 2-segment secondary twig off the first two primary branches.
 		if b < 2 {
 			tStart := bpts[2]
-			tdx := side * s.rng.Range(0.025, 0.055)
-			tdy := s.rng.Range(0.05, 0.10)
+			tdx := side * s.rng.Range(0.018, 0.038)
+			tdy := s.rng.Range(0.035, 0.070)
 			tEnd := [2]float32{
 				atmosphere.Clamp(tStart[0]+tdx, 0.03, 0.97),
-				atmosphere.Clamp(tStart[1]+tdy, tStart[1]+0.03, 0.95),
+				atmosphere.Clamp(tStart[1]+tdy, tStart[1]+0.02, 0.75),
 			}
 			tMid := [2]float32{
-				atmosphere.Clamp(0.5*(tStart[0]+tEnd[0])+s.rng.Range(-0.016, 0.016), 0.03, 0.97),
-				atmosphere.Clamp(0.5*(tStart[1]+tEnd[1])+s.rng.Range(-0.006, 0.006), tStart[1]+0.01, tEnd[1]-0.01),
+				atmosphere.Clamp(0.5*(tStart[0]+tEnd[0])+s.rng.Range(-0.011, 0.011), 0.03, 0.97),
+				atmosphere.Clamp(0.5*(tStart[1]+tEnd[1])+s.rng.Range(-0.004, 0.004), tStart[1]+0.01, tEnd[1]-0.01),
 			}
 			twigT := baseT + 0.10
 			s.boltSegs = append(s.boltSegs,
-				boltSeg{x0: tStart[0], y0: tStart[1], x1: tMid[0], y1: tMid[1], width: 0.28, startT: twigT, branch: 2},
-				boltSeg{x0: tMid[0], y0: tMid[1], x1: tEnd[0], y1: tEnd[1], width: 0.16, startT: twigT + 0.05, branch: 2},
+				boltSeg{x0: tStart[0], y0: tStart[1], x1: tMid[0], y1: tMid[1], width: 0.24, startT: twigT, branch: 2},
+				boltSeg{x0: tMid[0], y0: tMid[1], x1: tEnd[0], y1: tEnd[1], width: 0.14, startT: twigT + 0.05, branch: 2},
 			)
 		}
 	}
@@ -588,7 +588,7 @@ func drawLightningBolt(p *ui.Painter, segs []boltSeg, originX, w, h, strength, r
 	if strength <= 0.01 || len(segs) == 0 || w <= 0 || h <= 0 {
 		return
 	}
-	baseScale := atmosphere.Clamp(min(w, h)/620.0, 0.72, 1.35)
+	baseScale := atmosphere.Clamp(min(w, h)/660.0, 0.74, 1.18)
 
 	paintPass := func(widthScale float32, col ui.Color) {
 		if col.A == 0 {
@@ -610,7 +610,7 @@ func drawLightningBolt(p *ui.Painter, segs []boltSeg, originX, w, h, strength, r
 			if segLen < 0.5 {
 				continue
 			}
-			thick := max(seg.width*widthScale*baseScale, 0.8)
+			thick := max(seg.width*widthScale*baseScale, 0.75)
 			half := thick * 0.5
 			deg := float32(math.Atan2(float64(dy), float64(dx)) * 180 / math.Pi)
 			p.Transform(ui.Rotation(deg), x0, y0, func() {
@@ -623,14 +623,14 @@ func drawLightningBolt(p *ui.Painter, segs []boltSeg, originX, w, h, strength, r
 		var haloCol, coreCol ui.Color
 		if dark {
 			haloCol = ui.RGB(145, 195, 255).Alpha(min(strength*0.14, 0.18))
-			coreCol = ui.RGB(238, 246, 255).Alpha(min(strength*0.44, 0.50))
-			paintPass(5.4, haloCol)
-			paintPass(1.7, coreCol)
+			coreCol = ui.RGB(244, 249, 255).Alpha(min(strength*0.48, 0.54))
+			paintPass(4.2, haloCol)
+			paintPass(1.65, coreCol)
 		} else {
 			haloCol = ui.RGB(78, 124, 222).Alpha(min(strength*0.18, 0.22))
 			coreCol = ui.RGB(248, 252, 255).Alpha(min(strength*0.42, 0.48))
-			paintPass(4.8, haloCol)
-			paintPass(1.6, coreCol)
+			paintPass(3.9, haloCol)
+			paintPass(1.55, coreCol)
 		}
 		return
 	}
@@ -638,17 +638,17 @@ func drawLightningBolt(p *ui.Painter, segs []boltSeg, originX, w, h, strength, r
 	ox := originX * w
 	if dark {
 		// Soft cloud-entry bloom; broad cloud glow is handled smoothly by the backdrop shader.
-		atmosphere.FillCircle(p, ox, 2, 14*baseScale, ui.RGB(150, 200, 255).Alpha(min(strength*0.11, 0.14)))
-		atmosphere.FillCircle(p, ox, 2, 7*baseScale, ui.RGB(215, 236, 255).Alpha(min(strength*0.18, 0.22)))
-		paintPass(13.0, ui.RGB(115, 175, 255).Alpha(min(strength*0.13, 0.16)))
-		paintPass(5.2, ui.RGB(162, 208, 255).Alpha(min(strength*0.38, 0.44)))
-		paintPass(2.0, ui.RGB(246, 250, 255).Alpha(min(strength*0.95, 0.98)))
+		atmosphere.FillCircle(p, ox, 2, 10.5*baseScale, ui.RGB(150, 200, 255).Alpha(min(strength*0.11, 0.14)))
+		atmosphere.FillCircle(p, ox, 2, 5.2*baseScale, ui.RGB(215, 236, 255).Alpha(min(strength*0.18, 0.22)))
+		paintPass(9.5, ui.RGB(115, 175, 255).Alpha(min(strength*0.13, 0.16)))
+		paintPass(4.1, ui.RGB(162, 208, 255).Alpha(min(strength*0.38, 0.44)))
+		paintPass(1.95, ui.RGB(250, 252, 255).Alpha(min(strength*1.15, 0.98)))
 	} else {
-		atmosphere.FillCircle(p, ox, 2, 12*baseScale, ui.RGB(78, 124, 222).Alpha(min(strength*0.10, 0.13)))
-		atmosphere.FillCircle(p, ox, 2, 6*baseScale, ui.RGB(235, 244, 255).Alpha(min(strength*0.16, 0.20)))
-		paintPass(12.0, ui.RGB(72, 118, 218).Alpha(min(strength*0.16, 0.20)))
-		paintPass(4.8, ui.RGB(72, 118, 218).Alpha(min(strength*0.50, 0.56)))
-		paintPass(1.9, ui.RGB(248, 252, 255).Alpha(min(strength*0.95, 0.98)))
+		atmosphere.FillCircle(p, ox, 2, 9.0*baseScale, ui.RGB(78, 124, 222).Alpha(min(strength*0.10, 0.13)))
+		atmosphere.FillCircle(p, ox, 2, 4.5*baseScale, ui.RGB(235, 244, 255).Alpha(min(strength*0.16, 0.20)))
+		paintPass(8.8, ui.RGB(72, 118, 218).Alpha(min(strength*0.16, 0.20)))
+		paintPass(3.8, ui.RGB(72, 118, 218).Alpha(min(strength*0.50, 0.56)))
+		paintPass(1.85, ui.RGB(250, 252, 255).Alpha(min(strength*1.15, 0.98)))
 	}
 }
 
