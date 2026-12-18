@@ -69,9 +69,7 @@ func (a *App) toggleOverview() {
 }
 
 func (a *App) openOverview() {
-	if a.matrix.open {
-		a.closeMatrix()
-	}
+	a.closeMatrixOnly()
 	a.side.workspace = false
 	a.overview.open = true
 	a.reportView()

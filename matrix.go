@@ -25,8 +25,22 @@ type matrixState struct {
 	open              bool
 	groupKey          string
 	slots             []string
+	layout            string
 	fontSize          float32
 	sidebarAutoHidden bool
+}
+
+func defaultMatrixLayout(count int) string {
+	switch {
+	case count >= 4:
+		return matrixLayoutGrid
+	case count == 3:
+		return matrixLayoutFocus
+	case count == 2:
+		return matrixLayoutColumns
+	default:
+		return ""
+	}
 }
 
 func validMatrixLayout(layout string) string {
@@ -38,17 +52,21 @@ func validMatrixLayout(layout string) string {
 	}
 }
 
-func (a *App) matrixLayout() string {
-	return validMatrixLayout(a.prefs.MatrixLayout)
+func (a *App) matrixLayoutFor(count int) string {
+	if count <= 1 {
+		return ""
+	}
+	if a.matrix.layout != "" {
+		return validMatrixLayout(a.matrix.layout)
+	}
+	return defaultMatrixLayout(count)
 }
 
 func (a *App) setMatrixLayout(layout string) {
-	layout = validMatrixLayout(layout)
-	if a.prefs.MatrixLayout == layout {
+	if !a.matrix.open {
 		return
 	}
-	a.prefs.MatrixLayout = layout
-	a.savePrefs()
+	a.matrix.layout = validMatrixLayout(layout)
 }
 
 func (a *App) groupByKey(key string) (group, bool) {
@@ -67,12 +85,8 @@ func (a *App) matrixGroup() (group, bool) {
 	return a.groupByKey(a.matrix.groupKey)
 }
 
-func (a *App) matrixVisibleSessions() []*proto.Session {
+func (a *App) matrixVisibleSessionsIn(g group) []*proto.Session {
 	if !a.matrix.open {
-		return nil
-	}
-	g, ok := a.matrixGroup()
-	if !ok {
 		return nil
 	}
 	byID := make(map[string]*proto.Session, len(g.sessions))
@@ -89,6 +103,17 @@ func (a *App) matrixVisibleSessions() []*proto.Session {
 		}
 	}
 	return out
+}
+
+func (a *App) matrixVisibleSessions() []*proto.Session {
+	if !a.matrix.open {
+		return nil
+	}
+	g, ok := a.matrixGroup()
+	if !ok {
+		return nil
+	}
+	return a.matrixVisibleSessionsIn(g)
 }
 
 func (a *App) matrixVisiblePaneIDs() []string {
@@ -127,6 +152,13 @@ func (a *App) matrixDisplayFontSize() float32 {
 	return defaultFont
 }
 
+func (a *App) appliedMatrixFont(paneID string) float32 {
+	if a.matrix.open && a.matrix.fontSize > 0 && a.matrixHasPane(paneID) {
+		return a.matrix.fontSize
+	}
+	return 0
+}
+
 func (a *App) stepMatrixFont(steps int, reset bool) {
 	if !a.matrix.open {
 		return
@@ -143,8 +175,9 @@ func (a *App) stepMatrixFont(steps int, reset bool) {
 		}
 	}
 	for _, pid := range a.matrixVisiblePaneIDs() {
-		if e := a.terms[pid]; e != nil && e.term != nil {
+		if e := a.terms[pid]; e != nil && e.term != nil && e.matrixFont != a.matrix.fontSize {
 			e.term.SetFont(a.paneFont(pid))
+			e.matrixFont = a.matrix.fontSize
 		}
 	}
 }
@@ -152,8 +185,9 @@ func (a *App) stepMatrixFont(steps int, reset bool) {
 func (a *App) restoreMatrixFonts() {
 	f := a.termFont()
 	for _, e := range a.terms {
-		if e != nil && e.term != nil {
+		if e != nil && e.term != nil && e.matrixFont != 0 {
 			e.term.SetFont(f)
+			e.matrixFont = 0
 		}
 	}
 }
@@ -202,6 +236,7 @@ func (a *App) openMatrix(g group) {
 		open:              true,
 		groupKey:          g.key(),
 		slots:             slots,
+		layout:            "",
 		fontSize:          0,
 		sidebarAutoHidden: autoHidden,
 	}
@@ -222,9 +257,9 @@ func (a *App) openMatrix(g group) {
 	a.updateTitle()
 }
 
-func (a *App) closeMatrix() {
+func (a *App) closeMatrixOnly() bool {
 	if !a.matrix.open {
-		return
+		return false
 	}
 	wasCustomFont := a.matrix.fontSize > 0
 	restoreSidebar := a.matrix.sidebarAutoHidden
@@ -234,6 +269,13 @@ func (a *App) closeMatrix() {
 	}
 	if restoreSidebar {
 		a.prefs.SidebarHidden = false
+	}
+	return true
+}
+
+func (a *App) closeMatrix() {
+	if !a.closeMatrixOnly() {
+		return
 	}
 	a.focusTerminal()
 	a.reportView()
@@ -334,10 +376,9 @@ func (a *App) reconcileMatrix() {
 		if s := a.session(id); s != nil {
 			if pid := a.focusOf(s); pid != "" {
 				a.ensureTerm(pid)
-				if a.matrix.fontSize > 0 {
-					if e := a.terms[pid]; e != nil && e.term != nil {
-						e.term.SetFont(a.paneFont(pid))
-					}
+				if e := a.terms[pid]; e != nil && e.term != nil && e.matrixFont != a.matrix.fontSize {
+					e.term.SetFont(a.paneFont(pid))
+					e.matrixFont = a.matrix.fontSize
 				}
 			}
 		}
@@ -351,19 +392,20 @@ func (a *App) reconcileMatrix() {
 }
 
 func (a *App) matrixView(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
-	a.reconcileMatrix()
 	if !a.matrix.open {
 		return
 	}
 	g, ok := a.matrixGroup()
 	if !ok {
+		a.defer_(func() { a.closeMatrix() })
 		return
 	}
-	sessions := a.matrixVisibleSessions()
+	sessions := a.matrixVisibleSessionsIn(g)
 	if len(sessions) == 0 {
+		a.defer_(func() { a.closeMatrix() })
 		return
 	}
-	layout := a.matrixLayout()
+	layout := a.matrixLayoutFor(len(sessions))
 
 	root := ui.Column(c.Key("matrix")).Grow(1).MinWidth(0).MinHeight(0).Gap(paneGap)
 	root.Children(func() {
@@ -422,10 +464,11 @@ func (a *App) matrixToolbar(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 		})
 
 		// Layout switcher (Grid / Focus / Columns).
+		singleTile := shownCount <= 1
 		ui.Row(c.Key("matrix-layouts")).Padding(2).Gap(2).Radius(radSM).Background(pal.chip).AlignItems(ui.Center).Shrink(0).Children(func() {
-			a.matrixLayoutBtn(c, pal, matrixLayoutGrid, matrixGridIcon, locales.MatrixLayoutGrid(), layout == matrixLayoutGrid)
-			a.matrixLayoutBtn(c, pal, matrixLayoutFocus, matrixFocusIcon, locales.MatrixLayoutFocus(), layout == matrixLayoutFocus)
-			a.matrixLayoutBtn(c, pal, matrixLayoutColumns, matrixColsIcon, locales.MatrixLayoutColumns(), layout == matrixLayoutColumns)
+			a.matrixLayoutBtn(c, pal, matrixLayoutGrid, matrixGridIcon, locales.MatrixLayoutGrid(), layout == matrixLayoutGrid, singleTile)
+			a.matrixLayoutBtn(c, pal, matrixLayoutFocus, matrixFocusIcon, locales.MatrixLayoutFocus(), layout == matrixLayoutFocus, singleTile)
+			a.matrixLayoutBtn(c, pal, matrixLayoutColumns, matrixColsIcon, locales.MatrixLayoutColumns(), layout == matrixLayoutColumns, singleTile)
 		})
 
 		// Exit Matrix button.
@@ -465,10 +508,12 @@ func (a *App) matrixTextBtn(c *ui.Context, key, label, tip string, pal *palette,
 	}
 }
 
-func (a *App) matrixLayoutBtn(c *ui.Context, pal *palette, mode string, svg *ui.SVG, tip string, active bool) {
+func (a *App) matrixLayoutBtn(c *ui.Context, pal *palette, mode string, svg *ui.SVG, tip string, active, disabled bool) {
 	b := ui.ButtonBase(c.Key("matrix-layout-"+mode)).Size(24, 22).Radius(radXS).Center().
-		Label(tip).Tooltip(tip)
+		Disabled(disabled).Label(tip).Tooltip(tip)
 	switch {
+	case disabled:
+		b.TextColor(pal.textFaint.Alpha(0.45))
 	case active:
 		b.Background(pal.accent.Alpha(0.22)).TextColor(pal.accent)
 	case b.Pressed():
@@ -488,6 +533,12 @@ func (a *App) matrixLayoutBtn(c *ui.Context, pal *palette, mode string, svg *ui.
 }
 
 func (a *App) matrixGrid(c *ui.Context, pal *palette, sessions []*proto.Session, layout string) {
+	if len(sessions) == 1 {
+		ui.Column(c.Key("matrix-body-single")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			a.matrixCard(c, pal, sessions[0], 0)
+		})
+		return
+	}
 	body := ui.Column(c.Key("matrix-body-" + layout)).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 	body.Children(func() {
 		switch layout {
@@ -673,11 +724,10 @@ func (a *App) matrixCardHeader(c *ui.Context, pal *palette, s *proto.Session, p 
 					if cur == nil {
 						return
 					}
-					if a.matrix.open {
-						a.closeMatrix()
-					}
 					if a.selected != cur.ID {
 						a.selectSession(cur.ID)
+					} else {
+						a.closeMatrixOnly()
 					}
 					if a.focusOf(cur) != pid && cur.PaneByID(pid) != nil {
 						a.setFocus(cur, pid)

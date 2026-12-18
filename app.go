@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -66,8 +68,6 @@ type prefs struct {
 	ArchivedOpen bool `json:"archivedOpen,omitempty"`
 	// QuickSession is the session the quick terminal shows (quick.go).
 	QuickSession string `json:"quickSession,omitempty"`
-	// MatrixLayout remembers the Project Matrix tiling layout (focus/grid/columns).
-	MatrixLayout string `json:"matrixLayout,omitempty"`
 }
 
 const (
@@ -81,10 +81,12 @@ const (
 // termEntry is a session's terminal in the app: attached to kerod, which
 // streams the session to it.
 type termEntry struct {
-	term    *terminal.Terminal
-	stream  *client.Stream
-	err     string
-	started time.Time
+	term       *terminal.Terminal
+	stream     *client.Stream
+	gate       *gated
+	matrixFont float32
+	err        string
+	started    time.Time
 }
 
 // App is the app's state. It lives on the main thread: other goroutines
@@ -192,6 +194,7 @@ type App struct {
 	quick      quickTerm              // the terminal the global shortcut drops down
 	overview   overviewState          // Mission Control tiled session overview
 	matrix     matrixState            // Project Matrix interactive tiled view
+	resizeHold atomic.Bool            // suspends terminal ResizePixels during sidebar transitions
 	docPreview docPreviewState        // floating Markdown preview window
 	atmo       *atmosphere.Controller // ambient backdrop & particle controller
 	atmoMenu   bool                   // footer atmosphere quick popover open
@@ -634,9 +637,7 @@ func (a *App) selectSession(id string) {
 	if a.session(id) == nil {
 		return
 	}
-	if a.matrix.open {
-		a.closeMatrix()
-	}
+	a.closeMatrixOnly()
 	changed := a.selected != id
 	if a.side.workspace {
 		a.side.focused = false
@@ -731,15 +732,81 @@ func (a *App) dropTerm(id string) {
 }
 
 // gated holds back the stream's frames until the terminal takes the size
-// of the first, which then shows the session as it is.
+// of the first, which then shows the session as it is. While hold is set
+// (e.g. during sidebar slide animations), ResizePixels records only the
+// latest size and flushes it once when the animation lands.
 type gated struct {
 	*client.Stream
 	ready chan struct{}
+	hold  *atomic.Bool
+
+	rmu     sync.Mutex
+	sendMu  sync.Mutex
+	gen     uint64
+	pending [4]int
+	hasPend bool
 }
 
 func (g *gated) Read(p []byte) (int, error) {
 	<-g.ready
 	return g.Stream.Read(p)
+}
+
+func (g *gated) ResizePixels(cols, rows, cellWidth, cellHeight int) error {
+	g.rmu.Lock()
+	g.gen++
+	gen := g.gen
+	if g.hold != nil && g.hold.Load() {
+		g.pending = [4]int{cols, rows, cellWidth, cellHeight}
+		g.hasPend = true
+		g.rmu.Unlock()
+		return nil
+	}
+	g.hasPend = false
+	g.rmu.Unlock()
+
+	g.sendMu.Lock()
+	defer g.sendMu.Unlock()
+	g.rmu.Lock()
+	stale := g.gen != gen
+	g.rmu.Unlock()
+	if stale {
+		return nil
+	}
+	return g.Stream.ResizePixels(cols, rows, cellWidth, cellHeight)
+}
+
+func (g *gated) flushResize() {
+	g.rmu.Lock()
+	if !g.hasPend {
+		g.rmu.Unlock()
+		return
+	}
+	p, gen := g.pending, g.gen
+	g.hasPend = false
+	g.rmu.Unlock()
+	go func() {
+		g.sendMu.Lock()
+		defer g.sendMu.Unlock()
+		g.rmu.Lock()
+		stale := g.gen != gen
+		g.rmu.Unlock()
+		if stale {
+			return
+		}
+		_ = g.Stream.ResizePixels(p[0], p[1], p[2], p[3])
+	}()
+}
+
+func (a *App) setResizeHold(holding bool) {
+	prev := a.resizeHold.Swap(holding)
+	if prev && !holding {
+		for _, e := range a.terms {
+			if e != nil && e.gate != nil {
+				e.gate.flushResize()
+			}
+		}
+	}
 }
 
 // ensureTerm attaches a terminal to a session, unless one is.
@@ -761,7 +828,7 @@ func (a *App) ensureTerm(id string) {
 			})
 			return
 		}
-		g := &gated{Stream: stream, ready: make(chan struct{})}
+		g := &gated{Stream: stream, ready: make(chan struct{}), hold: &a.resizeHold}
 		a.update(func() {
 			if a.terms[id] != e {
 				stream.Close()
@@ -786,7 +853,8 @@ func (a *App) ensureTerm(id string) {
 			term.Resize(stream.Welcome.Cols, stream.Welcome.Rows)
 			stream.OnResized = term.Resize
 			close(g.ready)
-			e.term, e.stream = term, stream
+			e.term, e.stream, e.gate = term, stream, g
+			e.matrixFont = a.appliedMatrixFont(id)
 			// Shown, it takes the window's size (claimShown).
 			if a.here() && slices.Contains(a.visiblePaneIDs(), id) {
 				go stream.Claim()
@@ -1074,6 +1142,9 @@ func (a *App) apply(s settings.Settings, save bool) error {
 		if font {
 			if id != "" {
 				t.SetFont(a.paneFont(id))
+				if e := a.terms[id]; e != nil {
+					e.matrixFont = a.appliedMatrixFont(id)
+				}
 			} else {
 				t.SetFont(a.termFont())
 			}
@@ -1703,6 +1774,7 @@ func (a *App) moveSession(id, project string) {
 	if s := a.session(id); s != nil {
 		s.Project = project
 	}
+	a.reconcileMatrix()
 	a.call(id, "move", proto.MoveParams{ID: id, Project: project, Index: -1}, nil)
 }
 

@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"encoding/json"
+	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +15,7 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
+	"kero/internal/client"
 	"kero/internal/proto"
 	"kero/locales"
 )
@@ -321,13 +326,15 @@ func TestMatrixLayoutsAndMaxFourTiles(t *testing.T) {
 	a.st.Sessions = a.st.Sessions[:3]
 	tt := ui.NewTester(a.view, 1440, 900)
 
-	// Focus layout with 3 sessions (matches user reference screenshot).
+	// Focus layout is the automatic default with 3 sessions (matches user reference screenshot).
 	a.openMatrix(a.groups()[0])
-	a.setMatrixLayout(matrixLayoutFocus)
 	tt.SetDark(true)
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
+	if got := a.matrixLayoutFor(len(a.matrixVisibleSessions())); got != matrixLayoutFocus {
+		t.Fatalf("default layout for 3 sessions = %q, want %q", got, matrixLayoutFocus)
+	}
 	shot(t, tt, "matrix-focus-dark")
 
 	tt.SetDark(false)
@@ -350,7 +357,7 @@ func TestMatrixLayoutsAndMaxFourTiles(t *testing.T) {
 		t.Errorf("unexpected focus layout geometry: r1=%+v r2=%+v r3=%+v", r1, r2, r3)
 	}
 
-	// Columns layout with 3 sessions.
+	// Columns layout with 3 sessions (manual override).
 	if err := tt.Click(locales.MatrixLayoutColumns()); err != nil {
 		t.Fatalf("click columns layout: %v", err)
 	}
@@ -363,13 +370,13 @@ func TestMatrixLayoutsAndMaxFourTiles(t *testing.T) {
 		t.Errorf("unexpected columns layout geometry: c1=%+v c2=%+v c3=%+v", c1, c2, c3)
 	}
 
-	// Grid layout with 4 sessions (2x2).
+	// Grid layout is the automatic default with 4 sessions (2x2).
 	a.st.Sessions = append(a.st.Sessions, fourth)
 	a.openMatrix(a.groups()[0])
-	if err := tt.Click(locales.MatrixLayoutGrid()); err != nil {
-		t.Fatalf("click grid layout: %v", err)
-	}
 	tt.Frame()
+	if got := a.matrixLayoutFor(len(a.matrixVisibleSessions())); got != matrixLayoutGrid {
+		t.Fatalf("default layout for 4 sessions = %q, want %q", got, matrixLayoutGrid)
+	}
 	shot(t, tt, "matrix-grid-dark")
 	g1, ok1 := tt.Find("Shell · tile-1")
 	g2, ok2 := tt.Find("Shell · tile-2")
@@ -380,6 +387,77 @@ func TestMatrixLayoutsAndMaxFourTiles(t *testing.T) {
 	}
 	if !(g1.X < g2.X && g3.X < g4.X && g1.Y == g2.Y && g3.Y == g4.Y && g1.Y < g3.Y) {
 		t.Errorf("unexpected 2x2 grid geometry: g1=%+v g2=%+v g3=%+v g4=%+v", g1, g2, g3, g4)
+	}
+}
+
+func TestMatrixDefaultLayoutBySessionCount(t *testing.T) {
+	a, _ := setupMatrixTestApp(t, 4, false)
+	for i := range a.st.Sessions {
+		a.st.Sessions[i].Name = "auto-" + itoa(i+1)
+	}
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.SetDark(true)
+
+	// 4 sessions -> grid (2x2)
+	a.openMatrix(a.groups()[0])
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if got := a.matrixLayoutFor(len(a.matrixVisibleSessions())); got != matrixLayoutGrid {
+		t.Fatalf("4 sessions layout = %q, want %q", got, matrixLayoutGrid)
+	}
+
+	// Closing 1 session -> 3 sessions -> focus
+	a.closeSession("s4", false)
+	tt.Frame()
+	if got := a.matrixLayoutFor(len(a.matrixVisibleSessions())); got != matrixLayoutFocus {
+		t.Fatalf("3 sessions layout = %q, want %q", got, matrixLayoutFocus)
+	}
+
+	// Closing 1 more -> 2 sessions -> columns (2 side by side)
+	a.closeSession("s3", false)
+	tt.Frame()
+	if got := a.matrixLayoutFor(len(a.matrixVisibleSessions())); got != matrixLayoutColumns {
+		t.Fatalf("2 sessions layout = %q, want %q", got, matrixLayoutColumns)
+	}
+	shot(t, tt, "matrix-default-2cols-dark")
+	c1, ok1 := tt.Find("Shell · auto-1")
+	c2, ok2 := tt.Find("Shell · auto-2")
+	if !ok1 || !ok2 {
+		t.Fatalf("missing 2-session columns tiles: %v %v", ok1, ok2)
+	}
+	if !(c1.X < c2.X && c1.Y == c2.Y) {
+		t.Errorf("2-session default should be side-by-side columns: c1=%+v c2=%+v", c1, c2)
+	}
+
+	// Manual override works for 2 sessions, and re-opening resets to count-based default.
+	if err := tt.Click(locales.MatrixLayoutFocus()); err != nil {
+		t.Fatalf("click focus layout on 2 sessions: %v", err)
+	}
+	tt.Frame()
+	if got := a.matrixLayoutFor(len(a.matrixVisibleSessions())); got != matrixLayoutFocus {
+		t.Fatalf("manual override = %q, want %q", got, matrixLayoutFocus)
+	}
+	a.closeMatrix()
+	a.openMatrix(a.groups()[0])
+	tt.Frame()
+	if got := a.matrixLayoutFor(len(a.matrixVisibleSessions())); got != matrixLayoutColumns {
+		t.Fatalf("re-opened 2 sessions layout = %q, want %q", got, matrixLayoutColumns)
+	}
+
+	// Closing 1 more -> 1 session -> single full card (layout == "", layout switcher disabled)
+	a.closeSession("s2", false)
+	tt.Frame()
+	if got := a.matrixLayoutFor(len(a.matrixVisibleSessions())); got != "" {
+		t.Fatalf("1 session layout = %q, want empty", got)
+	}
+	shot(t, tt, "matrix-default-1single-dark")
+	if err := tt.Click(locales.MatrixLayoutGrid()); err != nil {
+		t.Fatalf("find layout button on 1 session: %v", err)
+	}
+	tt.Frame()
+	if a.matrix.layout != "" || a.matrixLayoutFor(len(a.matrixVisibleSessions())) != "" {
+		t.Errorf("disabled layout button changed layout to %q", a.matrix.layout)
 	}
 }
 
@@ -466,5 +544,168 @@ func TestMatrixNarrowSidebarHeader(t *testing.T) {
 	}
 	if add.X+add.W > minSidebar {
 		t.Errorf("add button overflows narrow sidebar (%g): add=%+v", float32(minSidebar), add)
+	}
+}
+
+func TestGatedResizeHoldDuringSidebarAnimation(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+
+	type resizeMsg struct {
+		cols, rows, cw, ch int
+	}
+	gotCh := make(chan resizeMsg, 8)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r := bufio.NewReader(serverConn)
+		if _, err := r.ReadString('\n'); err != nil {
+			return
+		}
+		w := proto.Welcome{Version: proto.Version, Cols: 100, Rows: 30}
+		b, _ := json.Marshal(w)
+		_, _ = serverConn.Write(append(b, '\n'))
+
+		fr := proto.NewFrameReader(r)
+		for {
+			kind, payload, err := fr.Read()
+			if err != nil {
+				return
+			}
+			if kind == proto.FrameResize {
+				if cols, rows, cw, ch, ok := proto.ParseResizePixels(payload); ok {
+					gotCh <- resizeMsg{cols, rows, cw, ch}
+				}
+			}
+		}
+	}()
+
+	stream, err := client.AttachVia(overviewPipeDialer{conn: clientConn}, "p1")
+	if err != nil {
+		t.Fatalf("AttachVia: %v", err)
+	}
+	defer stream.Close()
+
+	var hold atomic.Bool
+	hold.Store(true)
+	g := &gated{Stream: stream, ready: make(chan struct{}), hold: &hold}
+	close(g.ready)
+
+	// Multiple mid-animation resizes are coalesced and never hit the wire while held.
+	for _, sz := range [][4]int{{80, 24, 9, 18}, {85, 25, 9, 18}, {92, 28, 9, 18}} {
+		if err := g.ResizePixels(sz[0], sz[1], sz[2], sz[3]); err != nil {
+			t.Fatalf("ResizePixels while held: %v", err)
+		}
+	}
+	select {
+	case msg := <-gotCh:
+		t.Fatalf("FrameResize sent while hold=true: %+v", msg)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Releasing hold and flushing sends exactly one FrameResize with the latest dimensions.
+	hold.Store(false)
+	g.flushResize()
+
+	select {
+	case msg := <-gotCh:
+		if msg != (resizeMsg{92, 28, 9, 18}) {
+			t.Fatalf("flushed resize = %+v, want {92 28 9 18}", msg)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for flushed FrameResize")
+	}
+
+	select {
+	case extra := <-gotCh:
+		t.Fatalf("unexpected extra FrameResize after single flush: %+v", extra)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	_ = clientConn.Close()
+	_ = serverConn.Close()
+	<-done
+}
+
+func TestMatrixFontZoomNoRedrawLoop(t *testing.T) {
+	a, _ := setupMatrixTestApp(t, 3, false)
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.SetDark(true)
+	tt.Frame()
+
+	a.openMatrix(a.groups()[0])
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+
+	if err := tt.Click(locales.MatrixFontLarger()); err != nil {
+		t.Fatalf("click A+: %v", err)
+	}
+	tt.Frame()
+	want := a.matrix.fontSize
+	if want == 0 {
+		t.Fatal("expected non-zero temporary matrix fontSize after A+")
+	}
+	for _, pid := range []string{"pn1", "pn2", "pn3"} {
+		if a.terms[pid].matrixFont != want {
+			t.Fatalf("term %s matrixFont = %v, want %v", pid, a.terms[pid].matrixFont, want)
+		}
+	}
+
+	// Subsequent render frames stay clean and preserve tracked matrixFont without forcing resets.
+	for range 5 {
+		tt.Frame()
+	}
+	for _, pid := range []string{"pn1", "pn2", "pn3"} {
+		if a.terms[pid].matrixFont != want {
+			t.Fatalf("term %s matrixFont drifted to %v", pid, a.terms[pid].matrixFont)
+		}
+	}
+
+	a.closeMatrix()
+	tt.Frame()
+	for _, pid := range []string{"pn1", "pn2", "pn3"} {
+		if a.terms[pid].matrixFont != 0 {
+			t.Fatalf("term %s matrixFont = %v after closeMatrix, want 0", pid, a.terms[pid].matrixFont)
+		}
+	}
+}
+
+func TestMatrixSidebarAnimationHoldsAndFlushesResize(t *testing.T) {
+	a, _ := setupMatrixTestApp(t, 3, false)
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.SetDark(true)
+	tt.Frame()
+	if a.resizeHold.Load() {
+		t.Fatal("resizeHold should be false at rest")
+	}
+
+	// Entering Matrix collapses the sidebar: resizeHold stays active mid-animation and clears once settled.
+	a.openMatrix(a.groups()[0])
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	tt.Frame()
+	if !a.resizeHold.Load() {
+		t.Fatal("resizeHold should be true while sidebar collapses on enter")
+	}
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if a.resizeHold.Load() {
+		t.Fatal("resizeHold should clear once sidebar collapse finishes")
+	}
+
+	// Exiting Matrix expands the sidebar: resizeHold activates mid-animation and clears once settled.
+	a.closeMatrix()
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	tt.Frame()
+	if !a.resizeHold.Load() {
+		t.Fatal("resizeHold should be true while sidebar expands on exit")
+	}
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+	if a.resizeHold.Load() {
+		t.Fatal("resizeHold should clear once sidebar expand finishes")
 	}
 }

@@ -130,7 +130,7 @@ func (a *App) windowClosed() {
 	a.winOpen, a.focused = false, false
 	a.wheel = nil
 	a.closeOverview()
-	a.closeMatrix()
+	a.closeMatrixOnly()
 	a.closeDocPreview()
 	for id := range a.terms {
 		a.dropTerm(id)

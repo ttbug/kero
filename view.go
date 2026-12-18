@@ -97,7 +97,8 @@ func (a *App) view(c *ui.Context) {
 	// A curve, not a spring: a spring's long tail crawls under a pixel a
 	// frame, which whole pixels turn into hops and holds, a shake as it
 	// settles. This one lands in about 13 frames, moving in every one.
-	progress := row.AnimateTo("sidebar", b2f(!a.prefs.SidebarHidden), sidebarMotion)
+	leftTarget := b2f(!a.prefs.SidebarHidden)
+	progress := row.AnimateTo("sidebar", leftTarget, sidebarMotion)
 	a.chrome = chromeFor(progress, a.prefs.SidebarWidth, bar)
 	shown := a.chrome.shown
 	// The right sidebar, beside a session's panes, comes and goes as the
@@ -119,9 +120,14 @@ func (a *App) view(c *ui.Context) {
 		a.side.forced = false
 	}
 	right := float32(0)
-	if p := row.AnimateTo("right", b2f(a.rightShown() && !workspace), sidebarMotion); work != nil && !workspace {
-		right = float32(math.Round(float64(rightW * min(max(p, 0), 1))))
+	rightTarget := b2f(a.rightShown() && !workspace)
+	rightProgress := row.AnimateTo("right", rightTarget, sidebarMotion)
+	if work != nil && !workspace {
+		right = float32(math.Round(float64(rightW * min(max(rightProgress, 0), 1))))
 	}
+	animating := math.Abs(float64(progress-leftTarget)) > 0.001 ||
+		(work != nil && !workspace && math.Abs(float64(rightProgress-rightTarget)) > 0.001)
+	a.setResizeHold(animating)
 	a.side.barW = right
 	// The gaps around the cards move the window too; the right one closes
 	// as the sidebar comes beside the cards.
