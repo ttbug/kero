@@ -1,11 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -14,20 +17,6 @@ import (
 )
 
 const paneGap = 6 // between panes, where the divider is
-
-// paneRef returns the handle a pane's terminal binds, which its focus
-// follows.
-func (a *App) paneRef(id string) *ui.Handle {
-	if a.refs == nil {
-		a.refs = map[string]*ui.Handle{}
-	}
-	h := a.refs[id]
-	if h == nil {
-		h = &ui.Handle{}
-		a.refs[id] = h
-	}
-	return h
-}
 
 // focusOf returns the pane of a session the user is in.
 func (a *App) focusOf(s *proto.Session) string {
@@ -77,13 +66,22 @@ func (a *App) setFocus(s *proto.Session, pane string) {
 	a.ensureTerm(pane)
 	a.touch(pane)
 	a.call(s.ID, "focus", proto.FocusParams{Session: s.ID, Pane: pane}, nil)
+	if s.ID == a.selected {
+		if s.Zoomed != "" || len(s.Panes) <= 1 || s.Layout == nil {
+			a.syncPanes()
+		} else {
+			a.syncPaneMeta()
+		}
+	} else if a.matrix.open {
+		a.syncMatrix()
+	}
 }
 
 // focusPane gives the keyboard to a pane, and remembers which pane has
 // it: a pane that goes away takes the keyboard with it (#390).
 func (a *App) focusPane(id string) {
 	a.keyPane = id
-	a.paneRef(id).Focus()
+	a.focusRef(id)
 }
 
 // focusGone gives the keyboard to the pane the user is in, when the pane
@@ -155,7 +153,7 @@ func (a *App) keepsFocus() bool {
 func (a *App) restoreFocus() {
 	if s := a.session(a.selected); s != nil {
 		if id := a.focusOf(s); id != "" {
-			a.paneRef(id).Focus()
+			a.focusRef(id)
 		}
 	}
 }
@@ -165,245 +163,375 @@ func (a *App) restoreFocus() {
 // page cannot hold the keyboard while the button is down (#394): the press
 // takes it, and a click without a drag must not take it for good (#398).
 func (a *App) handlePress(key string, h ui.Element) {
-	// The press lasts wherever the pointer goes, so a drag on its way
-	// does not give the keyboard back before it is over.
-	if b, ok := h.PressedButton(); ok && b == 0 {
-		a.pressHandle = key
-		return
+	h.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				a.pressHandle = key
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			if a.pressHandle != key {
+				return
+			}
+			a.pressHandle = ""
+			if !a.keepsFocus() {
+				// The pane the user is in takes the keyboard back, which the
+				// press took from it.
+				a.restoreFocus()
+			}
+		}
+	})
+}
+
+func layoutAt(l *proto.Layout, path string) *proto.Layout {
+	for i := 0; i < len(path) && l != nil; i++ {
+		if path[i] == 'a' {
+			l = l.A
+		} else {
+			l = l.B
+		}
 	}
-	if a.pressHandle != key {
-		return
-	}
-	a.pressHandle = ""
-	if !a.keepsFocus() {
-		// The pane the user is in takes the keyboard back, which the
-		// press took from it.
-		a.restoreFocus()
-	}
+	return l
 }
 
 // panes shows a session's panes in their layout: the zoomed one alone.
 // right tells that they reach the window's right edge, which the side
 // panel takes while it shows.
-func (a *App) panes(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session, right bool) {
-	multi := len(s.Panes) > 1
-	if z := s.PaneByID(s.Zoomed); z != nil || s.Layout == nil || !multi {
-		p := z
-		if p == nil {
-			p = s.FocusPane()
-		}
-		if p != nil {
-			a.paneCard(c, pal, bar, shown, s, p, true, true, right, multi)
-		}
+func (a *App) panes(s *proto.Session, right bool) {
+	if s == nil {
 		return
 	}
-	a.layoutNode(c, pal, bar, shown, s, s.Layout, "", true, true, right)
+	sid := s.ID
+	ui.DynamicOn(a.signals().paneStructKey.Get, func(_ string) {
+		cur := a.session(sid)
+		if cur == nil {
+			return
+		}
+		multi := len(cur.Panes) > 1
+		if z := cur.PaneByID(cur.Zoomed); z != nil || cur.Layout == nil || !multi {
+			p := z
+			if p == nil {
+				p = cur.FocusPane()
+			}
+			if p != nil {
+				a.paneCard(cur, p, true, true, right, multi)
+			}
+			return
+		}
+		a.layoutNode(cur, cur.Layout, "", true, true, right)
+	})
 }
 
-func (a *App) layoutNode(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session, l *proto.Layout, path string, top, left, right bool) {
+func (a *App) layoutNode(s *proto.Session, l *proto.Layout, path string, top, left, right bool) {
 	if l.Leaf() {
 		if p := s.PaneByID(l.Pane); p != nil {
-			a.paneCard(c, pal, bar, shown, s, p, top, left, right, true)
+			a.paneCard(s, p, top, left, right, true)
 		}
 		return
 	}
-	ratio := float32(l.Ratio)
-	if ratio <= 0 || ratio >= 1 {
-		ratio = 0.5
+	sid, row := s.ID, l.Row
+	ratioFn := func() float32 {
+		_ = a.signals().paneLayoutRev.Get()
+		cur := a.session(sid)
+		if cur == nil {
+			return 0.5
+		}
+		node := layoutAt(cur.Layout, path)
+		if node == nil || node.Ratio <= 0 || node.Ratio >= 1 {
+			return 0.5
+		}
+		return float32(node.Ratio)
 	}
-	// Row and Column each build an element, so make only the one used: a
-	// Row made and replaced would stay, an empty sibling under the key.
 	key := "split-" + s.ID + path
 	var box ui.Element
 	if l.Row {
-		box = ui.Row(c.Key(key))
+		box = ui.Row().Key(key)
 	} else {
-		box = ui.Column(c.Key(key))
+		box = ui.Column().Key(key)
 	}
-	box.Grow(1).Basis(0).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Bind(a.paneRef(key))
+	a.bindRef(key, box.Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Align(style.Stretch)))
 	box.Children(func() {
-		ui.Column(c.Key("a")).Grow(ratio).Basis(0).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			a.layoutNode(c, pal, bar, shown, s, l.A, path+"a", top, left, right && !l.Row)
+		ui.Column().Key("a").Style(style.Grow(ratioFn), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+			a.layoutNode(s, l.A, path+"a", top, left, right && !row)
 		})
-		a.divider(c, pal, s, l, key)
-		ui.Column(c.Key("b")).Grow(1 - ratio).Basis(0).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			a.layoutNode(c, pal, bar, shown, s, l.B, path+"b", top && l.Row, left && !l.Row, right)
+		a.divider(sid, path, row, key)
+		ui.Column().Key("b").Style(style.Grow(func() float32 { return 1 - ratioFn() }), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+			a.layoutNode(s, l.B, path+"b", top && row, left && !row, right)
 		})
 	})
 }
 
 // divider is the gap between two panes, which a drag moves.
-func (a *App) divider(c *ui.Context, pal *palette, s *proto.Session, l *proto.Layout, key string) {
-	// A drag leaves the keyboard in the pane the user is in, unless that
-	// pane is a browser: its page cannot hold it while the button is down.
-	d := ui.Box(c.Key("div")).Shrink(0)
+func (a *App) divider(sid, path string, row bool, key string) {
+	hovered := ui.NewSignal(false)
+	pressed := ui.NewSignal(false)
+	d := ui.Box().Key("div").Style(style.NoShrink(true))
 	if a.keepsFocus() {
 		d.KeepFocus()
 	}
-	if l.Row {
-		d.Width(paneGap).Cursor(ui.CursorResizeColumn)
+	if row {
+		d.Style(style.Width(paneGap), style.Cursor(style.CursorResizeColumn))
 	} else {
-		d.Height(paneGap).Cursor(ui.CursorResizeRow)
+		d.Style(style.Height(paneGap), style.Cursor(style.CursorResizeRow))
 	}
-	if d.Hovered() || d.Pressed() {
-		// A short grip, so the gap shows it moves.
-		d.Draw(func(p *ui.Painter, r ui.Rect) {
-			if l.Row {
-				p.Fill(ui.Rect{X: r.X + r.W/2 - 1.5, Y: r.Y + r.H/2 - 18, W: 3, H: 36}, pal.textFaint.Alpha(0.7), 1.5)
-			} else {
-				p.Fill(ui.Rect{X: r.X + r.W/2 - 18, Y: r.Y + r.H/2 - 1.5, W: 36, H: 3}, pal.textFaint.Alpha(0.7), 1.5)
-			}
-		})
-	}
-	if dx, dy, ok := d.Dragged(); ok {
-		// The ratio shares out the room the panes take, the split's less
-		// the divider's.
-		b := a.paneRef(key).Bounds(c)
-		size, delta := b.W-paneGap, dx
-		if !l.Row {
-			size, delta = b.H-paneGap, dy
+	d.OnHover(hovered.Set)
+	ui.Effect(func() {
+		_ = hovered.Get()
+		_ = pressed.Get()
+		_ = a.signals().themeRev.Get()
+		d.Repaint()
+	})
+	// A short grip, so the gap shows it moves.
+	d.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !hovered.Peek() && !pressed.Peek() {
+			return
 		}
-		if size > 0 {
-			// The ratio goes on past its bounds, unclamped, so the divider
-			// comes back as the pointer comes back to it.
-			if a.layoutDrag.split != key {
-				r := l.Ratio
-				if r <= 0 || r >= 1 {
-					r = 0.5
+		pal := a.palette()
+		if row {
+			p.Fill(ui.Rect{X: r.X + r.W/2 - 1.5, Y: r.Y + r.H/2 - 18, W: 3, H: 36}, pal.textFaint.Alpha(0.7), 1.5)
+		} else {
+			p.Fill(ui.Rect{X: r.X + r.W/2 - 18, Y: r.Y + r.H/2 - 1.5, W: 36, H: 3}, pal.textFaint.Alpha(0.7), 1.5)
+		}
+	})
+	var dragging bool
+	var lastPos ui.Point
+	d.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
+			}
+			a.pressHandle = key
+			cur := a.session(sid)
+			node := (*proto.Layout)(nil)
+			if cur != nil {
+				node = layoutAt(cur.Layout, path)
+			}
+			if ev.Clicks >= 2 && node != nil {
+				node.Ratio = 0.5
+				a.syncPaneLayout()
+				a.call(cur.ID, "layout", proto.LayoutParams{Session: cur.ID, Layout: cur.Layout.Clone()}, nil)
+				return
+			}
+			pressed.Set(true)
+			dragging = true
+			lastPos = ev.Window
+		case ui.PointerMove:
+			if !dragging {
+				return
+			}
+			dx, dy := ev.Window.X-lastPos.X, ev.Window.Y-lastPos.Y
+			lastPos = ev.Window
+			cur := a.session(sid)
+			if cur == nil {
+				return
+			}
+			node := layoutAt(cur.Layout, path)
+			if node == nil {
+				return
+			}
+			b := a.elRef(key).Bounds()
+			size, delta := b.W-paneGap, dx
+			if !row {
+				size, delta = b.H-paneGap, dy
+			}
+			if size > 0 {
+				// The ratio goes on past its bounds, unclamped, so the divider
+				// comes back as the pointer comes back to it.
+				if a.layoutDrag.split != key {
+					r := node.Ratio
+					if r <= 0 || r >= 1 {
+						r = 0.5
+					}
+					a.layoutDrag.session, a.layoutDrag.split, a.layoutDrag.ratio = cur.ID, key, r
 				}
-				a.layoutDrag.session, a.layoutDrag.split, a.layoutDrag.ratio = s.ID, key, r
+				a.layoutDrag.ratio += float64(delta / size)
+				node.Ratio = math.Min(math.Max(a.layoutDrag.ratio, 0.12), 0.88)
+				a.syncPaneLayout()
 			}
-			a.layoutDrag.ratio += float64(delta / size)
-			l.Ratio = math.Min(math.Max(a.layoutDrag.ratio, 0.12), 0.88)
+		case ui.PointerRelease, ui.PointerCancel:
+			if dragging {
+				dragging = false
+				pressed.Set(false)
+				if a.layoutDrag.split == key {
+					a.layoutDrag.session, a.layoutDrag.split = "", ""
+					if cur := a.session(sid); cur != nil && cur.Layout != nil {
+						a.call(cur.ID, "layout", proto.LayoutParams{Session: cur.ID, Layout: cur.Layout.Clone()}, nil)
+					}
+				}
+			}
+			if a.pressHandle == key {
+				a.pressHandle = ""
+				if !a.keepsFocus() {
+					a.restoreFocus()
+				}
+			}
 		}
-	} else if a.layoutDrag.split == key && !d.Pressed() {
-		// Only the divider dragged saves the layout: another of the same
-		// session would save it every frame of the drag.
-		a.layoutDrag.session, a.layoutDrag.split = "", ""
-		a.call(s.ID, "layout", proto.LayoutParams{Session: s.ID, Layout: s.Layout.Clone()}, nil)
-	}
-	if d.DoubleClicked() {
-		l.Ratio = 0.5
-		a.call(s.ID, "layout", proto.LayoutParams{Session: s.ID, Layout: s.Layout.Clone()}, nil)
-	}
-	// The handle has the pointer, or had it and let it go: the pane the
-	// user is in takes the keyboard back, which the press took from it
-	// (#398).
-	a.handlePress(key, d)
+	})
 }
 
 // paneCard is a pane: a card with a header and the terminal. top, left and
 // right tell that it touches the window's edges, where the header drags
 // the window, keeps clear of the traffic lights on macOS, and keeps room
 // for the window controls elsewhere (controlsRoom).
-func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session, p *proto.Pane, top, left, right, multi bool) {
-	focused := p.ID == a.focusOf(s)
-	bg := pal.paneBg
-	// A browser's page stays opaque, so its toolbar does too, and neither
-	// fades: a page is read, not typed into, from beside it.
-	if p.Browser() {
-		bg = pal.card
-	} else if multi && !focused && a.set.DimUnfocused {
-		bg = pal.cardDim
-	}
-	card := ui.Column(c.Key("pane-" + p.ID)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Radius(radLG).Clip().Bind(a.paneRef("card-" + p.ID))
-	panedAt(card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond})), pal, focused, multi)
-	hovered := card.Hovered()
-	if a.set.FocusFollowsMouse && multi {
-		a.followMouse(c, s, p, card, hovered, focused)
-	}
-	// As the window controls over its header were its own (underControls).
-	if !hovered && top && right {
-		hovered = underControls(card, a.paneRef("card-"+p.ID).Bounds(c).W)
-	}
-	// The card takes presses: one on its padding, beside the terminal,
-	// focuses the pane, rather than going on to what drags the window.
-	if card.Pressed() && !focused {
-		a.setFocus(s, p.ID)
-		a.focusPane(p.ID)
-	}
+func (a *App) paneCard(s *proto.Session, p *proto.Pane, top, left, right, multi bool) {
+	sid, pid := s.ID, p.ID
+	focused := func() bool { return a.signals().focusedPane.Get() == pid }
+	hovered := ui.NewSignal(false)
+	dragging := ui.NewSignal(false)
+	dropZoneSig := ui.NewSignal(zoneNone)
 
-	// Another pane dragged over this one: where it would go.
-	zone := zoneNone
-	if multi {
-		if d, over := ui.DragOver[paneDrag](card); over && d.session == s.ID && d.pane != p.ID {
-			if x, y, in := card.PointerPosition(); in {
-				b := a.paneRef("card-" + p.ID).Bounds(c)
-				zone = zoneAt(x/max(b.W, 1), y/max(b.H, 1))
+	bgColor := ui.AnimateColorTo(func() style.Color {
+		_ = a.signals().paneMetaRev.Get()
+		pal := a.palette()
+		if p.Browser() {
+			return pal.card
+		}
+		if multi && !focused() && a.set.DimUnfocused {
+			return pal.cardDim
+		}
+		return pal.paneBg
+	}, ui.Animation{Duration: 140 * time.Millisecond})
+
+	card := ui.Column().Key("pane-"+pid).Style(
+		style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Radius(radLG), style.Overflow(style.Clip),
+		style.Background(bgColor.Get),
+		style.Dynamic(func() style.Attr {
+			_ = a.signals().paneMetaRev.Get()
+			return panedAtStyle(a.palette(), focused(), multi)
+		}),
+	)
+	a.bindRef("card-"+pid, card)
+
+	follow := a.followMouseInto(card, func() {
+		if multi {
+			if cur := a.session(sid); cur != nil && cur.PaneByID(pid) != nil && !focused() {
+				a.setFocus(cur, pid)
+				a.focusPane(pid)
 			}
 		}
-		if d, ok := ui.Drop[paneDrag](card); ok && d.session == s.ID && d.pane != p.ID {
-			sid, target := s.ID, p.ID
-			drop := a.lastZone
-			a.defer_(func() { a.movePane(sid, d.pane, target, drop) })
+	})
+	hoverOver := false
+	card.OnHover(func(in bool) {
+		hoverOver = in
+		follow(in)
+		if !in {
+			hovered.Set(false)
+			return
 		}
-	}
-	if zone != zoneNone {
-		a.lastZone = zone
-	}
-
-	dragging := false
-	card.Children(func() {
-		if p.Browser() {
-			// A browser's address bar is its header.
-			dragging = a.paneBrowser(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
-		} else {
-			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
-			a.paneContextBanner(c, pal, s, p)
-			a.paneHandoffBanner(c, pal, s, p, multi)
-			a.paneReviewBanner(c, pal, s, p, multi)
-			a.paneTerminal(c, pal, s, p)
+		hovered.Set(true)
+	})
+	card.OnPointerMove(func(x, y float32) {
+		over := hoverOver
+		if !over && top && right && !a.signals().rightOpen.Get() {
+			over = underControls(x, y, true, a.elRef("card-"+pid).Bounds().W)
 		}
-		if multi && !p.Browser() && a.set.DimUnfocused {
-			// The terminals the user is not in fade, text and all.
-			v := ui.Box(c.Key("veil")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Background(pal.veil)
-			v.Opacity(v.Animate("on", b2f(!focused), 160*time.Millisecond))
-		}
-		if zone != zoneNone {
-			a.dropPreview(c, pal, p.ID, zone)
+		hovered.Set(over)
+	})
+	// The card takes presses: one on its padding, beside the terminal,
+	// focuses the pane, rather than going on to what drags the window.
+	card.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Button == 0 && !focused() {
+			if cur := a.session(sid); cur != nil {
+				a.setFocus(cur, pid)
+				a.focusPane(pid)
+			}
 		}
 	})
 
+	// Another pane dragged over this one: where it would go.
+	if multi {
+		card.OnDragOver(func(d paneDrag, over bool) {
+			if !over || d.session != sid || d.pane == pid {
+				dropZoneSig.Set(zoneNone)
+			}
+		})
+		card.OnDragMove(func(d paneDrag, at ui.Point) {
+			if d.session != sid || d.pane == pid {
+				dropZoneSig.Set(zoneNone)
+				return
+			}
+			b := a.elRef("card-" + pid).Bounds()
+			z := zoneAt((at.X-b.X)/max(b.W, 1), (at.Y-b.Y)/max(b.H, 1))
+			if z != zoneNone {
+				a.lastZone = z
+			}
+			dropZoneSig.Set(z)
+		})
+		card.OnDrop(func(d paneDrag, at ui.Point) {
+			dropZoneSig.Set(zoneNone)
+			if d.session == sid && d.pane != pid {
+				b := a.elRef("card-" + pid).Bounds()
+				z := zoneAt((at.X-b.X)/max(b.W, 1), (at.Y-b.Y)/max(b.H, 1))
+				if z == zoneNone {
+					z = a.lastZone
+				}
+				a.movePane(sid, d.pane, pid, z)
+			}
+		})
+	}
+
 	// The pane dragged sinks back where it was; one just moved springs in
 	// at its new place.
-	pose := ui.Pose{}
-	switch {
-	case dragging:
-		pose = ui.Pose{Scale: 0.985, Fade: 0.45}
-	case a.arrived[p.ID]:
-		pose = ui.Pose{Scale: 0.94, Fade: 0.7}
-		delete(a.arrived, p.ID)
-		c.Invalidate()
+	startScale := float32(1)
+	arrived := a.arrived[pid]
+	if arrived {
+		delete(a.arrived, pid)
+		startScale = 0.94
 	}
-	card.AnimatePose(pose, ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.18}})
+	scaleSig := ui.NewSignal(startScale)
+	if arrived {
+		ui.Current().After(0, func() { scaleSig.Set(1) })
+	}
+	scaleAnim := ui.AnimateTo(func() float32 {
+		if dragging.Get() {
+			return 0.985
+		}
+		return scaleSig.Get()
+	}, ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.18}})
+	card.Style(style.Scale(scaleAnim.Get))
+
+	card.Children(func() {
+		if p.Browser() {
+			// A browser's address bar is its header.
+			a.paneBrowser(s, p, top, left, right, multi, hovered, dragging)
+		} else {
+			a.paneHeader(s, p, top, left, right, multi, hovered, dragging)
+			pal := a.palette()
+			a.paneContextBanner(pal, s, p)
+			a.paneHandoffBanner(pal, s, p, multi)
+			a.paneReviewBanner(pal, s, p, multi)
+			a.paneTerminal(pal, s, p)
+		}
+		ui.Show(func() bool {
+			_ = a.signals().paneMetaRev.Get()
+			return multi && !p.Browser() && a.set.DimUnfocused
+		}, func() {
+			// The terminals the user is not in fade, text and all.
+			veilOpacity := ui.AnimateTo(func() float32 { return b2f(!focused()) }, ui.Animation{Duration: 160 * time.Millisecond})
+			ui.Box().Key("veil").Style(
+				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+				style.Background(func() style.Color { return a.palette().veil }),
+				style.Opacity(veilOpacity.Get),
+			).PassThrough(true)
+		})
+		ui.Show(func() bool { return dropZoneSig.Get() != zoneNone }, func() {
+			a.dropPreview(dropZoneSig)
+		})
+	})
 }
 
-// followMouse focuses the pane the pointer moves into. Only the pointer
-// moving does: a pane that comes under a pointer standing still, as another
-// session shows or the layout changes, leaves the focus where the keyboard
-// put it. And only going in does, so the keyboard can take the focus from
-// the pane the pointer rests in.
-func (a *App) followMouse(c *ui.Context, s *proto.Session, p *proto.Pane, card ui.Element, hovered, focused bool) {
-	x, y, over := card.PointerPosition()
-	if !over {
-		if a.hoverPane == p.ID {
-			a.hoverPane = ""
+// followMouseInto observes the card's hover chain, which includes its
+// terminal even when the terminal handles pointer moves itself. A card
+// newly mounted or moved under a resting pointer must not take focus.
+// Hover enters only once, and MyGo suppresses other cards during a drag.
+func (a *App) followMouseInto(card ui.Element, focus func()) func(bool) {
+	var shown ui.Rect
+	ui.AfterFrame(func() { shown = card.Bounds() })
+	return func(in bool) {
+		if in && a.set.FocusFollowsMouse && shown.W > 0 && shown.H > 0 && card.Bounds() == shown && !ui.Current().FocusInOverlay() {
+			focus()
 		}
-		return
-	}
-	b := a.paneRef("card-" + p.ID).Bounds(c)
-	at := [2]float32{b.X + x, b.Y + y}
-	moved := at != a.hoverAt
-	a.hoverAt = at
-	// A press begun in another pane, as a selection dragged on past its
-	// edge, does not hover this one.
-	if !hovered || a.hoverPane == p.ID {
-		return
-	}
-	a.hoverPane = p.ID
-	if moved && !focused {
-		a.setFocus(s, p.ID)
-		a.focusPane(p.ID)
 	}
 }
 
@@ -448,51 +576,74 @@ func (z dropZone) side() string {
 // dropPreview shows, over the pane under the pointer, the room the
 // dragged pane would take, gliding from zone to zone, with what dropping
 // does.
-func (a *App) dropPreview(c *ui.Context, pal *palette, target string, zone dropZone) {
-	key := target
-	a.previewShown = true
-	if a.previewKey != key {
-		a.previewKey, a.previewSince = key, c.Now()
-	}
-	// left, top, width, height in percent of the pane
-	r := [...][4]float32{
+func (a *App) dropPreview(z *ui.Signal[dropZone]) {
+	rects := [...][4]float32{
 		zoneLeft:  {0, 0, 50, 100},
 		zoneRight: {50, 0, 50, 100},
 		zoneUp:    {0, 0, 100, 50},
 		zoneDown:  {0, 50, 100, 50},
 		zoneSwap:  {0, 0, 100, 100},
-	}[zone]
-	label, glyph := map[dropZone]string{
-		zoneLeft: locales.PaneSplitLeft(), zoneRight: locales.ActionSplitRight(), zoneUp: locales.PaneSplitUp(), zoneDown: locales.ActionSplitDown(), zoneSwap: locales.PaneSwap(),
-	}[zone], splitRightIcon
-	if zone == zoneUp || zone == zoneDown {
-		glyph = splitDownIcon
 	}
-	if zone == zoneSwap {
-		glyph = swapIcon
+	rectFor := func(zone dropZone) [4]float32 {
+		if zone == zoneNone {
+			return [4]float32{0, 0, 100, 100}
+		}
+		return rects[zone]
 	}
-	fadeIn := min(float32(c.Now().Sub(a.previewSince))/float32(140*time.Millisecond), 1)
-	if fadeIn < 1 {
-		c.AnimationFrame()
+	label := func() string {
+		return map[dropZone]string{
+			zoneLeft: locales.PaneSplitLeft(), zoneRight: locales.ActionSplitRight(), zoneUp: locales.PaneSplitUp(), zoneDown: locales.ActionSplitDown(), zoneSwap: locales.PaneSwap(),
+		}[z.Get()]
 	}
+	glyph := func() *ui.SVG {
+		switch z.Get() {
+		case zoneUp, zoneDown:
+			return splitDownIcon
+		case zoneSwap:
+			return swapIcon
+		default:
+			return splitRightIcon
+		}
+	}
+	fadeSig := ui.NewSignal[float32](0)
+	ui.Current().After(0, func() { fadeSig.Set(1) })
+	fadeIn := ui.AnimateTo(fadeSig.Get, ui.Animation{Duration: 140 * time.Millisecond})
 	spring := ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0.12}}
-	o := ui.Column(c.Key("drop")).Absolute().PassThrough().Padding(8).Opacity(fadeIn)
-	o.LeftPercent(o.AnimateTo("l", r[0], spring)).TopPercent(o.AnimateTo("t", r[1], spring)).
-		WidthPercent(o.AnimateTo("w", r[2], spring)).HeightPercent(o.AnimateTo("h", r[3], spring))
+	leftP := ui.AnimateTo(func() float32 { return rectFor(z.Get())[0] }, spring)
+	topP := ui.AnimateTo(func() float32 { return rectFor(z.Get())[1] }, spring)
+	widthP := ui.AnimateTo(func() float32 { return rectFor(z.Get())[2] }, spring)
+	heightP := ui.AnimateTo(func() float32 { return rectFor(z.Get())[3] }, spring)
+
+	o := ui.Column().Key("drop").Style(
+		style.Position(style.Absolute), style.Padding(8),
+		style.Opacity(fadeIn.Get),
+		style.Left(func() style.Length { return style.Percent(leftP.Get()) }),
+		style.Top(func() style.Length { return style.Percent(topP.Get()) }),
+		style.Width(func() style.Length { return style.Percent(widthP.Get()) }),
+		style.Height(func() style.Length { return style.Percent(heightP.Get()) }),
+	).PassThrough(true)
 	o.Children(func() {
-		room := ui.Column(c).Grow(1).Radius(radLG).AlignItems(ui.Center).
-			Background(pal.accent.Alpha(0.10)).InsetShadow(0, 0, 28, 0, pal.accent.Alpha(0.22))
+		room := ui.Column().Style(
+			style.Grow(1), style.Radius(radLG), style.Align(style.Center),
+			style.Background(func() style.Color { return a.palette().accent.Alpha(0.10) }),
+			style.Shadow(func() style.BoxShadow {
+				return style.BoxShadow{X: 0, Y: 0, Blur: 28, Spread: 0, Color: a.palette().accent.Alpha(0.22), Inset: true}
+			}),
+		)
 		room.Children(func() {
 			// The label sits high in the room, clear of the title the
 			// pointer carries through its middle.
-			ui.Box(c).HeightPercent(22).Shrink(0)
-			pill := ui.Row(c).Height(30).Padding(0, 12).Gap(7).Radius(15).AlignItems(ui.Center).
-				Background(pal.accent).TextColor(ui.Hex("#ffffff"))
-			floating(pill, pal).Children(func() {
-				ui.Icon(c, glyph).Size(14, 14)
-				ui.Text(c, label).FontSize(12.5).FontWeight(600).SingleLine()
+			ui.Box().Style(style.Height(style.Percent(22)), style.NoShrink(true))
+			pill := ui.Row().Style(
+				style.Height(30), style.Padding(0, 12), style.Gap(7), style.Radius(15), style.Align(style.Center),
+				style.Background(func() style.Color { return a.palette().accent }),
+				style.TextColor(style.Hex("#ffffff")),
+				style.Scale(func() float32 { return 0.9 + 0.1*fadeIn.Get() }),
+			)
+			floating(pill, a.palette()).Children(func() {
+				ui.Icon(glyph).Style(style.Width(14), style.Height(14))
+				ui.Text(label).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
 			})
-			pill.AnimatePose(ui.Pose{Scale: 0.9 + 0.1*fadeIn}, ui.Snappy)
 		})
 	})
 }
@@ -514,145 +665,243 @@ func (a *App) movePane(sid, pane, target string, zone dropZone) {
 	a.setFocus(s, pane)
 	a.focusPane(pane)
 	a.call(sid, "layout", proto.LayoutParams{Session: sid, Layout: s.Layout.Clone()}, nil)
+	a.syncPanes()
 }
 
-// paneHeader builds a pane's header, and reports whether its title is
-// being dragged.
-func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session, p *proto.Pane, top, left, right, multi, focused, hovered bool) (dragging bool) {
-	pad := float32(16)
-	if top && left {
-		// With the sidebar hidden, the header at the window's top left
-		// starts after the traffic lights and the sidebar's buttons,
-		// which come here.
-		pad = a.chrome.headerPad
-	}
-	h := ui.Row(c.Key("hdr")).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, pad).Gap(8)
-	if h.Pressed() && !focused {
-		a.setFocus(s, p.ID)
-		a.focusPane(p.ID)
-	}
+// paneHeader builds a pane's header, updating dragging while its title is dragged.
+func (a *App) paneHeader(s *proto.Session, p *proto.Pane, top, left, right, multi bool, hovered, dragging *ui.Signal[bool]) {
+	sid, pid := s.ID, p.ID
+	focused := func() bool { return a.signals().focusedPane.Get() == pid }
+	h := ui.Row().Key("hdr").Style(
+		style.Height(headerH), style.NoShrink(true), style.Align(style.Center), style.Gap(8),
+		style.Dynamic(func() style.Attr {
+			pad := float32(16)
+			if top && left {
+				// With the sidebar hidden, the header at the window's top left
+				// starts after the traffic lights and the sidebar's buttons,
+				// which come here.
+				pad = a.liveChrome().headerPad
+			}
+			return style.Padding(0, 10, 0, pad)
+		}),
+	)
+	h.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Button == 0 && !focused() {
+			if cur := a.session(sid); cur != nil {
+				a.setFocus(cur, pid)
+				a.focusPane(pid)
+			}
+		}
+	})
 	h.Children(func() {
 		if top && left {
-			a.sidebarButtons(c, pal, bar, shown)
+			ui.Show(func() bool { return a.liveChrome().shown < 0.5 }, a.sidebarButtons)
 		}
 		// The title is the pane's handle: dragged, it takes the pane to
 		// another place in the session.
-		grip := ui.Row(c.Key("grip")).Gap(8).AlignItems(ui.Center).Shrink(1).MinWidth(0).Height(28).Padding(0, 8).Margin(0, 0, 0, -8).Radius(radMD)
+		gripHovered := ui.NewSignal(false)
+		grip := ui.Row().Key("grip").Style(
+			style.Gap(8), style.Align(style.Center), style.Shrink(1), style.MinWidth(0), style.Height(28), style.Padding(0, 8), style.Margin(0, 0, 0, -8), style.Radius(radMD),
+			style.Background(func() style.Color {
+				pal := a.palette()
+				if multi && dragging.Get() {
+					return pal.popover
+				}
+				if multi && gripHovered.Get() {
+					return pal.rowHover
+				}
+				return style.Transparent
+			}),
+			style.Cursor(func() style.CursorShape {
+				if multi && gripHovered.Get() {
+					return style.CursorGrab
+				}
+				return style.CursorDefault
+			}),
+		)
 		if multi {
-			grip.Drag(paneDrag{s.ID, p.ID}).Tooltip(locales.PaneDragTip())
-			dragging = grip.Dragging()
-			switch {
-			case dragging:
-				// What follows the pointer is a copy of the grip: a chip.
-				floating(grip, pal)
-			case grip.Hovered():
-				grip.Background(pal.rowHover).Cursor(ui.CursorGrab)
-			}
+			grip.Drag(paneDrag{sid, pid}).Tooltip(locales.PaneDragTip())
+			grip.OnDragging(dragging.Set)
+			grip.OnHover(gripHovered.Set)
 		}
 		grip.Children(func() {
-			if multi {
-				if p.Status != proto.Idle || p.Unread {
-					statusIconP(c, pal, p.Status, p.Unread, p.Progress, 13)
-				} else {
-					renderProgramIcon(c, p, 14, pal.textFaint, false)
+			ui.Dynamic(func() {
+				_ = a.signals().paneMetaRev.Get()
+				_ = a.signals().themeRev.Get()
+				pal := a.palette()
+				cur := a.session(sid)
+				if cur == nil {
+					cur = s
 				}
-			}
-			title, size := p.PaneName(), float32(13.5)
-			if !multi {
-				title, size = s.DisplayName(a.set.SessionName), 14
-			}
-			name := ui.Text(c, title).FontSize(size).FontWeight(600).TextColor(pal.text).SingleLine().Ellipsis("…").Shrink(1).MinWidth(30)
-			if multi && !focused && !dragging {
-				name.TextColor(pal.textMuted)
-			}
-			if !multi && name.DoubleClicked() {
-				a.startRename(s.ID)
-			}
-			// The home directory names itself "~", which the title may
-			// already say; another machine's, as scp writes it: devbox:~/api.
-			h := a.hostOf(p.ID)
-			if dir := h.shortDir(p.WorkDir()); dir != title || h.remote() {
-				if !h.remote() {
-					ui.Text(c, dir).FontSize(13).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(2).MinWidth(0)
-				} else {
-					// The host's name in its color, as the sidebar's strip
-					// marks it: no pane passes for another machine's.
-					ui.Row(c.Key("where")).Shrink(2).MinWidth(0).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, h.name+":").FontSize(13).FontWeight(500).TextColor(pal.hostColor(h)).SingleLine().Shrink(0)
-						ui.Text(c, dir).FontSize(13).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+				cp := cur.PaneByID(pid)
+				if cp == nil {
+					cp = p
+				}
+				if multi {
+					if cp.Status != proto.Idle || cp.Unread {
+						statusIconP(pal, cp.Status, cp.Unread, cp.Progress, 13)
+					} else {
+						renderProgramIcon(cp, 14, pal.textFaint, false)
+					}
+				}
+				title, size := cp.PaneName(), float32(13.5)
+				if !multi {
+					title, size = cur.DisplayName(a.set.SessionName), 14
+				}
+				name := ui.Text(title).Style(
+					style.FontSize(size), style.FontWeight(600),
+					style.TextColor(func() style.Color {
+						pal := a.palette()
+						if multi && !focused() && !dragging.Get() {
+							return pal.textMuted
+						}
+						return pal.text
+					}),
+					style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(30),
+				)
+				if !multi {
+					name.OnPointer(func(ev ui.PointerEvent) {
+						if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks >= 2 {
+							a.startRename(sid)
+						}
 					})
 				}
+				// The home directory names itself "~", which the title may
+				// already say; another machine's, as scp writes it: devbox:~/api.
+				host := a.hostOf(pid)
+				if dir := host.shortDir(cp.WorkDir()); dir != title || host.remote() {
+					if !host.remote() {
+						ui.Text(dir).Style(style.FontSize(13), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(2), style.MinWidth(0))
+					} else {
+						// The host's name in its color, as the sidebar's strip
+						// marks it: no pane passes for another machine's.
+						ui.Row().Key("where").Style(style.Shrink(2), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+							ui.Text(host.name+":").Style(style.FontSize(13), style.FontWeight(500), style.TextColor(pal.hostColor(host)), style.SingleLine(true), style.NoShrink(true))
+							ui.Text(dir).Style(style.FontSize(13), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0))
+						})
+					}
+				}
+			})
+		})
+		ui.Dynamic(func() {
+			_ = a.signals().paneMetaRev.Get()
+			_ = a.signals().paneLayoutRev.Get()
+			_ = a.signals().sideRev.Get()
+			_ = a.signals().themeRev.Get()
+			cur := a.session(sid)
+			if cur == nil {
+				return
+			}
+			cp := cur.PaneByID(pid)
+			if cp != nil && cp.Git != nil {
+				a.gitChip(a.palette(), cur, cp)
 			}
 		})
-		if p.Git != nil {
-			a.gitChip(c, pal, s, p)
-		}
 		// The header's empty stretch moves the window, as a title bar
 		// does, and zooms it on a double click: the header around it
 		// takes clicks, which focus the pane.
-		gap := ui.Box(c.Key("drag")).Bind(a.paneRef("header-drag-" + p.ID)).Grow(1).AlignSelf(ui.Stretch)
+		gap := a.bindRef("header-drag-"+pid, ui.Box().Key("drag").Style(style.Grow(1), style.AlignSelf(style.Stretch)))
 		if top {
 			gap.DragWindow()
 		}
-		a.paneChips(c, pal, p, !multi)
-		// The button that shows the right sidebar sits by the pane's own,
-		// as one row of buttons.
-		ui.Row(c.Key("buttons")).MinWidth(0).AlignItems(ui.Center).Children(func() {
-			a.paneControls(c, pal, s, p, (hovered || focused && multi) && !dragging, multi)
-			if top && right {
-				a.showRightButton(c, pal)
+		ui.Dynamic(func() {
+			_ = a.signals().paneMetaRev.Get()
+			_ = a.signals().themeRev.Get()
+			cur := a.session(sid)
+			if cur == nil {
+				return
+			}
+			if cp := cur.PaneByID(pid); cp != nil {
+				a.paneChips(a.palette(), cp, !multi)
 			}
 		})
-		if top && right {
-			a.controlsRoom(c, 8)
+		// The button that shows the right sidebar sits by the pane's own,
+		// as one row of buttons.
+		ui.Row().Key("buttons").Style(style.MinWidth(0), style.Align(style.Center)).Children(func() {
+			a.paneControls(s, p, func() bool {
+				return (hovered.Get() || focused() && multi) && !dragging.Get()
+			}, multi)
+			if top {
+				ui.Show(func() bool { return right && !a.signals().rightOpen.Get() }, func() {
+					a.showRightButton(a.palette())
+				})
+			}
+		})
+		if top {
+			ui.Show(func() bool { return right && !a.signals().rightOpen.Get() }, func() {
+				a.controlsRoom(8)
+			})
 		}
 	})
-	return dragging
 }
 
 // sidebarButtons are the sidebar's buttons, which the header at the
 // window's top left holds while the sidebar hides.
-func (a *App) sidebarButtons(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
-	if shown >= 0.5 {
-		return
-	}
-	ui.Row(c).Absolute().Left(a.chrome.buttonsLeft(bar)).Top(0).Bottom(0).AlignItems(ui.Center).Gap(2).Opacity(1 - 2*shown).Children(func() {
-		iconButton(c, "show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
-		iconButton(c, "new-session-2", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() { a.newSession("") })
+func (a *App) sidebarButtons() {
+	c := ui.Current()
+	pal := a.palette()
+	ui.Row().Style(
+		style.Position(style.Absolute),
+		style.Left(func() float32 { ch := a.liveChrome(); return ch.buttonsLeft(c.TitleBar().Get()) }),
+		style.Top(0), style.Bottom(0), style.Align(style.Center), style.Gap(2),
+		style.Opacity(func() float32 { return max(1-2*a.liveChrome().shown, 0) }),
+	).Children(func() {
+		iconButton("show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
+		iconButton("new-session-2", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() { a.newSession("") })
 	})
 }
 
 // paneControls are a header's buttons acting on its pane, which show while
 // the pointer is over it.
-func (a *App) paneControls(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, show, multi bool) {
+func (a *App) paneControls(s *proto.Session, p *proto.Pane, show func() bool, multi bool) {
+	sid, pid := s.ID, p.ID
 	width := float32(56)
 	if multi {
 		width = 112
 	}
+	shownAnim := ui.AnimateTo(func() float32 { return b2f(show()) }, ui.Animation{Duration: 120 * time.Millisecond})
 	// Keep their slot while hidden so hovering cannot move adjacent buttons.
-	ctl := ui.Row(c.Key("controls")).Width(width).MinWidth(0).ClipX().Gap(0).AlignItems(ui.Center)
-	ctl.Opacity(ctl.Animate("shown", b2f(show), 120*time.Millisecond)).Children(func() {
-		if !show {
-			return
-		}
-		iconButton(c, "split-r", splitRightIcon, a.tip(locales.ActionSplitRight(), "pane.split.right"), pal, func() { a.splitPane(s, p.ID, "right") })
-		iconButton(c, "split-d", splitDownIcon, a.tip(locales.ActionSplitDown(), "pane.split.down"), pal, func() { a.splitPane(s, p.ID, "down") })
-		if multi {
-			sid, pid := s.ID, p.ID
-			zoom := func() { a.defer_(func() { a.zoomPane(a.session(sid), pid) }) }
-			if s.Zoomed == p.ID {
-				iconButton(c, "zoom", unzoomIcon, a.tip(locales.PaneShowAll(), "pane.zoom"), pal, zoom)
-			} else {
-				iconButton(c, "zoom", zoomIcon, a.tip(locales.ActionZoomPane(), "pane.zoom"), pal, zoom)
+	ctl := ui.Row().Key("controls").Style(style.Width(width), style.MinWidth(0), style.Overflow(style.ClipX), style.Gap(0), style.Align(style.Center), style.Opacity(shownAnim.Get))
+	ctl.Children(func() {
+		ui.Show(show, func() {
+			pal := a.palette()
+			iconButton("split-r", splitRightIcon, a.tip(locales.ActionSplitRight(), "pane.split.right"), pal, func() {
+				if cur := a.session(sid); cur != nil {
+					a.splitPane(cur, pid, "right")
+				}
+			})
+			iconButton("split-d", splitDownIcon, a.tip(locales.ActionSplitDown(), "pane.split.down"), pal, func() {
+				if cur := a.session(sid); cur != nil {
+					a.splitPane(cur, pid, "down")
+				}
+			})
+			if multi {
+				zoom := func() {
+					a.zoomPane(a.session(sid), pid)
+				}
+				ui.DynamicOn(func() bool {
+					_ = a.signals().paneMetaRev.Get()
+					cur := a.session(sid)
+					return cur != nil && cur.Zoomed == pid
+				}, func(zoomed bool) {
+					if zoomed {
+						iconButton("zoom", unzoomIcon, a.tip(locales.PaneShowAll(), "pane.zoom"), a.palette(), zoom)
+					} else {
+						iconButton("zoom", zoomIcon, a.tip(locales.ActionZoomPane(), "pane.zoom"), a.palette(), zoom)
+					}
+				})
+				iconButton("close", closeIcon, a.tip(locales.PaneClose(), "pane.close"), pal, func() {
+					a.closePane(a.session(sid), pid, true)
+				})
 			}
-			iconButton(c, "close", closeIcon, a.tip(locales.PaneClose(), "pane.close"), pal, func() { a.defer_(func() { a.closePane(a.session(sid), pid, true) }) })
-		}
+		})
 	})
 }
 
 // paneChips says what the pane is doing. With several panes the title
 // already leads with the status icon, so the chips go without (icon false).
-func (a *App) paneChips(c *ui.Context, pal *palette, p *proto.Pane, icon bool) {
+func (a *App) paneChips(pal *palette, p *proto.Pane, icon bool) {
+	c := ui.Current()
 	switch p.Status {
 	case proto.Waiting:
 		msg := p.Message
@@ -662,16 +911,16 @@ func (a *App) paneChips(c *ui.Context, pal *palette, p *proto.Pane, icon bool) {
 		if msg == "" {
 			msg = locales.StatusNeedsYou()
 		}
-		chip(c, pal, pal.attnSoft, pal.attention, func() {
+		chip(pal, pal.attnSoft, pal.attention, func() {
 			if icon {
-				statusIcon(c, pal, p.Status, p.Unread, 11)
+				statusIcon(pal, p.Status, p.Unread, 11)
 			}
-			ui.Text(c, msg).FontSize(12).FontWeight(500).SingleLine().Ellipsis("…").MaxWidth(320)
+			ui.Text(msg).Style(style.FontSize(12), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(320))
 		})
 	case proto.Working:
-		chip(c, pal, pal.chip, pal.textMuted, func() {
+		chip(pal, pal.chip, pal.textMuted, func() {
 			if icon {
-				statusIconP(c, pal, p.Status, false, p.Progress, 11)
+				statusIconP(pal, p.Status, false, p.Progress, 11)
 			}
 			label := ago(p.Since, c.Now())
 			if p.Progress >= 0 {
@@ -680,113 +929,153 @@ func (a *App) paneChips(c *ui.Context, pal *palette, p *proto.Pane, icon bool) {
 			if p.Message != "" {
 				label = p.Message + " · " + label
 			}
-			ui.Text(c, label).FontSize(12).FontFeatures("tnum").SingleLine().Ellipsis("…").MaxWidth(320)
+			ui.Text(label).Style(style.FontSize(12), style.FontFeatures("tnum"), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(320))
 		})
 	case proto.Failed:
-		chip(c, pal, pal.danger.Alpha(0.1), pal.danger, func() {
+		chip(pal, pal.danger.Alpha(0.1), pal.danger, func() {
 			if icon {
-				statusIcon(c, pal, p.Status, true, 11)
+				statusIcon(pal, p.Status, true, 11)
 			}
 			msg := p.Message
 			if msg == "" {
 				msg = locales.StatusFailed()
 			}
-			ui.Text(c, msg).FontSize(12).FontWeight(500).SingleLine().Ellipsis("…").MaxWidth(320)
+			ui.Text(msg).Style(style.FontSize(12), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(320))
 		})
 	case proto.Exited:
-		chip(c, pal, pal.danger.Alpha(0.1), pal.danger, func() {
-			ui.Text(c, locales.PaneExited(itoa(p.ExitCode))).FontSize(12).FontWeight(500).SingleLine()
+		chip(pal, pal.danger.Alpha(0.1), pal.danger, func() {
+			ui.Text(locales.PaneExited(itoa(p.ExitCode))).Style(style.FontSize(12), style.FontWeight(500), style.SingleLine(true))
 		})
-		if button(c, "restart-"+p.ID, locales.CommonRestart(), "", false, pal) {
-			a.restartSession(p.ID)
-		}
+		pid := p.ID
+		button("restart-"+pid, locales.CommonRestart(), "", false, pal, func() {
+			a.restartSession(pid)
+		})
 	case proto.Idle:
 		if p.Message != "" {
-			chip(c, pal, pal.chip, pal.textMuted, func() {
+			chip(pal, pal.chip, pal.textMuted, func() {
 				if icon {
-					statusIcon(c, pal, p.Status, p.Unread, 11)
+					statusIcon(pal, p.Status, p.Unread, 11)
 				}
-				ui.Text(c, p.Message).FontSize(12).SingleLine().Ellipsis("…").MaxWidth(320)
+				ui.Text(p.Message).Style(style.FontSize(12), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(320))
 			})
 		}
 	}
 	if p.Process != "" && p.Status != proto.Exited {
-		chip(c, pal, pal.chip, pal.textMuted, func() {
-			ui.Text(c, p.Process).FontSize(12).SingleLine()
+		chip(pal, pal.chip, pal.textMuted, func() {
+			ui.Text(p.Process).Style(style.FontSize(12), style.SingleLine(true))
 		}).Tooltip(locales.PaneForegroundTip())
 	}
 }
 
-func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane) {
-	e := a.terms[p.ID]
-	if e == nil {
-		a.ensureTerm(p.ID)
-		e = a.terms[p.ID]
+func (a *App) paneTerminal(pal *palette, s *proto.Session, p *proto.Pane) {
+	c := ui.Current()
+	sid, pid := s.ID, p.ID
+	if a.terms[pid] == nil {
+		a.ensureTerm(pid)
 	}
+	fileOver := ui.NewSignal(false)
 	// The terminal fills the card under the header: its own padding
 	// takes the colors of the cells beside it, so that a full-screen
 	// program's background reaches the card's edges.
-	body := ui.Box(c.Key("body")).Grow(1).MinHeight(0)
+	body := ui.Box().Key("body").Style(style.Grow(1), style.MinHeight(0))
 	// A file or folder of the Files tab dropped on the terminal: its
 	// path, as a file dropped from the file manager types it.
-	_, fileOver := ui.DragOver[fileDrag](body)
-	if d, ok := ui.Drop[fileDrag](body); ok {
-		sid, pid := s.ID, p.ID
-		a.defer_(func() { a.insertPath(sid, pid, d) })
-	}
+	body.OnDragOver(func(_ fileDrag, over bool) {
+		fileOver.Set(over)
+	})
+	body.OnDrop(func(d fileDrag, _ ui.Point) {
+		fileOver.Set(false)
+		a.insertPath(sid, pid, d)
+	})
 	body.Children(func() {
-		if fileOver {
-			// Over the terminal, drawn after it.
-			defer func() {
-				ui.Box(c.Key("file-over")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(radLG).
-					Background(pal.accent.Alpha(0.06)).Border(2, pal.accent.Alpha(lineStrong))
-			}()
-		}
-		switch {
-		case e != nil && e.term != nil:
-			ref := a.paneRef(p.ID)
-			termAccess(terminal.View(c.Key("term"), e.term).Fill().Bind(ref), e.term, ref.Focused(c))
-			if link, isPath, at := e.term.HoveredLink(); isPath {
-				a.imagePeek(p.ID, link, at, ref.Bounds(c))
-			} else if path, ok := filePeekPath(link, a.hostOf(p.ID).windows()); ok {
-				a.imagePeek(p.ID, path, at, ref.Bounds(c))
-			}
-			if ref.Focused(c) && a.focusOf(s) != p.ID {
-				a.setFocus(s, p.ID)
-			}
-			if ref.Focused(c) && a.matrix.open && a.selected != s.ID {
-				sid := s.ID
-				a.defer_(func() { a.selectMatrixSession(sid) })
-			}
-			if a.find.pane == p.ID {
-				a.findBar(c, pal, p, e.term)
-			}
-		case e == nil && a.hostOf(p.ID).remote() && a.hostOf(p.ID).conn != connReady:
-			// Shown as it was, until its host is back.
-			h := a.hostOf(p.ID)
+		ui.DynamicOn(func() string {
+			_ = a.signals().paneMetaRev.Get()
+			_ = a.signals().themeRev.Get()
+			e := a.terms[pid]
 			switch {
-			case h.conn == connConnecting || h.busy != "":
-				ui.Column(c).Fill().Center().Gap(10).Children(func() {
-					ui.Spinner(c)
-					ui.Text(c, locales.HostReconnectingTo(h.name)).FontSize(12.5).TextColor(pal.textFaint)
-				})
+			case e != nil && e.term != nil:
+				return fmt.Sprintf("term:%p", e.term)
+			case e == nil && a.hostOf(pid).remote() && a.hostOf(pid).conn != connReady:
+				h := a.hostOf(pid)
+				return fmt.Sprintf("remote:%v:%s:%s", h.conn, h.busy, h.err)
+			case e != nil && e.err != "":
+				return "err:" + e.err
 			default:
-				a.message(c, pal, a.hostProblem(h), h.err, locales.CommonTryAgain(), func() { a.reconnectHost(h) })
+				if e != nil && time.Since(e.started) > 250*time.Millisecond {
+					return "spin"
+				}
+				return "wait"
 			}
-		case e != nil && e.err != "":
-			a.message(c, pal, locales.PaneCantShow(), e.err, locales.CommonTryAgain(), func() {
-				a.dropTerm(p.ID)
-				a.ensureTerm(p.ID)
-			})
-		default:
-			// Attaching takes a moment for a long scrollback: a spinner
-			// only once it is a noticeable one.
-			if e != nil && time.Since(e.started) > 250*time.Millisecond {
-				ui.Column(c).Fill().Center().Children(func() { ui.Spinner(c).Label(locales.PaneAttaching()) })
-			} else {
-				c.After(260 * time.Millisecond)
+		}, func(mode string) {
+			curPal := a.palette()
+			e := a.terms[pid]
+			switch {
+			case strings.HasPrefix(mode, "term:") && e != nil && e.term != nil:
+				var termEl ui.Element
+				termEl = a.bindRef(pid, terminal.View(e.term).Key("term").Style(style.Width(style.Fill), style.Height(style.Fill)))
+				termAccess(termEl, e.term, termEl.Focused)
+				ui.Watch(termEl.Focused, func(in, _ bool) {
+					if !in {
+						return
+					}
+					if cur := a.session(sid); cur != nil && a.focusOf(cur) != pid {
+						a.setFocus(cur, pid)
+					}
+					if a.matrix.open && a.selected != sid {
+						a.selectMatrixSession(sid)
+					}
+				})
+				ui.AfterFrame(func() {
+					link, isPath, at := e.term.HoveredLink()
+					if isPath {
+						a.imagePeek(pid, link, at, termEl.Bounds())
+					} else if path, ok := filePeekPath(link, a.hostOf(pid).windows()); ok {
+						a.imagePeek(pid, path, at, termEl.Bounds())
+					} else if a.peek.shown && a.peek.pane == pid {
+						a.peek.shown = false
+						a.closePeek()
+						a.peek = peek{}
+					}
+				})
+				a.findBar(p, e.term)
+			case strings.HasPrefix(mode, "remote:"):
+				// Shown as it was, until its host is back.
+				h := a.hostOf(pid)
+				switch {
+				case h.conn == connConnecting || h.busy != "":
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
+						ui.Spinner()
+						ui.Text(locales.HostReconnectingTo(h.name)).Style(style.FontSize(12.5), style.TextColor(curPal.textFaint))
+					})
+				default:
+					a.message(curPal, a.hostProblem(h), h.err, locales.CommonTryAgain(), func() { a.reconnectHost(h) })
+				}
+			case strings.HasPrefix(mode, "err:") && e != nil:
+				a.message(curPal, locales.PaneCantShow(), e.err, locales.CommonTryAgain(), func() {
+					a.dropTerm(pid)
+					a.ensureTerm(pid)
+					a.syncPanes()
+				})
+			case mode == "spin":
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Spinner().Label(locales.PaneAttaching()) })
+			default:
+				// Attaching takes a moment for a long scrollback: a spinner
+				// only once it is a noticeable one.
+				cancel := c.After(260*time.Millisecond, func() {
+					a.syncPaneMeta()
+				})
+				ui.OnCleanup(cancel)
 			}
-		}
+		})
+		ui.Show(fileOver.Get, func() {
+			ui.Box().Key("file-over").Style(
+				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+				style.Radius(radLG),
+				style.Background(func() style.Color { return a.palette().accent.Alpha(0.06) }),
+				style.BorderWidth(2),
+				style.BorderColor(func() style.Color { return a.palette().accent.Alpha(lineStrong) }),
+			).PassThrough(true)
+		})
 	})
 }
 
@@ -915,6 +1204,7 @@ func (a *App) closePane(s *proto.Session, pane string, ask bool) {
 	a.dropWeb(pane)
 	a.call(pane, "pane.close", proto.IDParams{ID: pane}, nil)
 	a.focusTerminal()
+	a.syncUI()
 }
 
 func (a *App) zoomPane(s *proto.Session, pane string) {
@@ -932,6 +1222,7 @@ func (a *App) zoomPane(s *proto.Session, pane string) {
 	}
 	a.call(s.ID, "zoom", proto.FocusParams{Session: s.ID, Pane: pane}, nil)
 	a.focusPane(pane)
+	a.syncPanes()
 }
 
 // focusDirection moves into the pane next to the focused one.
@@ -986,10 +1277,19 @@ func itoa(n int) string {
 
 // defer_ runs fn once the view is built: for actions that change the
 // panes or sessions being built.
-func (a *App) defer_(fn func()) { a.later = append(a.later, fn) }
+func (a *App) defer_(fn func()) {
+	if c := ui.Current(); c != nil {
+		c.After(0, func() {
+			fn()
+			a.syncUI()
+		})
+		return
+	}
+	a.later = append(a.later, fn)
+}
 
-func chip(c *ui.Context, pal *palette, bg, fg ui.Color, fn func()) ui.Element {
-	return ui.Row(c).Height(22).Padding(0, 9).Gap(6).Radius(11).AlignItems(ui.Center).Background(bg).TextColor(fg).Children(fn)
+func chip(pal *palette, bg, fg style.Color, fn func()) ui.Element {
+	return ui.Row().Style(style.Height(22), style.Padding(0, 9), style.Gap(6), style.Radius(11), style.Align(style.Center), style.Background(bg), style.TextColor(fg)).Children(fn)
 }
 
 // closeFocused closes what the user is in: the viewer while it has the

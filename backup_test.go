@@ -269,15 +269,14 @@ func TestUnwritableBackupIsSaid(t *testing.T) {
 	}
 	// The toasts the window shows, as it shows them.
 	var said []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		if a.pendingToast != "" {
-			said = append(said, a.pendingToast)
-		}
-		a.view(c)
-	}, 1280, 720)
+	tt := ui.NewTester(a.view, 1280, 720)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()
+	if a.pendingToast != "" {
+		said = append(said, a.pendingToast)
+		a.pendingToast = ""
+	}
 	if n := countToast(said, "unsaved"); n != 1 {
 		t.Errorf("the backup that could not be written was said %d times: %q", n, said)
 	}
@@ -285,6 +284,9 @@ func TestUnwritableBackupIsSaid(t *testing.T) {
 	// is not said again.
 	tt.Advance(4 * time.Second)
 	tt.Frame()
+	if a.pendingToast != "" {
+		said = append(said, a.pendingToast)
+	}
 	if n := countToast(said, "unsaved"); n != 1 {
 		t.Errorf("the backup was said again: %q", said)
 	}

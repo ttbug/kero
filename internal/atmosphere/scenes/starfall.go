@@ -3,6 +3,7 @@ package scenes
 import (
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -184,18 +185,18 @@ func (s *starfallScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Co
 	}
 
 	intensity := cfg.ClampedIntensity()
-	var tints [3]ui.Color
+	var tints [3]style.Color
 	if cfg.Dark {
-		tints = [3]ui.Color{
-			ui.RGB(238, 244, 255),
-			ui.RGB(168, 206, 255),
-			ui.RGB(255, 224, 178),
+		tints = [3]style.Color{
+			style.RGB(238, 244, 255),
+			style.RGB(168, 206, 255),
+			style.RGB(255, 224, 178),
 		}
 	} else {
-		tints = [3]ui.Color{
-			ui.RGB(84, 98, 138),
-			ui.RGB(64, 96, 168),
-			ui.RGB(146, 114, 74),
+		tints = [3]style.Color{
+			style.RGB(84, 98, 138),
+			style.RGB(64, 96, 168),
+			style.RGB(146, 114, 74),
 		}
 	}
 
@@ -216,11 +217,11 @@ func (s *starfallScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Co
 	}
 
 	// Gradient-tail meteors rendered via rotated GPU gradient capsules.
-	var meteorCol ui.Color
+	var meteorCol style.Color
 	if cfg.Dark {
-		meteorCol = ui.RGB(224, 238, 255)
+		meteorCol = style.RGB(224, 238, 255)
 	} else {
-		meteorCol = ui.RGB(88, 114, 175)
+		meteorCol = style.RGB(88, 114, 175)
 	}
 	meteorScale := 0.65 + 0.35*intensity
 	for i := range s.meteors {
@@ -242,7 +243,7 @@ func (s *starfallScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Co
 				{Color: meteorCol.Alpha(fade * 0.82 * meteorScale), At: 1},
 			},
 		}
-		p.Transform(ui.Rotation(deg), m.x, m.y, func() {
+		p.Transform(ui.Rotation(deg).Around(m.x, m.y), func() {
 			p.FillGradient(ui.Rect{X: m.x - m.length, Y: m.y - 1.1, W: m.length, H: 2.2}, grad, 1.1)
 		})
 		atmosphere.FillCircle(p, m.x, m.y, 2.0, meteorCol.Alpha(fade*0.90))
@@ -254,9 +255,9 @@ func (s *starfallScene) PaintOver(p *ui.Painter, w, h float32, cfg atmosphere.Co
 		return
 	}
 	// Ultra-subtle bright meteor halo pass over panes during meteor showers.
-	col := ui.RGB(205, 226, 255)
+	col := style.RGB(205, 226, 255)
 	if !cfg.Dark {
-		col = ui.RGB(115, 145, 210)
+		col = style.RGB(115, 145, 210)
 	}
 	intensity := cfg.ClampedIntensity()
 	for i := range s.meteors {

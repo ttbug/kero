@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/client"
@@ -73,6 +74,7 @@ func (a *App) openOverview() {
 	a.side.workspace = false
 	a.overview.open = true
 	a.reportView()
+	a.syncUI()
 }
 
 func (a *App) closeOverview() {
@@ -83,6 +85,7 @@ func (a *App) closeOverview() {
 	a.overview.entries = nil
 	a.focusTerminal()
 	a.reportView()
+	a.syncUI()
 }
 
 func (a *App) dropOverviewTerm(id string) {
@@ -184,6 +187,7 @@ func (a *App) ensureOverviewTerm(paneID string) *overviewEntry {
 			a.update(func() {
 				if a.overview.entries[paneID] == entry {
 					entry.err = err.Error()
+					bumpSig(a.signals().overviewRev)
 				}
 			})
 			return
@@ -199,6 +203,7 @@ func (a *App) ensureOverviewTerm(paneID string) *overviewEntry {
 				stream.Close()
 				if a.overview.entries[paneID] == entry {
 					entry.err = err.Error()
+					bumpSig(a.signals().overviewRev)
 				}
 				return
 			}
@@ -208,6 +213,7 @@ func (a *App) ensureOverviewTerm(paneID string) *overviewEntry {
 			entry.term = term
 			entry.stream = stream
 			entry.passive = ps
+			bumpSig(a.signals().overviewRev)
 		})
 	}()
 	return entry
@@ -338,7 +344,7 @@ func (a *App) overviewItems() []overviewItem {
 	return items
 }
 
-func (a *App) overviewTermBackground(pal *palette) ui.Color {
+func (a *App) overviewTermBackground(pal *palette) style.Color {
 	light, dark := a.termThemes()
 	if pal.dark && dark != nil && dark.Background.A > 0 {
 		return dark.Background
@@ -349,119 +355,143 @@ func (a *App) overviewTermBackground(pal *palette) ui.Color {
 	return pal.card
 }
 
-func (a *App) overviewView(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
+func (a *App) overviewView() {
 	a.pruneOverviewTerms()
-	items := a.overviewItems()
-	availW := a.side.rowW
-	if availW <= 0 {
-		availW = 960
-	}
-	cols := overviewColumns(availW)
-	termBg := a.overviewTermBackground(pal)
-	cellH := overviewCellHeight(a.overviewTermFont())
-
-	root := ui.Column(c.Key("overview")).Grow(1).MinHeight(0).Padding(4, 14, 8, 12).Gap(10)
+	root := ui.Column().Key("overview").Style(style.Grow(1), style.MinHeight(0), style.Padding(4, 14, 8, 12), style.Gap(10))
 	root.Children(func() {
-		leftPad := float32(4)
-		if shown < 0.5 {
-			leftPad = max(a.chrome.headerPad, 76)
-		}
-		hdr := ui.Row(c.Key("overview-header")).Height(54).Shrink(0).AlignItems(ui.Center).
-			Padding(0, 4, 0, leftPad).Gap(12).DragWindow()
+		hdr := ui.Row().Key("overview-header").Style(
+			style.Height(54), style.NoShrink(true), style.Align(style.Center), style.Gap(12),
+			style.Dynamic(func() style.Attr {
+				ch := a.liveChrome()
+				leftPad := float32(4)
+				if ch.shown < 0.5 {
+					leftPad = max(ch.headerPad, 76)
+				}
+				return style.Padding(0, 4, 0, leftPad)
+			}),
+		).DragWindow()
 		hdr.Children(func() {
-			if shown < 0.5 {
-				ui.Row(c).Absolute().Left(a.chrome.buttonsLeft(bar)).Top(0).Bottom(0).AlignItems(ui.Center).Gap(2).Opacity(1 - 2*shown).Children(func() {
-					iconButton(c, "show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
-					iconButton(c, "new-session-2", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() { a.newSession("") })
+			c := ui.Current()
+			ui.Show(func() bool { return a.liveChrome().shown < 0.5 }, func() {
+				ui.Row().Style(
+					style.Position(style.Absolute),
+					style.Left(func() float32 { ch := a.liveChrome(); return ch.buttonsLeft(c.TitleBar().Get()) }),
+					style.Top(0), style.Bottom(0), style.Align(style.Center), style.Gap(2),
+					style.Opacity(func() float32 { return max(1-2*a.liveChrome().shown, 0) }),
+				).Children(func() {
+					pal := a.palette()
+					iconButton("show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
+					iconButton("new-session-2", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() { a.newSession("") })
 				})
-			}
-			ui.Column(c).MinWidth(0).Shrink(1).Gap(3).Children(func() {
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locales.OverviewTitle()).FontSize(20).FontWeight(700).TextColor(pal.text).SingleLine()
-					ui.Text(c, locales.OverviewActiveCount(len(items))).FontSize(11.5).FontWeight(550).FontFeatures("tnum").
-						TextColor(pal.textMuted).Padding(3, 9).Radius(6).Background(pal.chip).SingleLine().Shrink(0)
-				})
-				ui.Text(c, locales.OverviewSubtitle()).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0)
 			})
-			ui.Spacer(c)
-			ret := ui.ButtonBase(c.Key("overview-return")).Height(30).Padding(0, 10).Gap(7).Radius(8).
-				AlignItems(ui.Center).Shrink(0).Background(pal.sideCard).
-				Label(locales.OverviewReturn())
-			if ret.Hovered() {
-				ret.Background(pal.rowHover)
-			}
-			if ret.Pressed() {
-				ret.Opacity(0.85)
-			}
+			ui.Column().Style(style.MinWidth(0), style.Shrink(1), style.Gap(3)).Children(func() {
+				ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+					ui.Text(locales.OverviewTitle()).Style(style.FontSize(20), style.FontWeight(700), style.TextColor(func() style.Color { return a.palette().text }), style.SingleLine(true))
+					ui.Text(func() string {
+						_ = a.signals().overviewRev.Get()
+						return locales.OverviewActiveCount(len(a.overviewItems()))
+					}).Style(
+						style.FontSize(11.5), style.FontWeight(550), style.FontFeatures("tnum"),
+						style.TextColor(func() style.Color { return a.palette().textMuted }),
+						style.Padding(3, 9), style.Radius(6),
+						style.Background(func() style.Color { return a.palette().chip }),
+						style.SingleLine(true), style.NoShrink(true),
+					)
+				})
+				ui.Text(locales.OverviewSubtitle()).Style(style.FontSize(12), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			})
+			ui.Spacer()
+			ret := ui.ButtonBase().Key("overview-return").Style(
+				style.Height(30), style.Padding(0, 10), style.Gap(7), style.Radius(8), style.Align(style.Center), style.NoShrink(true),
+				style.Background(func() style.Color { return a.palette().sideCard }),
+				style.Hover(style.Background(a.palette().rowHover)),
+				style.Pressed(style.Opacity(0.85)),
+			).Label(locales.OverviewReturn())
 			ret.Children(func() {
-				ui.Text(c, locales.OverviewReturn()).FontSize(12).FontWeight(500).TextColor(pal.text).SingleLine()
-				kbd(c, pal, "Esc")
+				pal := a.palette()
+				ui.Text(locales.OverviewReturn()).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(func() style.Color { return a.palette().text }), style.SingleLine(true))
+				kbd(pal, "Esc")
 			})
-			if ret.Clicked() {
-				a.defer_(func() { a.closeOverview() })
-			}
-			a.controlsRoom(c, 0)
+			ret.OnClick(func() {
+				a.closeOverview()
+			})
+			a.controlsRoom(0)
 		})
 
-		if len(items) == 0 {
-			ui.Column(c).Grow(1).Center().Gap(12).Padding(24).Children(func() {
-				ui.Box(c).Size(44, 44).Radius(12).Center().Background(pal.chip).TextColor(pal.textMuted).Children(func() {
-					ui.Icon(c, terminalIcon).Size(22, 22)
+		ui.DynamicOn(func() string {
+			_ = a.signals().overviewRev.Get()
+			_ = a.signals().themeRev.Get()
+			a.pruneOverviewTerms()
+			items := a.overviewItems()
+			if len(items) == 0 {
+				return "empty"
+			}
+			availW := a.signals().rightWidth.Get()
+			_ = availW
+			w := a.side.rowW
+			if w <= 0 {
+				w = 960
+			}
+			cols := overviewColumns(w)
+			var b strings.Builder
+			b.WriteString(itoa(cols))
+			for _, item := range items {
+				b.WriteByte('|')
+				b.WriteString(item.session.ID)
+				p := a.overviewItemPane(item.session)
+				b.WriteByte(':')
+				b.WriteString(p.ID)
+				if p.Browser() {
+					b.WriteString(":web")
+				} else if e := a.overview.entries[p.ID]; e != nil {
+					if e.term != nil {
+						b.WriteString(":term")
+					} else if e.err != "" {
+						b.WriteString(":err")
+					}
+				}
+			}
+			return b.String()
+		}, func(key string) {
+			pal := a.palette()
+			if key == "empty" {
+				ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(24)).Children(func() {
+					ui.Box().Style(
+						style.Width(44), style.Height(44), style.Radius(12), style.Align(style.Center), style.Justify(style.Center),
+						style.Background(func() style.Color { return a.palette().chip }),
+						style.TextColor(func() style.Color { return a.palette().textMuted }),
+					).Children(func() {
+						ui.Icon(terminalIcon).Style(style.Width(22), style.Height(22))
+					})
+					ui.Text(locales.OverviewEmpty()).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(func() style.Color { return a.palette().textMuted }))
+					button("overview-new", locales.ActionNewSession(), a.keys("session.new"), true, pal, func() {
+						a.newSession("")
+					})
 				})
-				ui.Text(c, locales.OverviewEmpty()).FontSize(15).FontWeight(600).TextColor(pal.textMuted)
-				if button(c, "overview-new", locales.ActionNewSession(), a.keys("session.new"), true, pal) {
-					a.newSession("")
-				}
-			})
-			return
-		}
-
-		scroll := ui.Scroll(c.Key("overview-scroll")).Grow(1).MinHeight(0).Padding(2, 4, 16, 4)
-		scroll.Children(func() {
-			grid := ui.Grid(c.Key("overview-grid")).Columns(cols).Gap(12)
-			grid.Children(func() {
-				for _, item := range items {
-					a.overviewCard(c, pal, item, termBg, cellH)
-				}
+				return
+			}
+			items := a.overviewItems()
+			availW := a.side.rowW
+			if availW <= 0 {
+				availW = 960
+			}
+			cols := overviewColumns(availW)
+			termBg := a.overviewTermBackground(pal)
+			cellH := overviewCellHeight(a.overviewTermFont())
+			scroll := ui.ScrollView().Key("overview-scroll").Style(style.Grow(1), style.MinHeight(0), style.Padding(2, 4, 16, 4))
+			scroll.Children(func() {
+				grid := ui.Box().Key("overview-grid").Style(style.Columns(style.Repeat(cols, style.Fr(1))), style.Gap(12))
+				grid.Children(func() {
+					for _, item := range items {
+						a.overviewCard(pal, item, termBg, cellH)
+					}
+				})
 			})
 		})
 	})
 }
 
-func (a *App) overviewCard(c *ui.Context, pal *palette, item overviewItem, termBg ui.Color, cellH float32) {
-	s := item.session
-	title := a.sessionTitle(s)
-	selected := s.ID == a.selected
-
-	cardBg := pal.sideCard
-	if !pal.dark {
-		cardBg = pal.paneBg
-	}
-	card := ui.ButtonBase(c.Key("ov-card-"+s.ID)).Column().AlignItems(ui.Stretch).
-		Padding(10, 12, 9, 12).Gap(8).Radius(radLG).MinWidth(0).
-		Cursor(ui.CursorPointer).Background(cardBg).Label(title)
-
-	hovered := card.Hovered()
-	switch {
-	case selected:
-		card.Border(0.5, pal.accent.Alpha(0.55))
-	case hovered:
-		hoverBorder := pal.text.Alpha(0.12)
-		if !pal.dark {
-			hoverBorder = pal.accent.Alpha(0.28)
-		}
-		card.Border(0.5, hoverBorder)
-	default:
-		sideCardSurface(card, pal, false)
-	}
-	if card.Pressed() {
-		card.Opacity(0.92)
-	}
-	if card.Clicked() {
-		id := s.ID
-		a.defer_(func() { a.selectSession(id) })
-	}
-
+func (a *App) overviewItemPane(s *proto.Session) *proto.Pane {
 	paneID := a.focusOf(s)
 	p := s.PaneByID(paneID)
 	if p == nil {
@@ -470,45 +500,95 @@ func (a *App) overviewCard(c *ui.Context, pal *palette, item overviewItem, termB
 	if p == nil {
 		p = &s.Pane
 	}
+	return p
+}
 
+func (a *App) overviewCard(pal *palette, item overviewItem, termBg style.Color, cellH float32) {
+	s := item.session
+	sid := s.ID
+	hovered := ui.NewSignal(false)
+
+	card := ui.ButtonBase().Key("ov-card-"+sid).Style(
+		style.Direction(style.Vertical), style.Align(style.Stretch), style.Padding(10, 12, 9, 12), style.Gap(8), style.Radius(radLG), style.MinWidth(0), style.Cursor(style.CursorPointer),
+		style.Background(func() style.Color {
+			p := a.palette()
+			if !p.dark {
+				return p.paneBg
+			}
+			return p.sideCard
+		}),
+		style.BorderWidth(0.5),
+		style.BorderColor(func() style.Color {
+			p := a.palette()
+			if a.signals().selected.Get() == sid {
+				return p.accent.Alpha(0.55)
+			}
+			if hovered.Get() {
+				if !p.dark {
+					return p.accent.Alpha(0.28)
+				}
+				return p.text.Alpha(0.12)
+			}
+			if !p.dark {
+				return p.divider
+			}
+			return p.text.Alpha(0.08)
+		}),
+		style.Pressed(style.Opacity(0.92)),
+	).Label(a.sessionTitle(s))
+	card.OnHover(hovered.Set)
+	card.OnClick(func() {
+		a.selectSession(sid)
+		a.syncUI()
+	})
+
+	p := a.overviewItemPane(s)
+	title := a.sessionTitle(s)
 	tag := item.project
 	if item.branch != "" {
 		tag += " · " + item.branch
 	}
-	tagFg := pal.accent
-	if pal.dark {
-		tagFg = pal.accent.Mix(pal.text, 0.35)
-	}
 
 	card.Children(func() {
 		// Card header: program icon, session title, status dot, split badge, project·branch tag.
-		ui.Row(c).Height(22).Gap(6).AlignItems(ui.Center).Children(func() {
-			col := programColor(pal, &s.Pane)
-			if s.Process == "" && !s.Browser() && s.Status != proto.Exited {
-				col = pal.accent
+		ui.Dynamic(func() {
+			_ = a.signals().overviewRev.Get()
+			_ = a.signals().themeRev.Get()
+			cp := a.palette()
+			cur := a.session(sid)
+			if cur == nil {
+				cur = s
 			}
-			renderProgramIcon(c, &s.Pane, 14, col, false)
-			ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-			ui.Spacer(c)
-			switch {
-			case s.Status == proto.Working:
-				workingDots(c, pal, 9)
-			case s.Status == proto.Waiting:
-				statusPulseDot(c, pal.attention, 8)
-			case s.Status == proto.Failed:
-				ui.Box(c).Size(6, 6).Radius(3).Background(pal.danger).Shrink(0)
-			case s.Unread || (s.Status == proto.Idle && s.Pane.Agent != ""):
-				ui.Box(c).Size(6, 6).Radius(3).Background(pal.success).Shrink(0)
+			curTitle := a.sessionTitle(cur)
+			tagFg := cp.accent
+			if cp.dark {
+				tagFg = cp.accent.Mix(cp.text, 0.35)
 			}
-			if len(s.Panes) > 1 {
-				ui.Text(c, locales.OverviewPanesBadge(len(s.Panes))).FontSize(10.5).FontWeight(500).
-					TextColor(pal.textMuted).Padding(2, 6).Radius(5).Background(pal.chip).SingleLine().Shrink(0)
-			}
-			if tag != "" {
-				ui.Text(c, tag).FontSize(10.5).FontWeight(550).TextColor(tagFg).
-					Padding(2, 7).Radius(5).Background(pal.accent.Alpha(0.14)).
-					SingleLine().Ellipsis("…").MaxWidth(112).Shrink(0)
-			}
+			ui.Row().Style(style.Height(22), style.Gap(6), style.Align(style.Center)).Children(func() {
+				col := programColor(cp, &cur.Pane)
+				if cur.Process == "" && !cur.Browser() && cur.Status != proto.Exited {
+					col = cp.accent
+				}
+				renderProgramIcon(&cur.Pane, 14, col, false)
+				ui.Text(curTitle).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(cp.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+				ui.Spacer()
+				switch {
+				case cur.Status == proto.Working:
+					workingDots(cp, 9)
+				case cur.Status == proto.Waiting:
+					statusPulseDot(cp.attention, 8)
+				case cur.Status == proto.Failed:
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(cp.danger), style.NoShrink(true))
+				case cur.Unread || (cur.Status == proto.Idle && cur.Pane.Agent != ""):
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(cp.success), style.NoShrink(true))
+				}
+				if len(cur.Panes) > 1 {
+					ui.Text(locales.OverviewPanesBadge(len(cur.Panes))).Style(style.FontSize(10.5), style.FontWeight(500), style.TextColor(cp.textMuted), style.Padding(2, 6), style.Radius(5), style.Background(cp.chip), style.SingleLine(true), style.NoShrink(true))
+				}
+				if tag != "" {
+					ui.Text(tag).Style(style.FontSize(10.5), style.FontWeight(550), style.TextColor(tagFg), style.Padding(2, 7), style.Radius(5), style.Background(cp.accent.Alpha(0.14)), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(112), style.NoShrink(true))
+				}
+			})
 		})
 
 		// Card body: live colored terminal snapshot (bottom-aligned, zero PTY reflow).
@@ -518,8 +598,19 @@ func (a *App) overviewCard(c *ui.Context, pal *palette, item overviewItem, termB
 		if pal.dark {
 			previewBg = termBg.Alpha(0.68)
 		}
-		preview := ui.Box(c.Key("ov-preview-"+p.ID)).Height(previewH).Radius(8).Clip().
-			Background(previewBg).Border(0.5, pal.divider)
+		preview := ui.Box().Key("ov-preview-"+p.ID).Style(
+			style.Height(previewH), style.Radius(8), style.Overflow(style.Clip),
+			style.Background(func() style.Color {
+				cp := a.palette()
+				tb := a.overviewTermBackground(cp)
+				if cp.dark {
+					return tb.Alpha(0.68)
+				}
+				return tb.Alpha(0.76)
+			}),
+			style.BorderWidth(0.5),
+			style.BorderColor(func() style.Color { return a.palette().divider }),
+		)
 		preview.Children(func() {
 			if p.Browser() {
 				label := p.Title
@@ -529,9 +620,9 @@ func (a *App) overviewCard(c *ui.Context, pal *palette, item overviewItem, termB
 				if label == "" {
 					label = "Browser"
 				}
-				ui.Column(c).Fill().Center().Gap(6).Padding(12).Children(func() {
-					ui.Icon(c, globeIcon).Size(20, 20).TextColor(pal.textMuted)
-					ui.Text(c, label).FontSize(11.5).TextColor(pal.textMuted).SingleLine().Ellipsis("…")
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.Padding(12)).Children(func() {
+					ui.Icon(globeIcon).Style(style.Width(20), style.Height(20), style.TextColor(func() style.Color { return a.palette().textMuted }))
+					ui.Text(label).Style(style.FontSize(11.5), style.TextColor(func() style.Color { return a.palette().textMuted }), style.SingleLine(true), style.Ellipsis("…"))
 				})
 				return
 			}
@@ -539,17 +630,23 @@ func (a *App) overviewCard(c *ui.Context, pal *palette, item overviewItem, termB
 			switch {
 			case entry != nil && entry.term != nil:
 				_, rows := entry.term.Size()
-				used := entry.contentRows()
 				visibleRows := max(int((previewH-2*padY)/cellH), 1)
-				shiftRows := max(used-visibleRows, 0)
-				shiftY := float32(shiftRows) * cellH
 				fullH := max(previewH, float32(rows)*cellH+2*padY)
-				terminal.View(c.Key("ov-term-"+p.ID), entry.term).
-					Absolute().Left(0).Right(0).Top(-shiftY).Height(fullH).
+				terminal.View(entry.term).Key("ov-term-"+p.ID).
+					Style(
+						style.Position(style.Absolute), style.Left(0), style.Right(0),
+						style.Top(func() float32 {
+							_ = a.signals().overviewRev.Get()
+							used := entry.contentRows()
+							shiftRows := max(used-visibleRows, 0)
+							return -float32(shiftRows) * cellH
+						}),
+						style.Height(fullH),
+					).
 					IgnoreInput(true).AccessHidden(true)
 			case entry != nil && entry.err != "":
-				ui.Column(c).Fill().Center().Padding(12).Children(func() {
-					ui.Text(c, entry.err).FontSize(11).TextColor(pal.textFaint).SingleLine().Ellipsis("…")
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(12)).Children(func() {
+					ui.Text(entry.err).Style(style.FontSize(11), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true), style.Ellipsis("…"))
 				})
 			default:
 				h := a.hostOf(s.ID)
@@ -557,26 +654,36 @@ func (a *App) overviewCard(c *ui.Context, pal *palette, item overviewItem, termB
 				if line == "" {
 					line = locales.OverviewConnecting()
 				}
-				ui.Column(c).Fill().Justify(ui.End).Padding(10).Gap(4).Children(func() {
-					ui.Text(c, line).Font("monospace").FontSize(11).TextColor(pal.textFaint).SingleLine().Ellipsis("…")
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End), style.Padding(10), style.Gap(4)).Children(func() {
+					ui.Text(line).Style(style.Font("monospace"), style.FontSize(11), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true), style.Ellipsis("…"))
 				})
 			}
 		})
+		_ = title
+		_ = previewBg
 
 		// Card footer: foreground program + "Open ↵" hint.
-		ui.Row(c).Height(18).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(style.Height(18), style.Gap(6), style.Align(style.Center)).Children(func() {
 			footIcon := terminalIcon
 			if p.Browser() {
 				footIcon = globeIcon
 			}
-			ui.Icon(c, footIcon).Size(11, 11).TextColor(pal.textFaint).Shrink(0)
-			ui.Text(c, sidebarProgram(&s.Pane)).FontSize(11).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-			ui.Spacer(c)
-			enterCol := pal.textFaint
-			if hovered {
-				enterCol = pal.text
-			}
-			ui.Text(c, locales.OverviewEnter()).FontSize(11).FontWeight(500).TextColor(enterCol).SingleLine().Shrink(0)
+			ui.Icon(footIcon).Style(style.Width(11), style.Height(11), style.TextColor(func() style.Color { return a.palette().textFaint }), style.NoShrink(true))
+			ui.Text(func() string {
+				_ = a.signals().overviewRev.Get()
+				if cur := a.session(sid); cur != nil {
+					return sidebarProgram(&cur.Pane)
+				}
+				return sidebarProgram(&s.Pane)
+			}).Style(style.FontSize(11), style.TextColor(func() style.Color { return a.palette().textMuted }), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+			ui.Spacer()
+			ui.Text(locales.OverviewEnter()).Style(style.FontSize(11), style.FontWeight(500), style.TextColor(func() style.Color {
+				cp := a.palette()
+				if hovered.Get() {
+					return cp.text
+				}
+				return cp.textFaint
+			}), style.SingleLine(true), style.NoShrink(true))
 		})
 	})
 }

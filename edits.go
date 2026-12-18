@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -207,6 +208,7 @@ func (a *App) askOverwrite(t editTarget, done func(ok bool)) {
 		},
 		altDestroy: true,
 	}
+	a.syncDialogs()
 }
 
 // discard drops a text's edits, for its file as it is now.
@@ -241,31 +243,63 @@ func (a *App) askToSave(ts []editTarget, then func()) {
 		},
 		altDestroy: true,
 	}
+	a.syncDialogs()
 }
 
 // closeButton closes the viewer: a dot while it has edits to save, as an
 // editor's tab shows, the cross as the pointer comes over it.
-func closeButton(c *ui.Context, pal *palette, label string, dirty bool, fn func()) {
-	if dirty {
-		label = locales.ViewerUnsaved() + " — " + label
-	}
-	b := ui.ButtonBase(c.Key("close-side")).Size(28, 26).Radius(6).Center().TextColor(pal.textMuted).Label(label).Tooltip(label)
-	hovered := b.Hovered() || b.Pressed()
-	if b.Pressed() {
-		b.Background(pal.rowHover.Alpha(0.12))
-	} else if hovered {
-		b.Background(pal.rowHover).TextColor(pal.text)
-	}
-	b.Children(func() {
-		if dirty && !hovered {
-			ui.Box(c).Size(8, 8).Radius(4).Background(pal.textMuted)
-			return
+func closeButton(pal *palette, label string, dirty func() bool, fn func()) {
+	hovered := ui.NewSignal(false)
+	pressed := ui.NewSignal(false)
+	tipFn := func() string {
+		if dirty != nil && dirty() {
+			return locales.ViewerUnsaved() + " — " + label
 		}
-		ui.Icon(c, closeIcon).Size(16, 16)
-	})
-	if b.Clicked() {
-		fn()
+		return label
 	}
+	b := ui.ButtonBase().Key("close-side").Style(
+		style.Width(28), style.Height(26), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(func() style.Color {
+			p := paletteFor()
+			if pressed.Get() {
+				return p.rowHover.Alpha(0.12)
+			}
+			if hovered.Get() {
+				return p.rowHover
+			}
+			return style.Transparent
+		}),
+		style.TextColor(func() style.Color {
+			p := paletteFor()
+			if hovered.Get() && !pressed.Get() {
+				return p.text
+			}
+			return p.textMuted
+		}),
+	).Label(tipFn).Tooltip(tipFn)
+	b.OnHover(hovered.Set)
+	b.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				pressed.Set(true)
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			pressed.Set(false)
+		}
+	})
+	b.Children(func() {
+		ui.DynamicOn(func() bool {
+			return dirty != nil && dirty() && !hovered.Get() && !pressed.Get()
+		}, func(showDot bool) {
+			if showDot {
+				ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(func() style.Color { return paletteFor().textMuted }))
+				return
+			}
+			ui.Icon(closeIcon).Style(style.Width(16), style.Height(16))
+		})
+	})
+	b.OnClick(fn)
 }
 
 // bufferText is a buffer's text as its file has it, its line endings too.

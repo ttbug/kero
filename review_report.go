@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"kero/internal/proto"
 	"kero/locales"
@@ -40,60 +41,98 @@ func reviewIssueStatus(status string) string {
 	}
 }
 
-func (a *App) reviewReportView(c *ui.Context, pal *palette) {
-	r := &a.reviewPreview
-	if !r.open {
-		return
-	}
-	s := a.session(r.sid)
-	if s == nil || s.Review == nil || a.selected != r.sid {
-		r.open = false
-		return
-	}
-	current := s.Review.PlanDoc == r.plan.Path && !s.Review.SentBack
-	ui.DialogBase(c.Key("review-report"), &r.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(pal.overlay)
-		floating(panel.Width(580).Padding(20).Gap(12).Radius(radXL), pal).Label(locales.ReviewPlanChip())
-		ui.Text(c, locales.ReviewPlanChip()).FontSize(16).FontWeight(650).TextColor(pal.text)
-		ui.Scroll(c.Key("findings")).MaxHeight(350).Children(func() {
-			ui.Column(c).Gap(9).Padding(0, 8, 0, 0).Children(func() {
-				if r.plan.Verdict != "" {
-					ui.Text(c, r.plan.Verdict).FontSize(13).TextColor(pal.text).LineHeight(1.45)
-				}
-				for i, item := range r.plan.Issues {
-					ui.Column(c.Key(item.ID)).Gap(5).Background(pal.chip).Radius(8).Padding(12).Children(func() {
-						ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Checkbox(c.Key("include"), &r.checked[i], item.ID+"  "+item.Title).Grow(1).MinWidth(0).Disabled(!current || item.Status == "fixed")
-							ui.Text(c, reviewIssueStatus(item.Status)).FontSize(12).TextColor(pal.textMuted).Shrink(0)
-						})
-						if item.Detail != "" {
-							ui.Text(c, item.Detail).FontSize(12.5).TextColor(pal.textMuted).LineHeight(1.5)
-						}
-					})
-				}
-			})
-		})
-		hint := locales.ReviewSelectionHint()
-		if len(r.plan.Issues) == 0 {
-			hint = locales.ReviewNoIssues()
-		} else if s.Review.SentBack {
-			hint = locales.ReviewDelivered()
+func (a *App) reviewReportView() {
+	sig := a.signals()
+	ui.Watch(sig.reviewReportOpen.Get, func(open, prev bool) {
+		if prev && !open {
+			a.reviewPreview.open = false
 		}
-		ui.Text(c, hint).FontSize(12).TextColor(pal.textMuted)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if button(c, "full", locales.ReviewFull(), "", false, pal) {
-				a.openReviewDoc(s, r.pane, r.plan.Path)
+	})
+	ui.DialogBase(sig.reviewReportOpen, func(backdrop, panel ui.Element) {
+		pal := a.palette()
+		backdrop.Style(style.Background(func() style.Color { return a.palette().overlay }))
+		floating(panel.Style(style.Width(580), style.Padding(20), style.Gap(12), style.Radius(radXL)), pal).Label(locales.ReviewPlanChip())
+		ui.Dynamic(func() {
+			_ = sig.reviewReportRev.Get()
+			_ = sig.reviewRev.Get()
+			_ = sig.themeRev.Get()
+			r := &a.reviewPreview
+			if !r.open {
+				return
 			}
-			ui.Box(c).Grow(1)
-			if button(c, "close", locales.CommonClose(), "", false, pal) {
-				r.open = false
-			}
-			count := len(r.ids())
-			ui.Row(c).Disabled(!current || count == 0).Children(func() {
-				if button(c, "selected", locales.ReviewSendSelected()+" ("+itoa(count)+")", "", true, pal) {
+			s := a.session(r.sid)
+			if s == nil || s.Review == nil || a.selected != r.sid {
+				ui.Current().After(0, func() {
 					r.open = false
-					a.sendReviewBack(s, false)
-				}
+					sig.reviewReportOpen.Set(false)
+				})
+				return
+			}
+			p := a.palette()
+			current := s.Review.PlanDoc == r.plan.Path && !s.Review.SentBack
+			countSig := ui.NewSignal(len(r.ids()))
+			closeFn := func() {
+				r.open = false
+				sig.reviewReportOpen.Set(false)
+				a.syncDialogs()
+			}
+			ui.Text(locales.ReviewPlanChip()).Style(style.FontSize(16), style.FontWeight(650), style.TextColor(p.text))
+			ui.ScrollView().Key("findings").Style(style.MaxHeight(350)).Children(func() {
+				ui.Column().Style(style.Gap(9), style.Padding(0, 8, 0, 0)).Children(func() {
+					if r.plan.Verdict != "" {
+						ui.Text(r.plan.Verdict).Style(style.FontSize(13), style.TextColor(p.text), style.LineHeight(1.45))
+					}
+					for i, item := range r.plan.Issues {
+						idx := i
+						chk := false
+						if idx < len(r.checked) {
+							chk = r.checked[idx]
+						}
+						chkSig := ui.NewSignal(chk)
+						ui.Column().Key(item.ID).Style(style.Gap(5), style.Background(p.chip), style.Radius(8), style.Padding(12)).Children(func() {
+							ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+								cb := ui.Checkbox(chkSig, item.ID+"  "+item.Title).Key("include").Style(style.Grow(1), style.MinWidth(0)).Disabled(!current || item.Status == "fixed")
+								cb.OnChange(func() {
+									if idx < len(r.checked) {
+										r.checked[idx] = chkSig.Get()
+										countSig.Set(len(r.ids()))
+										bumpSig(sig.reviewRev)
+									}
+								})
+								ui.Text(reviewIssueStatus(item.Status)).Style(style.FontSize(12), style.TextColor(p.textMuted), style.NoShrink(true))
+							})
+							if item.Detail != "" {
+								ui.Text(item.Detail).Style(style.FontSize(12.5), style.TextColor(p.textMuted), style.LineHeight(1.5))
+							}
+						})
+					}
+				})
+			})
+			hint := locales.ReviewSelectionHint()
+			if len(r.plan.Issues) == 0 {
+				hint = locales.ReviewNoIssues()
+			} else if s.Review.SentBack {
+				hint = locales.ReviewDelivered()
+			}
+			ui.Text(hint).Style(style.FontSize(12), style.TextColor(p.textMuted))
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				button("full", locales.ReviewFull(), "", false, p, func() {
+					a.openReviewDoc(s, r.pane, r.plan.Path)
+					a.syncUI()
+				})
+				ui.Box().Style(style.Grow(1))
+				button("close", locales.CommonClose(), "", false, p, closeFn)
+				ui.Row().Disabled(func() bool { return !current || countSig.Get() == 0 }).Children(func() {
+					ui.Dynamic(func() {
+						cnt := countSig.Get()
+						button("selected", locales.ReviewSendSelected()+" ("+itoa(cnt)+")", "", true, p, func() {
+							r.open = false
+							sig.reviewReportOpen.Set(false)
+							a.sendReviewBack(s, false)
+							a.syncUI()
+						})
+					})
+				})
 			})
 		})
 	})

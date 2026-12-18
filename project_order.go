@@ -3,6 +3,7 @@ package main
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -53,6 +54,7 @@ func (a *App) moveProject(id string, index int) {
 	}
 	a.st.Projects = reorderProjects(a.st.Projects, id, index, func(p proto.Project) bool { return a.hostOf(p.ID) == h })
 	a.call(id, "project.move", proto.MoveProjectParams{ID: id, Index: index}, nil)
+	a.syncSidebar()
 }
 
 // reorderProjects moves the project id to index among the projects mine
@@ -94,7 +96,7 @@ func insertionIndex(from, place int) int {
 // its host: over it, the place the project would go to is before the group
 // or after it, by which half of the group the pointer is in; let go, it
 // moves there.
-func (a *App) projectTarget(grp ui.Element, g group, at int) {
+func (a *App) projectTarget(grp ui.Element, g group, moveAt *ui.Signal[int]) {
 	if g.project.ID == "" {
 		return
 	}
@@ -103,26 +105,52 @@ func (a *App) projectTarget(grp ui.Element, g group, at int) {
 	if here < 0 {
 		return
 	}
-	if d, over := ui.DragOver[projectDrag](grp); over && d.host == g.host {
-		if _, y, in := grp.PointerPosition(); in {
-			place := here
-			if y > grp.Bounds().H/2 {
-				place++
-			}
-			from := slices.Index(ids, d.id)
-			// Where it is already shows nothing.
-			if from >= 0 && place != from && place != from+1 {
-				a.projMove.at = place
-			}
+	updatePlace := func(d projectDrag, y float32) {
+		if d.host != g.host {
+			return
+		}
+		place := here
+		if b := grp.Bounds(); y > b.Y+b.H/2 {
+			place++
+		}
+		from := slices.Index(ids, d.id)
+		if from >= 0 && place != from && place != from+1 {
+			a.projMove.at = place
+			moveAt.Set(place)
+		} else if a.projMove.at != -1 {
+			a.projMove.at = -1
+			moveAt.Set(-1)
 		}
 	}
-	if d, ok := ui.Drop[projectDrag](grp); ok && d.host == g.host && at >= 0 {
+	grp.OnDragOver(func(d projectDrag, over bool) {
+		if d.host != g.host {
+			return
+		}
+		if !over {
+			a.projMove.at = -1
+			moveAt.Set(-1)
+		}
+	})
+	grp.OnDragMove(func(d projectDrag, at ui.Point) {
+		updatePlace(d, at.Y)
+	})
+	grp.OnDrop(func(d projectDrag, at ui.Point) {
+		if d.host != g.host {
+			return
+		}
+		updatePlace(d, at.Y)
+		place := a.projMove.at
+		a.projMove = projectMove{at: -1}
+		moveAt.Set(-1)
+		if place < 0 {
+			return
+		}
 		from := slices.Index(ids, d.id)
 		if from >= 0 {
-			id, to := d.id, insertionIndex(from, at)
-			a.defer_(func() { a.moveProject(id, to) })
+			id, to := d.id, insertionIndex(from, place)
+			a.moveProject(id, to)
 		}
-	}
+	})
 }
 
 // projectMenu adds the project's menu its moves among its host's projects.
@@ -135,43 +163,45 @@ func (a *App) projectMenu(m *ui.Menu, g group) {
 	}
 	last := len(ids) - 1
 	m.Submenu(locales.SidebarMove(), func(m *ui.Menu) {
-		if m.Item(locales.SidebarMoveUp()).Disabled(i == 0).Chosen() {
+		m.Item(locales.SidebarMoveUp()).Disabled(i == 0).OnClick(func() {
 			a.moveProject(id, i-1)
-		}
-		if m.Item(locales.SidebarMoveDown()).Disabled(i == last).Chosen() {
+		})
+		m.Item(locales.SidebarMoveDown()).Disabled(i == last).OnClick(func() {
 			a.moveProject(id, i+1)
-		}
+		})
 		m.Separator()
-		if m.Item(locales.SidebarMoveToTop()).Disabled(i == 0).Chosen() {
+		m.Item(locales.SidebarMoveToTop()).Disabled(i == 0).OnClick(func() {
 			a.moveProject(id, 0)
-		}
-		if m.Item(locales.SidebarMoveToBottom()).Disabled(i == last).Chosen() {
+		})
+		m.Item(locales.SidebarMoveToBottom()).Disabled(i == last).OnClick(func() {
 			a.moveProject(id, last)
-		}
+		})
 	})
 }
 
 // insertionLine shows, in a group of the host whose project is dragged,
 // the place the project would go to: a line in the gap above the group, or
 // below the host's last.
-func (a *App) insertionLine(c *ui.Context, pal *palette, g group, gi, at int) {
+func (a *App) insertionLine(pal *palette, g group, gi int, moveAt *ui.Signal[int]) {
 	ids := a.hostProjects(g.host)
 	here := slices.Index(ids, g.project.ID)
 	if here < 0 {
 		return
 	}
-	line := func() ui.Element {
-		return ui.Box(c.Key("insertion")).Absolute().Left(4).Right(4).Height(2).Radius(1).PassThrough().Background(pal.accent)
+	top := float32(10)
+	if gi == 0 {
+		top = 4
 	}
-	switch {
-	case at == here:
-		// In the middle of the margin above the card.
-		top := float32(10)
-		if gi == 0 {
-			top = 4
+	ui.Show(func() bool {
+		at := moveAt.Get()
+		return at == here || (at == len(ids) && here == len(ids)-1)
+	}, func() {
+		pos := s.Top(top/2 - 1)
+		if moveAt.Peek() == len(ids) && here == len(ids)-1 {
+			pos = s.Bottom(-6)
 		}
-		line().Top(top/2 - 1)
-	case at == len(ids) && here == len(ids)-1:
-		line().Bottom(-6)
-	}
+		ui.Box().Key("insertion").Style(
+			s.Position(s.Absolute), s.Left(4), s.Right(4), s.Height(2), s.Radius(1), s.Background(pal.accent), pos,
+		).PassThrough(true)
+	})
 }

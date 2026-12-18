@@ -5,7 +5,7 @@ package atmosphere
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 // Preset identifies a visual atmosphere preset.
@@ -98,38 +98,38 @@ func (c Config) BackdropAlpha() float32 {
 
 // BaseColor returns the root background color for c, matching the preset's
 // primary backdrop tone so subpixel text and window resize stay seamless.
-func (c Config) BaseColor() ui.Color {
-	var col ui.Color
+func (c Config) BaseColor() style.Color {
+	var col style.Color
 	switch c.Preset {
 	case PresetRain:
 		if c.Dark {
-			col = ui.Hex("#111724")
+			col = style.Hex("#111724")
 		} else {
-			col = ui.Hex("#dce2ec")
+			col = style.Hex("#dce2ec")
 		}
 	case PresetSnow:
 		if c.Dark {
-			col = ui.Hex("#131a27")
+			col = style.Hex("#131a27")
 		} else {
-			col = ui.Hex("#e3eaf4")
+			col = style.Hex("#e3eaf4")
 		}
 	case PresetStarfall:
 		if c.Dark {
-			col = ui.Hex("#0a0c17")
+			col = style.Hex("#0a0c17")
 		} else {
-			col = ui.Hex("#dde2f0")
+			col = style.Hex("#dde2f0")
 		}
 	case PresetFirefly:
 		if c.Dark {
-			col = ui.Hex("#0d151c")
+			col = style.Hex("#0d151c")
 		} else {
-			col = ui.Hex("#e2ebe6")
+			col = style.Hex("#e2ebe6")
 		}
 	default:
 		if c.Dark {
-			col = ui.Hex("#141418")
+			col = style.Hex("#141418")
 		} else {
-			col = ui.Hex("#eceef4")
+			col = style.Hex("#eceef4")
 		}
 	}
 	return col.Alpha(c.BackdropAlpha())

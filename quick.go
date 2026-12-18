@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/actions"
@@ -31,13 +32,12 @@ const (
 	quickSlide  = 180 * time.Millisecond
 )
 
-// quickTerm is the quick terminal's state, on the main thread.
 type quickTerm struct {
 	win      *mygo.Window // the panel, made as it first shows
 	shown    bool         // shown, or sliding down
 	pane     string       // the pane its terminal shows
 	e        *termEntry   // that terminal, attached
-	ref      ui.Handle
+	ref      ui.Element
 	creating bool // its session is being made
 	err      string
 	// keys is the global shortcut registered, and asked what the settings
@@ -248,6 +248,7 @@ func (a *App) attachQuick() {
 	a.dropQuick()
 	e := &termEntry{started: time.Now()}
 	q.e, q.pane = e, p.ID
+	bumpSig(a.signals().quickRev)
 	id := p.ID
 	dialer := h.dialer()
 	go func() {
@@ -256,6 +257,7 @@ func (a *App) attachQuick() {
 			q.win.Update(func() {
 				if q.e == e {
 					e.err = err.Error()
+					bumpSig(a.signals().quickRev)
 				}
 			})
 			return
@@ -283,6 +285,7 @@ func (a *App) attachQuick() {
 				stream.Close()
 				if q.e == e {
 					e.err = err.Error()
+					bumpSig(a.signals().quickRev)
 				}
 				reg <- nil
 				return
@@ -291,6 +294,7 @@ func (a *App) attachQuick() {
 			stream.OnResized = term.Resize
 			close(g.ready)
 			e.term, e.stream = term, stream
+			bumpSig(a.signals().quickRev)
 			// It takes the panel's size, which another window may have
 			// given another.
 			go stream.Claim()
@@ -326,6 +330,7 @@ func (a *App) dropQuick() {
 		q.e.stream.Close()
 	}
 	q.e, q.pane = nil, ""
+	bumpSig(a.signals().quickRev)
 }
 
 // quickChanged follows a state of kerod: the quick terminal attaches
@@ -366,41 +371,67 @@ func quickActionAllowed(id string) bool {
 // quickShortcuts consumes unavailable actions' keys, including user
 // bindings. Disabling a native menu alone can pass a Control key through
 // to the shell (for example Ctrl+D, which would end it).
-func (a *App) quickShortcuts(c *ui.Context) {
+func (a *App) quickShortcuts() {
 	for _, act := range actions.All {
 		if quickActionAllowed(act.ID) {
 			continue
 		}
 		mods, key := shortcutKey(a.accelerator(act))
 		if key != ui.KeyUnknown {
-			c.OnShortcut(mods, key, func() {})
+			ui.Shortcut(mods, key, func() {})
 		}
 	}
 }
 
 // quickView is the panel's content: the terminal, or what keeps it.
-func (a *App) quickView(c *ui.Context) {
+func (a *App) quickView() {
+	c := ui.Current()
 	q := &a.quick
-	a.quickShortcuts(c)
-	a.looks()
-	pal := paletteFor(c)
-	c.Root().Background(lookFor(c).term.Background)
-	switch {
-	case q.e != nil && q.e.term != nil:
-		termAccess(terminal.View(c.Key("term"), q.e.term).Fill().Bind(&q.ref), q.e.term, q.ref.Focused(c))
-	case q.err != "" || q.e != nil && q.e.err != "":
-		detail := q.err
-		if q.e != nil {
-			detail = q.e.err
+	a.quickShortcuts()
+	c.Root().Style(style.Background(func() style.Color {
+		_ = a.signals().themeRev.Get()
+		a.looks()
+		return lookFor().term.Background
+	}))
+	ui.DynamicOn(func() string {
+		_ = a.signals().quickRev.Get()
+		_ = a.signals().themeRev.Get()
+		switch {
+		case q.e != nil && q.e.term != nil:
+			return "term:" + q.pane
+		case q.err != "" || q.e != nil && q.e.err != "":
+			detail := q.err
+			if q.e != nil {
+				detail = q.e.err
+			}
+			return "err:" + detail
+		default:
+			return "wait:" + q.pane
 		}
-		a.message(c, pal, locales.PaneCantShow(), detail, locales.CommonTryAgain(), func() {
-			q.err = ""
-			a.dropQuick()
-			a.attachQuick()
-		})
-	default:
-		ui.Column(c).Fill().Center().Children(func() { ui.Spinner(c) })
-	}
+	}, func(_ string) {
+		a.looks()
+		pal := paletteFor()
+		switch {
+		case q.e != nil && q.e.term != nil:
+			termAccess(terminal.View(q.e.term).Key("term").Style(style.Width(style.Fill), style.Height(style.Fill)).Ref(&q.ref), q.e.term, q.ref.Focused)
+			if q.shown && q.ref.Valid() {
+				q.ref.AutoFocus()
+			}
+		case q.err != "" || q.e != nil && q.e.err != "":
+			detail := q.err
+			if q.e != nil {
+				detail = q.e.err
+			}
+			a.message(pal, locales.PaneCantShow(), detail, locales.CommonTryAgain(), func() {
+				q.err = ""
+				a.dropQuick()
+				a.attachQuick()
+				bumpSig(a.signals().quickRev)
+			})
+		default:
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Spinner() })
+		}
+	})
 }
 
 // quickTermFor returns the quick terminal's terminal when it shows a pane,

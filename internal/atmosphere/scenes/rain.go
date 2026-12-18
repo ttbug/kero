@@ -3,6 +3,7 @@ package scenes
 import (
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -264,11 +265,11 @@ func (s *rainScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Config
 		drawLightningBolt(p, s.boltSegs, s.boltOriginX, w, h, strength, reveal, cfg.Dark, false)
 	}
 
-	var rainCol ui.Color
+	var rainCol style.Color
 	if cfg.Dark {
-		rainCol = ui.RGB(182, 210, 248)
+		rainCol = style.RGB(182, 210, 248)
 	} else {
-		rainCol = ui.RGB(94, 118, 156)
+		rainCol = style.RGB(94, 118, 156)
 	}
 	widths := [3]float32{0.85, 1.15, 1.5}
 	intScale := (0.65 + 0.35*intensity) * (1 + s.flash*0.15)
@@ -279,19 +280,19 @@ func (s *rainScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Config
 		d := s.drops[i]
 		dropW := widths[d.layer]
 		col := rainCol.Alpha(min(d.alpha*intScale, 0.72))
-		p.Transform(tilt, d.x, d.y, func() {
+		p.Transform(tilt.Around(d.x, d.y), func() {
 			p.Fill(ui.Rect{X: d.x - dropW*0.5, Y: d.y, W: dropW, H: d.length}, col, dropW*0.5)
 		})
 	}
 
 	// Bottom perspective water ripples via scaled GPU SDF circle strokes + impact splash.
-	var rippleCol ui.Color
+	var rippleCol style.Color
 	var backStrength float32
 	if cfg.Dark {
-		rippleCol = ui.RGB(196, 222, 255)
+		rippleCol = style.RGB(196, 222, 255)
 		backStrength = 0.68
 	} else {
-		rippleCol = ui.RGB(82, 110, 152)
+		rippleCol = style.RGB(82, 110, 152)
 		backStrength = 0.52
 	}
 	backStrength *= (0.65 + 0.35*intensity) * (1 + s.flash*0.15)
@@ -316,13 +317,13 @@ func (s *rainScene) PaintOver(p *ui.Painter, w, h float32, cfg atmosphere.Config
 
 	// Subtle foreground water-surface ripple sheen in the bottom ~12% band so
 	// ripples stay gently visible beneath translucent terminal cards.
-	var rippleCol ui.Color
+	var rippleCol style.Color
 	var overStrength float32
 	if cfg.Dark {
-		rippleCol = ui.RGB(196, 222, 255)
+		rippleCol = style.RGB(196, 222, 255)
 		overStrength = 0.21
 	} else {
-		rippleCol = ui.RGB(82, 110, 152)
+		rippleCol = style.RGB(82, 110, 152)
 		overStrength = 0.16
 	}
 	overStrength *= (0.65 + 0.35*intensity) * (1 + s.flash*0.15)
@@ -335,11 +336,11 @@ func (s *rainScene) PaintOver(p *ui.Painter, w, h float32, cfg atmosphere.Config
 		drawRipple(p, rp, rippleCol, overStrength)
 	}
 
-	var dropCol ui.Color
+	var dropCol style.Color
 	if cfg.Dark {
-		dropCol = ui.RGB(205, 226, 252)
+		dropCol = style.RGB(205, 226, 252)
 	} else {
-		dropCol = ui.RGB(115, 140, 178)
+		dropCol = style.RGB(115, 140, 178)
 	}
 	trailCol := dropCol.Alpha(0.11 * (0.6 + 0.4*intensity))
 	headCol := dropCol.Alpha(0.22 * (0.6 + 0.4*intensity))
@@ -544,7 +545,7 @@ func (s *rainScene) spawnImpactRipple(active int, x, y float32) {
 
 // drawRipple renders a true perspective water ripple using ui.Scaling(1, 0.34)
 // around the impact point: initial splash droplets, primary ring, and trailing ring.
-func drawRipple(p *ui.Painter, rp rainRipple, col ui.Color, strength float32) {
+func drawRipple(p *ui.Painter, rp rainRipple, col style.Color, strength float32) {
 	if strength <= 0.01 || rp.lifetime <= 0 {
 		return
 	}
@@ -556,7 +557,7 @@ func drawRipple(p *ui.Painter, rp rainRipple, col ui.Color, strength float32) {
 		u := t / 0.24
 		splashA := (1 - u) * min(strength*0.95, 0.78)
 		if splashA > 0.01 {
-			p.Transform(ui.Scaling(1.0, 0.34), rp.x, rp.y, func() {
+			p.Transform(ui.Scaling(1.0, 0.34).Around(rp.x, rp.y), func() {
 				atmosphere.FillCircle(p, rp.x, rp.y, 2.8*(1-0.4*u), col.Alpha(splashA))
 			})
 			dx := 3.0 + 8.0*u
@@ -566,11 +567,11 @@ func drawRipple(p *ui.Painter, rp rainRipple, col ui.Color, strength float32) {
 		}
 	}
 
-	p.Transform(ui.Scaling(1.0, 0.34), rp.x, rp.y, func() {
+	p.Transform(ui.Scaling(1.0, 0.34).Around(rp.x, rp.y), func() {
 		r1 := atmosphere.Lerp(3.5, rp.maxR, easeOut)
 		a1 := atmosphere.Smoothstep(0, 0.08, t) * (1 - t) * (1 - t*0.5) * strength
 		if a1 > 0.01 {
-			p.Stroke(ui.Rect{X: rp.x - r1, Y: rp.y - r1, W: 2 * r1, H: 2 * r1}, col.Alpha(min(a1, 0.85)), r1, 1.9)
+			p.Border(ui.Rect{X: rp.x - r1, Y: rp.y - r1, W: 2 * r1, H: 2 * r1}, col.Alpha(min(a1, 0.85)), 1.9, r1)
 		}
 		if t > 0.18 {
 			t2 := (t - 0.18) / 0.82
@@ -578,7 +579,7 @@ func drawRipple(p *ui.Painter, rp rainRipple, col ui.Color, strength float32) {
 			r2 := atmosphere.Lerp(2.5, rp.maxR*0.68, easeOut2)
 			a2 := atmosphere.Smoothstep(0, 0.12, t2) * (1 - t2) * (1 - t2) * strength * 0.58
 			if a2 > 0.01 {
-				p.Stroke(ui.Rect{X: rp.x - r2, Y: rp.y - r2, W: 2 * r2, H: 2 * r2}, col.Alpha(min(a2, 0.65)), r2, 1.4)
+				p.Border(ui.Rect{X: rp.x - r2, Y: rp.y - r2, W: 2 * r2, H: 2 * r2}, col.Alpha(min(a2, 0.65)), 1.4, r2)
 			}
 		}
 	})
@@ -590,7 +591,7 @@ func drawLightningBolt(p *ui.Painter, segs []boltSeg, originX, w, h, strength, r
 	}
 	baseScale := atmosphere.Clamp(min(w, h)/660.0, 0.74, 1.18)
 
-	paintPass := func(widthScale float32, col ui.Color) {
+	paintPass := func(widthScale float32, col style.Color) {
 		if col.A == 0 {
 			return
 		}
@@ -613,22 +614,22 @@ func drawLightningBolt(p *ui.Painter, segs []boltSeg, originX, w, h, strength, r
 			thick := max(seg.width*widthScale*baseScale, 0.75)
 			half := thick * 0.5
 			deg := float32(math.Atan2(float64(dy), float64(dx)) * 180 / math.Pi)
-			p.Transform(ui.Rotation(deg), x0, y0, func() {
+			p.Transform(ui.Rotation(deg).Around(x0, y0), func() {
 				p.Fill(ui.Rect{X: x0 - half, Y: y0 - half, W: segLen + thick, H: thick}, col, half)
 			})
 		}
 	}
 
 	if over {
-		var haloCol, coreCol ui.Color
+		var haloCol, coreCol style.Color
 		if dark {
-			haloCol = ui.RGB(145, 195, 255).Alpha(min(strength*0.14, 0.18))
-			coreCol = ui.RGB(244, 249, 255).Alpha(min(strength*0.48, 0.54))
+			haloCol = style.RGB(145, 195, 255).Alpha(min(strength*0.14, 0.18))
+			coreCol = style.RGB(244, 249, 255).Alpha(min(strength*0.48, 0.54))
 			paintPass(4.2, haloCol)
 			paintPass(1.65, coreCol)
 		} else {
-			haloCol = ui.RGB(78, 124, 222).Alpha(min(strength*0.18, 0.22))
-			coreCol = ui.RGB(248, 252, 255).Alpha(min(strength*0.42, 0.48))
+			haloCol = style.RGB(78, 124, 222).Alpha(min(strength*0.18, 0.22))
+			coreCol = style.RGB(248, 252, 255).Alpha(min(strength*0.42, 0.48))
 			paintPass(3.9, haloCol)
 			paintPass(1.55, coreCol)
 		}
@@ -638,17 +639,17 @@ func drawLightningBolt(p *ui.Painter, segs []boltSeg, originX, w, h, strength, r
 	ox := originX * w
 	if dark {
 		// Soft cloud-entry bloom; broad cloud glow is handled smoothly by the backdrop shader.
-		atmosphere.FillCircle(p, ox, 2, 10.5*baseScale, ui.RGB(150, 200, 255).Alpha(min(strength*0.11, 0.14)))
-		atmosphere.FillCircle(p, ox, 2, 5.2*baseScale, ui.RGB(215, 236, 255).Alpha(min(strength*0.18, 0.22)))
-		paintPass(9.5, ui.RGB(115, 175, 255).Alpha(min(strength*0.13, 0.16)))
-		paintPass(4.1, ui.RGB(162, 208, 255).Alpha(min(strength*0.38, 0.44)))
-		paintPass(1.95, ui.RGB(250, 252, 255).Alpha(min(strength*1.15, 0.98)))
+		atmosphere.FillCircle(p, ox, 2, 10.5*baseScale, style.RGB(150, 200, 255).Alpha(min(strength*0.11, 0.14)))
+		atmosphere.FillCircle(p, ox, 2, 5.2*baseScale, style.RGB(215, 236, 255).Alpha(min(strength*0.18, 0.22)))
+		paintPass(9.5, style.RGB(115, 175, 255).Alpha(min(strength*0.13, 0.16)))
+		paintPass(4.1, style.RGB(162, 208, 255).Alpha(min(strength*0.38, 0.44)))
+		paintPass(1.95, style.RGB(250, 252, 255).Alpha(min(strength*1.15, 0.98)))
 	} else {
-		atmosphere.FillCircle(p, ox, 2, 9.0*baseScale, ui.RGB(78, 124, 222).Alpha(min(strength*0.10, 0.13)))
-		atmosphere.FillCircle(p, ox, 2, 4.5*baseScale, ui.RGB(235, 244, 255).Alpha(min(strength*0.16, 0.20)))
-		paintPass(8.8, ui.RGB(72, 118, 218).Alpha(min(strength*0.16, 0.20)))
-		paintPass(3.8, ui.RGB(72, 118, 218).Alpha(min(strength*0.50, 0.56)))
-		paintPass(1.85, ui.RGB(250, 252, 255).Alpha(min(strength*1.15, 0.98)))
+		atmosphere.FillCircle(p, ox, 2, 9.0*baseScale, style.RGB(78, 124, 222).Alpha(min(strength*0.10, 0.13)))
+		atmosphere.FillCircle(p, ox, 2, 4.5*baseScale, style.RGB(235, 244, 255).Alpha(min(strength*0.16, 0.20)))
+		paintPass(8.8, style.RGB(72, 118, 218).Alpha(min(strength*0.16, 0.20)))
+		paintPass(3.8, style.RGB(72, 118, 218).Alpha(min(strength*0.50, 0.56)))
+		paintPass(1.85, style.RGB(250, 252, 255).Alpha(min(strength*1.15, 0.98)))
 	}
 }
 

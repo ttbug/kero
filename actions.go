@@ -132,9 +132,7 @@ func (a *App) run(id string, args map[string]string) {
 	case quickAction:
 		a.toggleQuick()
 	}
-	if a.win != nil {
-		a.win.Invalidate()
-	}
+	a.syncUI()
 }
 
 // toggleDark turns the window to the other appearance than the one it

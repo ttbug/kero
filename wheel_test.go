@@ -238,7 +238,7 @@ func TestWheelOpenNavigateLaunchAndDismiss(t *testing.T) {
 		t.Fatalf("re-open wheel failed: %v", err)
 	}
 	tt.Frame()
-	tt.ClickAt(10, 10)
+	tt.ClickAt(ui.Point{X: 10, Y: 10})
 	tt.Frame()
 	if a.wheel != nil {
 		t.Fatal("clicking backdrop did not close wheel")
@@ -251,12 +251,12 @@ func TestWheelOpenNavigateLaunchAndDismiss(t *testing.T) {
 	tt.Frame()
 	cx, cy := wheelCenter(a.wheel.anchorX, a.wheel.anchorY, 1100, 700)
 	nx, ny := wheelNodePos(cx, cy, wheelOrbitRad, 2, len(wheelItems(&darkPalette)))
-	tt.Move(nx, ny)
+	tt.MoveTo(ui.Point{X: nx, Y: ny})
 	tt.Frame()
 	if a.wheel == nil || !a.wheel.open || a.wheel.active != 2 {
 		t.Fatalf("moving pointer inside Claude Code sector: wheel=%+v, want open with active=2", a.wheel)
 	}
-	tt.Move(cx+220, cy)
+	tt.MoveTo(ui.Point{X: cx + 220, Y: cy})
 	tt.Frame()
 	if a.wheel != nil {
 		t.Fatal("moving pointer outside wheel boundary did not auto-close wheel")

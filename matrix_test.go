@@ -209,6 +209,7 @@ func TestMatrixSidebarClickBehavior(t *testing.T) {
 	for i := range a.st.Sessions {
 		a.st.Sessions[i].Name = "sess-" + a.st.Sessions[i].ID
 	}
+	a.syncSidebar()
 	tt.Frame()
 
 	// 1. Clicking a session IN matrix slots keeps Matrix open and focuses it.
@@ -461,6 +462,46 @@ func TestMatrixDefaultLayoutBySessionCount(t *testing.T) {
 	}
 }
 
+func TestMatrixFocusFollowsMouse(t *testing.T) {
+	a, conns := setupMatrixTestApp(t, 2, false)
+	a.set.FocusFollowsMouse = true
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	a.openMatrix(a.groups()[0])
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	move := func(id string) {
+		r := a.elRef(id).Bounds()
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		tt.Frame()
+	}
+	move("pn1")
+	move("pn2")
+	if a.selected != "s2" {
+		t.Fatalf("hover selected %q, want s2", a.selected)
+	}
+	tt.Type("hover-matrix")
+	tt.Frame()
+	waitFor(t, func() bool { return strings.Contains(conns["pn2"].Written(), "hover-matrix") })
+	if !strings.Contains(conns["pn2"].Written(), "hover-matrix") || conns["pn1"].Written() != "" {
+		t.Fatalf("hover input: pn1=%q pn2=%q", conns["pn1"].Written(), conns["pn2"].Written())
+	}
+	a.selectMatrixSession("s1")
+	tt.Frame()
+	move("pn2")
+	if a.selected != "s1" {
+		t.Fatal("pointer resting in tile 2 took keyboard focus back")
+	}
+	a.set.FocusFollowsMouse = false
+	move("pn1")
+	move("pn2")
+	if a.selected != "s1" {
+		t.Fatal("disabled setting changed selection")
+	}
+	shot(t, tt, "matrix-focus-follows-mouse")
+}
+
 func TestMatrixCardActionsAndInteractiveTyping(t *testing.T) {
 	a, conns := setupMatrixTestApp(t, 5, false)
 	for i := range a.st.Sessions {
@@ -480,15 +521,16 @@ func TestMatrixCardActionsAndInteractiveTyping(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Shell · work-2")
 	}
-	tt.ClickAt(r2.X+20, r2.Y+80)
+	tt.ClickAt(ui.Point{X: r2.X + 20, Y: r2.Y + 80})
 	tt.Frame()
 	if a.selected != "s2" {
 		t.Fatalf("selected = %q after clicking tile 2, want s2", a.selected)
 	}
 	tt.Type("hello-matrix")
 	tt.Frame()
+	waitFor(t, func() bool { return strings.Contains(conns["pn2"].Written(), "hello-matrix") })
 	if !strings.Contains(conns["pn2"].Written(), "hello-matrix") {
-		t.Errorf("tile 2 PTY did not receive typed input, got %q", conns["pn2"].Written())
+		t.Errorf("tile 2 PTY input=%q focused=%v selected=%s pending=%s", conns["pn2"].Written(), a.elRef("pn2").Focused(), a.selected, a.pendingFocus)
 	}
 	if conns["pn1"].Written() != "" {
 		t.Errorf("tile 1 PTY unexpectedly received input %q", conns["pn1"].Written())

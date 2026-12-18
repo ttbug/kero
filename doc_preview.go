@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -152,7 +153,7 @@ func (a *App) openDocPreview(s *proto.Session, paneID, docPath string) {
 		}
 		d.win.Show()
 		d.win.Focus()
-		d.win.Invalidate()
+		bumpSig(a.signals().docPreviewRev)
 		return
 	}
 	d.win = newAuxiliaryWindow(a.win, mygo.WindowOptions{
@@ -163,6 +164,7 @@ func (a *App) openDocPreview(s *proto.Session, paneID, docPath string) {
 	d.win.OnClosed(func() {
 		a.resetDocPreviewWindow()
 	})
+	bumpSig(a.signals().docPreviewRev)
 }
 
 func (a *App) loadDocPreview(cl *client.Client, docPath string, gen uint64) {
@@ -193,7 +195,7 @@ func (a *App) loadDocPreview(cl *client.Client, docPath string, gen uint64) {
 				}
 			}
 			if d.win != nil {
-				d.win.Invalidate()
+				bumpSig(a.signals().docPreviewRev)
 			}
 		})
 	}()
@@ -276,7 +278,7 @@ func (a *App) ensureDocWebView(pal *palette) {
 			a.docPreview.webReady = true
 			a.applyDocWebLayout()
 			if a.docPreview.win != nil {
-				a.docPreview.win.Invalidate()
+				bumpSig(a.signals().docPreviewRev)
 			}
 		})
 	})
@@ -331,264 +333,477 @@ func (a *App) applyDocWebLayout() {
 	}()
 }
 
-func (a *App) docPreviewView(c *ui.Context) {
-	pal := paletteFor(c)
-	bar := c.TitleBar()
+func (a *App) docPreviewView() {
+	c := ui.Current()
+	sig := a.signals()
 	d := &a.docPreview
 	d.ensureDefaults()
 
-	c.OnShortcut(0, ui.KeyEscape, func() { a.closeDocPreview() })
-	c.OnShortcut(ui.Cmd, ui.KeyW, func() { a.closeDocPreview() })
-	c.OnShortcut(ui.Cmd, ui.KeyEqual, func() { d.stepZoom(1) })
-	c.OnShortcut(ui.Cmd, ui.KeyMinus, func() { d.stepZoom(-1) })
-	c.OnShortcut(ui.Cmd, ui.Key0, func() { d.zoom = 100 })
+	bump := func() { bumpSig(sig.docPreviewRev) }
+	ui.Shortcut(0, ui.KeyEscape, func() { a.closeDocPreview() })
+	ui.Shortcut(ui.Cmd, ui.KeyW, func() { a.closeDocPreview() })
+	ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { d.stepZoom(1); bump() })
+	ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { d.stepZoom(-1); bump() })
+	ui.Shortcut(ui.Cmd, ui.Key0, func() { d.zoom = 100; bump() })
 
-	if d.toast != "" {
-		c.Toast(d.toast)
-		d.toast = ""
-	}
-	if !d.copiedUntil.IsZero() && c.Now().Before(d.copiedUntil) {
-		c.After(d.copiedUntil.Sub(c.Now()))
-	}
-
-	// Build HTML once per content/theme signature so WebView & tests share it.
-	if d.raw != "" && !d.gone && !d.large && !d.binary {
-		themeName := a.set.LightTheme
-		if pal.dark {
-			themeName = a.set.DarkTheme
+	ui.Effect(func() {
+		_ = sig.docPreviewRev.Get()
+		if d.toast != "" {
+			c.Toast(d.toast)
+			d.toast = ""
 		}
-		htmlSig := fmt.Sprintf("%d|%t|%s|%s", d.loadGen, pal.dark, themeName, a.termFamily())
-		if d.renderedSig != htmlSig {
-			d.renderedHTML = renderDocHTML(docHTMLOptions{
-				Title:      filepath.Base(d.path),
-				Markdown:   d.raw,
-				Palette:    pal,
-				MonoFamily: a.termFamily(),
-				Wide:       d.wide,
-				Zoom:       d.zoom,
-			})
-			d.renderedSig = htmlSig
-			d.webSig = ""
+		if !d.copiedUntil.IsZero() && c.Now().Before(d.copiedUntil) {
+			cancel := c.After(d.copiedUntil.Sub(c.Now()), bump)
+			ui.OnCleanup(cancel)
+		}
+	})
+
+	rebuildHTML := func(pal *palette) {
+		if d.raw != "" && !d.gone && !d.large && !d.binary {
+			themeName := a.set.LightTheme
+			if pal.dark {
+				themeName = a.set.DarkTheme
+			}
+			htmlSig := fmt.Sprintf("%d|%t|%s|%s", d.loadGen, pal.dark, themeName, a.termFamily())
+			if d.renderedSig != htmlSig {
+				d.renderedHTML = renderDocHTML(docHTMLOptions{
+					Title:      filepath.Base(d.path),
+					Markdown:   d.raw,
+					Palette:    pal,
+					MonoFamily: a.termFamily(),
+					Wide:       d.wide,
+					Zoom:       d.zoom,
+				})
+				d.renderedSig = htmlSig
+				d.webSig = ""
+			}
 		}
 	}
 
-	headerBg := pal.card.Mix(pal.sidebar, 0.72)
-	root := ui.Column(c.Key("doc-preview-root")).Fill().Background(pal.card)
+	root := ui.Column().Key("doc-preview-root").Style(
+		style.Width(style.Fill), style.Height(style.Fill),
+		style.Background(func() style.Color {
+			_ = sig.themeRev.Get()
+			return paletteFor().card
+		}),
+	)
 	root.Children(func() {
-		a.docPreviewHeader(c, pal, bar, headerBg)
-		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
-		a.docPreviewBody(c, pal)
+		a.docPreviewHeader(rebuildHTML)
+		ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Background(func() style.Color {
+			_ = sig.themeRev.Get()
+			return paletteFor().divider
+		}))
+		a.docPreviewBody(rebuildHTML)
 	})
 }
 
-func (a *App) docPreviewHeader(c *ui.Context, pal *palette, bar ui.TitleBar, bg ui.Color) {
+func (a *App) docPreviewHeader(rebuildHTML func(*palette)) {
+	c := ui.Current()
+	sig := a.signals()
 	d := &a.docPreview
-	hdr := ui.Row(c.Key("doc-header")).Height(topBar).Shrink(0).AlignItems(ui.Center).
-		Padding(0, 14, 0, lead(bar)).Gap(10).Background(bg).DragWindow()
+	bump := func() { bumpSig(sig.docPreviewRev) }
+	hdr := ui.Row().Key("doc-header").Style(
+		style.Height(topBar), style.NoShrink(true), style.Align(style.Center),
+		style.Dynamic(func() style.Attr {
+			return style.Padding(0, 14, 0, lead(c.TitleBar().Get()))
+		}),
+		style.Gap(10),
+		style.Background(func() style.Color {
+			_ = sig.themeRev.Get()
+			pal := paletteFor()
+			return pal.card.Mix(pal.sidebar, 0.72)
+		}),
+	).DragWindow()
 	hdr.Children(func() {
 		// Left: Markdown icon + filename + relative path.
-		ui.Row(c.Key("doc-id")).Grow(1).MinWidth(0).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c.Key("doc-icon-box")).Size(28, 28).Radius(7).Center().Shrink(0).
-				Background(pal.accent.Alpha(0.12)).Children(func() {
-				ui.Icon(c, markdownIcon).Size(15, 15).TextColor(pal.accent)
+		ui.Row().Key("doc-id").Style(style.Grow(1), style.MinWidth(0), style.Gap(10), style.Align(style.Center)).Children(func() {
+			ui.Box().Key("doc-icon-box").Style(
+				style.Width(28), style.Height(28), style.Radius(7), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+				style.Background(func() style.Color {
+					_ = sig.themeRev.Get()
+					return paletteFor().accent.Alpha(0.12)
+				}),
+			).Children(func() {
+				ui.Icon(markdownIcon).Style(style.Width(15), style.Height(15), style.TextColor(func() style.Color {
+					_ = sig.themeRev.Get()
+					return paletteFor().accent
+				}))
 			})
-			ui.Column(c.Key("doc-titles")).Grow(1).MinWidth(0).Gap(1).Children(func() {
-				name := filepath.Base(d.path)
-				if name == "" || name == "." {
-					name = "Markdown"
-				}
-				ui.Text(c, name).FontSize(13.5).FontWeight(650).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0)
-				if d.rel != "" {
-					ui.Text(c, d.rel).FontSize(11.5).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(d.path)
-				}
+			ui.Dynamic(func() {
+				_ = sig.docPreviewRev.Get()
+				_ = sig.themeRev.Get()
+				pal := paletteFor()
+				ui.Column().Key("doc-titles").Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
+					name := filepath.Base(d.path)
+					if name == "" || name == "." {
+						name = "Markdown"
+					}
+					ui.Text(name).Style(style.FontSize(13.5), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					if d.rel != "" {
+						ui.Text(d.rel).Style(style.FontSize(11.5), style.TextColor(pal.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0)).Tooltip(d.path)
+					}
+				})
 			})
 		})
 
 		// Right: segmented mode switch, width/zoom group, copy, local actions, window controls.
-		ui.Row(c.Key("doc-tools")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Row().Key("doc-tools").Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			// Read / Source segmented capsule.
-			ui.Row(c.Key("doc-mode-seg")).Height(28).Padding(2).Gap(2).Radius(8).AlignItems(ui.Center).
-				Background(pal.chip).Border(0.5, pal.divider).Children(func() {
-				docSegmentButton(c, "read", locales.DocPreviewRead(), d.mode == docModeRead, pal, func() {
+			ui.Row().Key("doc-mode-seg").Style(
+				style.Height(28), style.Padding(2), style.Gap(2), style.Radius(8), style.Align(style.Center),
+				style.Background(func() style.Color {
+					_ = sig.themeRev.Get()
+					return paletteFor().chip
+				}),
+				style.BorderWidth(0.5),
+				style.BorderColor(func() style.Color {
+					_ = sig.themeRev.Get()
+					return paletteFor().divider
+				}),
+			).Children(func() {
+				docSegmentButton("read", locales.DocPreviewRead(), func() bool {
+					_ = sig.docPreviewRev.Get()
+					return d.mode == docModeRead
+				}, func() {
 					d.mode = docModeRead
+					bump()
 				})
-				docSegmentButton(c, "source", locales.DocPreviewSource(), d.mode == docModeSource, pal, func() {
+				docSegmentButton("source", locales.DocPreviewSource(), func() bool {
+					_ = sig.docPreviewRev.Get()
+					return d.mode == docModeSource
+				}, func() {
 					d.mode = docModeSource
+					bump()
 				})
 			})
 
 			// Full width + Zoom group.
-			ui.Row(c.Key("doc-layout-seg")).Height(28).Padding(2, 4).Gap(2).Radius(8).AlignItems(ui.Center).
-				Background(pal.chip).Border(0.5, pal.divider).Children(func() {
-				docSegmentButton(c, "wide", locales.DocPreviewFillWidth(), d.wide, pal, func() {
+			ui.Row().Key("doc-layout-seg").Style(
+				style.Height(28), style.Padding(2, 4), style.Gap(2), style.Radius(8), style.Align(style.Center),
+				style.Background(func() style.Color {
+					_ = sig.themeRev.Get()
+					return paletteFor().chip
+				}),
+				style.BorderWidth(0.5),
+				style.BorderColor(func() style.Color {
+					_ = sig.themeRev.Get()
+					return paletteFor().divider
+				}),
+			).Children(func() {
+				docSegmentButton("wide", locales.DocPreviewFillWidth(), func() bool {
+					_ = sig.docPreviewRev.Get()
+					return d.wide
+				}, func() {
 					d.wide = !d.wide
+					bump()
 				})
-				ui.Box(c).Width(1).Height(14).Margin(0, 3, 0, 3).Background(pal.divider)
-				atMin := d.zoom <= docZoomSteps[0]
-				atMax := d.zoom >= docZoomSteps[len(docZoomSteps)-1]
-				docZoomButton(c, "zoom-out", "A-", locales.DocPreviewZoomOut(), atMin, pal, func() {
+				ui.Box().Style(style.Width(1), style.Height(14), style.Margin(0, 3, 0, 3), style.Background(func() style.Color {
+					_ = sig.themeRev.Get()
+					return paletteFor().divider
+				}))
+				docZoomButton("zoom-out", func() string { return "A-" }, locales.DocPreviewZoomOut(), func() bool {
+					_ = sig.docPreviewRev.Get()
+					return d.zoom <= docZoomSteps[0]
+				}, func() {
 					d.stepZoom(-1)
+					bump()
 				})
-				docZoomButton(c, "zoom-reset", fmt.Sprintf("%d%%", d.zoom), locales.DocPreviewZoomReset(), false, pal, func() {
+				docZoomButton("zoom-reset", func() string {
+					_ = sig.docPreviewRev.Get()
+					return fmt.Sprintf("%d%%", d.zoom)
+				}, locales.DocPreviewZoomReset(), func() bool { return false }, func() {
 					d.zoom = 100
+					bump()
 				})
-				docZoomButton(c, "zoom-in", "A+", locales.DocPreviewZoomIn(), atMax, pal, func() {
+				docZoomButton("zoom-in", func() string { return "A+" }, locales.DocPreviewZoomIn(), func() bool {
+					_ = sig.docPreviewRev.Get()
+					return d.zoom >= docZoomSteps[len(docZoomSteps)-1]
+				}, func() {
 					d.stepZoom(1)
+					bump()
 				})
 			})
 
 			// Copy Markdown content.
-			copied := !d.copiedUntil.IsZero() && c.Now().Before(d.copiedUntil)
-			docActionButton(c, "copy", copyIcon, locales.DocPreviewCopy(), d.raw == "", copied, pal, func() {
+			docActionButton("copy", copyIcon, locales.DocPreviewCopy(), func() bool {
+				_ = sig.docPreviewRev.Get()
+				return d.raw == ""
+			}, func() bool {
+				_ = sig.docPreviewRev.Get()
+				return !d.copiedUntil.IsZero() && c.Now().Before(d.copiedUntil)
+			}, func() {
 				c.WriteClipboard(d.raw)
 				d.copiedUntil = c.Now().Add(1500 * time.Millisecond)
 				d.toast = locales.DocPreviewCopied()
+				bump()
 			})
 
 			// Local-only Reveal in Finder & Open with Default App.
-			if !d.remote && d.path != "" && !d.gone {
+			ui.Show(func() bool {
+				_ = sig.docPreviewRev.Get()
+				return !d.remote && d.path != "" && !d.gone
+			}, func() {
 				full := d.path
-				docActionButton(c, "reveal", folderIcon, locales.FilesRevealIn(fileManager()), false, false, pal, func() {
+				docActionButton("reveal", folderIcon, locales.FilesRevealIn(fileManager()), func() bool { return false }, func() bool { return false }, func() {
 					revealPath(full)
 				})
-				docActionButton(c, "open", openFileIcon, locales.FilesOpenDefault(), false, false, pal, func() {
+				docActionButton("open", openFileIcon, locales.FilesOpenDefault(), func() bool { return false }, func() bool { return false }, func() {
 					openPath(full)
 				})
-			}
+			})
 
-			windowControls(c, pal, d.win)
+			windowControls(paletteFor(), d.win)
+		})
+	})
+	_ = rebuildHTML
+}
+
+func docSegmentButton(key, label string, activeFn func() bool, fn func()) {
+	b := ui.ButtonBase().Key("seg-"+key).Style(
+		style.Height(24), style.Padding(0, 10), style.Radius(6), style.Align(style.Center),
+		style.Background(func() style.Color {
+			pal := paletteFor()
+			if activeFn() {
+				if pal.dark {
+					return pal.rowSelected
+				}
+				return pal.control
+			}
+			return style.Transparent
+		}),
+		style.Dynamic(func() style.Attr {
+			return style.Hover(style.Background((func() style.Color {
+				pal := paletteFor()
+				if activeFn() {
+					if pal.dark {
+						return pal.rowSelected
+					}
+					return pal.control
+				}
+				return pal.rowHover
+			})()))
+		}),
+	).Label(label)
+	b.Children(func() {
+		ui.Text(label).Style(
+			style.FontSize(12),
+			style.TextColor(func() style.Color {
+				pal := paletteFor()
+				if activeFn() {
+					return pal.text
+				}
+				return pal.textMuted
+			}),
+			style.FontWeight(func() style.Weight {
+				if activeFn() {
+					return 600
+				}
+				return 500
+			}),
+			style.SingleLine(true),
+		)
+	})
+	b.OnClick(fn)
+}
+
+func docZoomButton(key string, labelFn func() string, tip string, disabledFn func() bool, fn func()) {
+	b := ui.ButtonBase().Key(key).Style(
+		style.Height(24), style.Padding(0, 7), style.Radius(6), style.Align(style.Center),
+		style.Dynamic(func() style.Attr {
+			return style.Hover(style.Background((func() style.Color {
+				if disabledFn() {
+					return style.Transparent
+				}
+				return paletteFor().rowHover
+			})()))
+		}),
+	).Label(tip).Tooltip(tip).Disabled(disabledFn)
+	b.Children(func() {
+		ui.Text(labelFn).Style(
+			style.FontSize(12), style.FontWeight(500),
+			style.TextColor(func() style.Color {
+				pal := paletteFor()
+				if disabledFn() {
+					return pal.textFaint
+				}
+				return pal.textMuted
+			}),
+			style.SingleLine(true),
+		)
+	})
+	b.OnClick(func() {
+		if !disabledFn() {
+			fn()
+		}
+	})
+}
+
+func docActionButton(key string, svg *ui.SVG, label string, disabledFn, activeFn func() bool, fn func()) {
+	fgFn := func() style.Color {
+		pal := paletteFor()
+		switch {
+		case disabledFn():
+			return pal.textFaint
+		case activeFn():
+			return pal.success
+		default:
+			return pal.textMuted
+		}
+	}
+	b := ui.ButtonBase().Key("act-"+key).Style(
+		style.Height(28), style.Padding(0, 10), style.Gap(6), style.Radius(7), style.Align(style.Center),
+		style.Background(func() style.Color {
+			pal := paletteFor()
+			if !disabledFn() && activeFn() {
+				return pal.success.Alpha(0.14)
+			}
+			return style.Transparent
+		}),
+		style.Dynamic(func() style.Attr {
+			return style.Hover(style.Background((func() style.Color {
+				pal := paletteFor()
+				if disabledFn() {
+					return style.Transparent
+				}
+				if activeFn() {
+					return pal.success.Alpha(0.14)
+				}
+				return pal.rowHover
+			})()))
+		}),
+		style.Dynamic(func() style.Attr {
+			return style.Pressed(style.Background((func() style.Color {
+				pal := paletteFor()
+				if disabledFn() || activeFn() {
+					return style.Transparent
+				}
+				return pal.rowHover.Alpha(0.12)
+			})()))
+		}),
+	).Label(label).Tooltip(label).Disabled(disabledFn)
+	b.Children(func() {
+		ui.Icon(svg).Style(style.Width(13.5), style.Height(13.5), style.TextColor(fgFn), style.NoShrink(true))
+		ui.Text(label).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(fgFn), style.SingleLine(true))
+	})
+	b.OnClick(func() {
+		if !disabledFn() {
+			fn()
+		}
+	})
+}
+
+func (a *App) docPreviewBody(rebuildHTML func(*palette)) {
+	sig := a.signals()
+	d := &a.docPreview
+	ui.Box().Key("doc-body").Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill)).Children(func() {
+		ui.DynamicOn(func() string {
+			_ = sig.docPreviewRev.Get()
+			_ = sig.themeRev.Get()
+			pal := paletteFor()
+			rebuildHTML(pal)
+			switch {
+			case d.gone:
+				return "gone:" + d.rel
+			case d.large:
+				return "large"
+			case d.binary:
+				return "binary"
+			case d.err != "" && d.raw == "":
+				return "err:" + d.err
+			case d.busy && d.raw == "" || d.editor == nil:
+				return "spin"
+			case d.mode == docModeSource:
+				return fmt.Sprintf("source:%d:%s", d.loadGen, d.path)
+			default:
+				if d.win != nil {
+					a.ensureDocWebView(pal)
+				}
+				if d.web != nil && d.renderedHTML != "" {
+					return fmt.Sprintf("web:%d:%s", d.loadGen, d.path)
+				}
+				return fmt.Sprintf("fallback:%d:%s:%s", d.loadGen, d.path, d.webErr)
+			}
+		}, func(mode string) {
+			pal := paletteFor()
+			switch {
+			case strings.HasPrefix(mode, "gone:"):
+				a.sideMessage(pal, locales.FilesGone(), d.rel)
+			case mode == "large":
+				a.sideMessage(pal, locales.ChangesTooLarge(), "")
+			case mode == "binary":
+				a.sideMessage(pal, locales.ChangesBinary(), "")
+			case strings.HasPrefix(mode, "err:"):
+				a.sideMessage(pal, locales.FilesCantReadFile(), d.err)
+			case mode == "spin":
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Spinner() })
+			case strings.HasPrefix(mode, "source:"):
+				a.docPreviewSourceEditor()
+			case strings.HasPrefix(mode, "web:"):
+				ui.Effect(func() {
+					_ = sig.docPreviewRev.Get()
+					_ = sig.themeRev.Get()
+					cp := paletteFor()
+					rebuildHTML(cp)
+					if d.web == nil || d.renderedHTML == "" {
+						return
+					}
+					if d.webSig != d.renderedSig {
+						d.webSig = d.renderedSig
+						d.webLayoutSig = fmt.Sprintf("%t|%d", d.wide, d.zoom)
+						d.webReady = false
+						_ = d.web.SetBackgroundColor(cssHex(cp.card))
+						d.web.Page().LoadHTML(d.renderedHTML, "about:blank")
+					} else {
+						a.applyDocWebLayout()
+					}
+				})
+				ui.WebView(d.web).Key("doc-web").Style(style.Width(style.Fill), style.Height(style.Fill))
+			default:
+				ui.Column().Key("doc-read-fallback").Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+					if d.webErr != "" {
+						ui.Row().Key("fallback-note").Style(style.Padding(6, 14), style.Background(func() style.Color {
+							_ = sig.themeRev.Get()
+							return paletteFor().attnSoft
+						})).Children(func() {
+							ui.Text(locales.DocPreviewFallbackNote()).Style(style.FontSize(12), style.TextColor(func() style.Color {
+								_ = sig.themeRev.Get()
+								return paletteFor().attention
+							}), style.SingleLine(true))
+						})
+						ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Background(func() style.Color {
+							_ = sig.themeRev.Get()
+							return paletteFor().divider
+						}))
+					}
+					a.docPreviewSourceEditor()
+				})
+			}
 		})
 	})
 }
 
-func docSegmentButton(c *ui.Context, key, label string, active bool, pal *palette, fn func()) {
-	b := ui.ButtonBase(c.Key("seg-"+key)).Height(24).Padding(0, 10).Radius(6).AlignItems(ui.Center).Label(label)
-	fg := pal.textMuted
-	if active {
-		b.Background(pal.control)
-		if pal.dark {
-			b.Background(pal.rowSelected)
-		}
-		fg = pal.text
-	} else if b.Hovered() {
-		b.Background(pal.rowHover)
-		fg = pal.text
-	}
-	b.Children(func() {
-		t := ui.Text(c, label).FontSize(12).TextColor(fg).SingleLine()
-		if active {
-			t.FontWeight(600)
-		} else {
-			t.FontWeight(500)
-		}
-	})
-	if b.Clicked() {
-		fn()
-	}
-}
-
-func docZoomButton(c *ui.Context, key, label, tip string, disabled bool, pal *palette, fn func()) {
-	b := ui.ButtonBase(c.Key(key)).Height(24).Padding(0, 7).Radius(6).AlignItems(ui.Center).
-		Label(tip).Tooltip(tip).Disabled(disabled)
-	fg := pal.textMuted
-	if disabled {
-		fg = pal.textFaint
-	} else if b.Hovered() {
-		b.Background(pal.rowHover)
-		fg = pal.text
-	}
-	b.Children(func() {
-		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(fg).SingleLine()
-	})
-	if b.Clicked() && !disabled {
-		fn()
-	}
-}
-
-func docActionButton(c *ui.Context, key string, svg *ui.SVG, label string, disabled, active bool, pal *palette, fn func()) {
-	b := ui.ButtonBase(c.Key("act-"+key)).Height(28).Padding(0, 10).Gap(6).Radius(7).AlignItems(ui.Center).
-		Label(label).Tooltip(label).Disabled(disabled)
-	fg := pal.textMuted
-	switch {
-	case disabled:
-		fg = pal.textFaint
-	case active:
-		b.Background(pal.success.Alpha(0.14))
-		fg = pal.success
-	case b.Pressed():
-		b.Background(pal.rowHover.Alpha(0.12))
-		fg = pal.text
-	case b.Hovered():
-		b.Background(pal.rowHover)
-		fg = pal.text
-	}
-	b.Children(func() {
-		ui.Icon(c, svg).Size(13.5, 13.5).TextColor(fg).Shrink(0)
-		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(fg).SingleLine()
-	})
-	if b.Clicked() && !disabled {
-		fn()
-	}
-}
-
-func (a *App) docPreviewBody(c *ui.Context, pal *palette) {
-	d := &a.docPreview
-	ui.Box(c.Key("doc-body")).Grow(1).MinHeight(0).FillWidth().Children(func() {
-		switch {
-		case d.gone:
-			a.sideMessage(c, pal, locales.FilesGone(), d.rel)
-		case d.large:
-			a.sideMessage(c, pal, locales.ChangesTooLarge(), "")
-		case d.binary:
-			a.sideMessage(c, pal, locales.ChangesBinary(), "")
-		case d.err != "" && d.raw == "":
-			a.sideMessage(c, pal, locales.FilesCantReadFile(), d.err)
-		case d.busy && d.raw == "" || d.editor == nil:
-			ui.Column(c).Fill().Center().Children(func() { ui.Spinner(c) })
-		case d.mode == docModeSource:
-			a.docPreviewSourceEditor(c, pal)
-		default:
-			if d.win != nil {
-				a.ensureDocWebView(pal)
-			}
-			if d.web != nil && d.renderedHTML != "" {
-				if d.webSig != d.renderedSig {
-					d.webSig = d.renderedSig
-					d.webLayoutSig = fmt.Sprintf("%t|%d", d.wide, d.zoom)
-					d.webReady = false
-					_ = d.web.SetBackgroundColor(cssHex(pal.card))
-					d.web.Page().LoadHTML(d.renderedHTML, "about:blank")
-				} else {
-					a.applyDocWebLayout()
-				}
-				ui.WebView(c.Key("doc-web"), d.web).Fill()
-				return
-			}
-			// Fallback when running headless (ui.NewTester) or if WebView creation fails.
-			ui.Column(c.Key("doc-read-fallback")).Fill().Children(func() {
-				if d.webErr != "" {
-					ui.Row(c.Key("fallback-note")).Padding(6, 14).Background(pal.attnSoft).Children(func() {
-						ui.Text(c, locales.DocPreviewFallbackNote()).FontSize(12).TextColor(pal.attention).SingleLine()
-					})
-					ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
-				}
-				a.docPreviewSourceEditor(c, pal)
-			})
-		}
-	})
-}
-
-func (a *App) docPreviewSourceEditor(c *ui.Context, pal *palette) {
+func (a *App) docPreviewSourceEditor() {
 	d := &a.docPreview
 	if d.editor == nil {
 		return
 	}
-	baseSize := max(a.set.FontSize-1, 10)
-	scaled := max(baseSize*float32(d.zoom)/100, 9)
-	d.editor.Font = ui.Font{Family: a.termFamily(), Size: scaled}
-	d.editor.Theme = a.codeTheme(c, pal)
-	d.editor.SoftWrap = true
-	d.editor.ReadOnly = true
-	d.editor.NoScrollPastEnd = true
-	editor.View(c.Key("doc-src-"+d.path), d.editor).Fill()
+	sig := a.signals()
+	ui.Effect(func() {
+		_ = sig.docPreviewRev.Get()
+		_ = sig.themeRev.Get()
+		_ = sig.settingsRev.Get()
+		if d.editor == nil {
+			return
+		}
+		pal := paletteFor()
+		baseSize := max(a.set.FontSize-1, 10)
+		scaled := max(baseSize*float32(d.zoom)/100, 9)
+		d.editor.Font = editor.Font{Family: a.termFamily(), Size: scaled}
+		d.editor.Theme = a.codeTheme(pal)
+		d.editor.SoftWrap = true
+		d.editor.ReadOnly = true
+		d.editor.NoScrollPastEnd = true
+		d.editor.Refresh()
+	})
+	editor.View(d.editor).Key("doc-src-"+d.path).Style(style.Width(style.Fill), style.Height(style.Fill))
 }

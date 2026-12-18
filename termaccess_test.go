@@ -59,7 +59,7 @@ func TestFocusedBlankTerminal(t *testing.T) {
 	a, _, _ := pasteApp(t)
 	tt := ui.NewTester(a.view, 1280, 720)
 	tt.Frame()
-	a.paneRef("a").Focus()
+	a.elRef("a").Focus()
 	tt.Frame()
 	tt.Frame()
 }

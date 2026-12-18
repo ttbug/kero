@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -54,6 +55,7 @@ func TestSidePanel(t *testing.T) {
 	// Another base: the list stays, faded, while its own comes, and one
 	// fetched before shows at once.
 	ch.base = git.BaseHead
+	a.syncUI()
 	tt.Frame()
 	if !tt.HasText("login.go") {
 		t.Errorf("the list blinked away as the base changed; texts %q", tt.Texts())
@@ -65,6 +67,7 @@ func TestSidePanel(t *testing.T) {
 	}
 	ch.lists[turnScope] = ch.res
 	ch.base = git.BaseTurn
+	a.syncUI()
 	tt.Frame()
 	if !tt.HasText("login.go") {
 		t.Errorf("a list fetched before didn't show at once; texts %q", tt.Texts())
@@ -116,7 +119,7 @@ func TestSidePanel(t *testing.T) {
 	if pinned(tt, ls, "login.go", top.Y) {
 		t.Error("login.go's header pinned at the top before any scroll")
 	}
-	tt.Scroll(top.X, top.Y+100, 0, 600)
+	tt.Scroll(ui.Point{X: top.X, Y: top.Y + 100}, 0, 600)
 	for range 3 {
 		tt.Frame()
 	}
@@ -124,7 +127,7 @@ func TestSidePanel(t *testing.T) {
 		t.Error("scrolled into login.go's diff, its header isn't pinned at the top")
 	}
 	shot(t, tt, "side-sticky")
-	ls.ScrollTo(0, ui.Start)
+	ls.ScrollTo(0, style.Start)
 	for range 3 {
 		tt.Frame()
 	}
@@ -136,12 +139,12 @@ func TestSidePanel(t *testing.T) {
 	if !ok {
 		t.Fatal("no header of login.go")
 	}
-	tt.ClickAt(hdr.X+hdr.W/2, hdr.Y+hdr.H/2)
+	tt.ClickAt(ui.Point{X: hdr.X + hdr.W/2, Y: hdr.Y + hdr.H/2})
 	tt.Frame()
 	if !a.fileCollapsed(turnScope, ch.res.Files[0]) {
 		t.Error("a click didn't fold login.go")
 	}
-	tt.ClickAt(hdr.X+hdr.W/2, hdr.Y+hdr.H/2)
+	tt.ClickAt(ui.Point{X: hdr.X + hdr.W/2, Y: hdr.Y + hdr.H/2})
 	tt.Frame()
 	if a.fileCollapsed(turnScope, ch.res.Files[0]) {
 		t.Error("a second click didn't unfold login.go")
@@ -223,7 +226,7 @@ func TestChangesFollowWorktree(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	r, _ := tt.Find("f00.go")
-	tt.Scroll(r.X, r.Y, 0, 300)
+	tt.Scroll(ui.Point{X: r.X, Y: r.Y}, 0, 300)
 	tt.Frame()
 	switched := ch.switched
 	at, _ := tt.Find("f05.go")
@@ -244,7 +247,7 @@ func TestChangesFollowWorktree(t *testing.T) {
 // pinned reports whether the list pins the header of name at its top, top,
 // over its diff scrolled under it: the first row in view is a diff, of a
 // list of files all unfolded.
-func pinned(tt *ui.Tester, ls *ui.ListState, name string, top float32) bool {
+func pinned(tt *ui.Tester, ls *ui.ListElement[changeRow, changeKey], name string, top float32) bool {
 	first, _ := ls.Visible()
 	r, ok := tt.Find(name)
 	return first%2 == 1 && ok && math.Abs(float64(r.Y-top)) < 1
@@ -284,10 +287,10 @@ func TestStickyHeaderStaysInList(t *testing.T) {
 	snap := func() []uint8 { return append([]uint8(nil), base.Pix...) }
 	want := snap()
 	at, _ := tt.Find("a.go")
-	tt.Scroll(at.X, at.Y+100, 0, 290)
+	tt.Scroll(ui.Point{X: at.X, Y: at.Y + 100}, 0, 290)
 	bad := 0
 	for y := float32(300); y < 1300; y += 10 {
-		tt.Scroll(at.X, at.Y+100, 0, 10)
+		tt.Scroll(ui.Point{X: at.X, Y: at.Y + 100}, 0, 10)
 		tt.Frame()
 		tt.Frame()
 		got := tt.Image().SubImage(r).(*image.RGBA)
@@ -343,11 +346,11 @@ func TestStickyHeaderAsFoldShortensList(t *testing.T) {
 	}
 	var stuck []string
 	recording := false
-	tt = ui.NewTester(func(c *ui.Context) {
+	tt = ui.NewTester(func() {
 		if recording {
 			stuck = append(stuck, atTop()) // as the frame before showed
 		}
-		a.view(c)
+		a.view()
 	}, 1280, 700)
 	tt.Frame()
 	for _, f := range ch.res.Files {
@@ -369,7 +372,7 @@ func TestStickyHeaderAsFoldShortensList(t *testing.T) {
 		t.Fatalf("at the end, %q pinned at the top, want c.go", f)
 	}
 	recording = true
-	tt.ClickAt(top.X+top.W/2, top.Y+top.H/2)
+	tt.ClickAt(ui.Point{X: top.X + top.W/2, Y: top.Y + top.H/2})
 	for range 3 {
 		tt.Frame()
 	}
@@ -487,7 +490,7 @@ func TestFoldAllFiles(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	r, _ := tt.Find("f00.go")
-	tt.Scroll(r.X, r.Y, 0, 600)
+	tt.Scroll(ui.Point{X: r.X, Y: r.Y}, 0, 600)
 	tt.Frame()
 	first, _ := ch.places[scope].Visible()
 	top := ch.res.Files[first/2].Path

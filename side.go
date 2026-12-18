@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -104,7 +106,7 @@ type changesState struct {
 	collapsed map[string]bool
 	focus     *sideFile
 	// places are the diffs' places, by scope.
-	places map[string]*ui.ListState
+	places map[string]*ui.ListElement[changeRow, changeKey]
 	// tree is the tree of the files of treeOf, the list it was made of
 	// (changes_tree.go); treeClosed the folders the user folded in it, by
 	// scope and path; treePlaces its places, by scope. picked is the file
@@ -114,7 +116,7 @@ type changesState struct {
 	tree       []*treeNode
 	treeOf     *proto.GitChanges
 	treeClosed map[string]bool
-	treePlaces map[string]*ui.ListState
+	treePlaces map[string]*ui.ListElement[treeItem, treeKey]
 	picked     string
 	current    string
 	reveal     string
@@ -161,6 +163,7 @@ func (a *App) showTab(tab string) {
 		}
 	}
 	a.savePrefs()
+	a.syncSide()
 }
 
 // toggleSide shows a tab of the sidebar, and for Changes their diffs; or,
@@ -190,6 +193,7 @@ func (a *App) toggleSide(tab string) {
 		}
 	}
 	a.savePrefs()
+	a.syncUI()
 }
 
 // toggleRight shows the sidebar, on the tab it showed last, or hides it.
@@ -208,6 +212,7 @@ func (a *App) toggleRight() {
 		a.side.forced = a.side.crowded
 	}
 	a.savePrefs()
+	a.syncUI()
 }
 
 // minCards is the room the right sidebar leaves the cards: in a window
@@ -247,6 +252,7 @@ func (a *App) openView(s *proto.Session, kind string, f *fileView) {
 	if f != nil {
 		v.file = f
 	}
+	a.syncSide()
 }
 
 // closeView closes a session's viewer, giving the keyboard back to its
@@ -267,13 +273,14 @@ func (a *App) closeView(s *proto.Session) {
 			a.side.focused = false
 			a.focusTerminal()
 		}
+		a.syncUI()
 	})
 }
 
 // focusViewer gives the viewer the keyboard, as it comes if it has yet to:
 // a click that opens it leaves the keyboard with no one, where Close would
 // take the pane beside it.
-func (a *App) focusViewer() { a.paneRef("side-card").Focus() }
+func (a *App) focusViewer() { a.focusRef("side-card") }
 
 // rightWidth is the sidebar's width, shown.
 func (a *App) rightWidth() float32 {
@@ -285,94 +292,184 @@ func (a *App) rightWidth() float32 {
 
 // rightHandle is the sidebar's edge, which a drag moves: in the window,
 // over the edge between the cards and the sidebar, right wide.
-func (a *App) rightHandle(c *ui.Context, right float32) {
+func (a *App) rightHandle() {
 	// A drag leaves the keyboard in the pane the user is in, unless that
 	// pane is a browser: its page cannot hold it while the button is down.
-	h := ui.Box(c.Key("resize-right")).Absolute().Right(right - 5).Top(0).Bottom(0).Width(9).Cursor(ui.CursorResizeColumn)
+	sig := a.signals()
+	rightWAnim := ui.AnimateTo(func() float32 {
+		if sig.rightOpen.Get() {
+			return sig.rightWidth.Get()
+		}
+		return 0
+	}, sidebarMotion)
+	h := ui.Box().Key("resize-right").Style(
+		style.Position(style.Absolute),
+		style.Right(func() float32 { return float32(math.Round(float64(rightWAnim.Get()))) - 5 }),
+		style.Top(0), style.Bottom(0), style.Width(9), style.Cursor(style.CursorResizeColumn),
+	)
 	if a.keepsFocus() {
 		h.KeepFocus()
 	}
-	if dx, _, ok := h.Dragged(); ok {
-		if a.side.barDrag == 0 {
-			a.side.barDrag = a.rightWidth()
+	var dragging bool
+	var startX float32
+	h.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
+			}
+			a.pressHandle = "resize-right"
+			if ev.Clicks >= 2 {
+				a.prefs.RightWidth = 0
+				a.savePrefs()
+				a.syncChrome()
+				return
+			}
+			dragging = true
+			startX = ev.Window.X
+			if a.side.barDrag == 0 {
+				a.side.barDrag = a.rightWidth()
+			}
+		case ui.PointerMove:
+			if !dragging {
+				return
+			}
+			dx := ev.Window.X - startX
+			startX = ev.Window.X
+			a.side.barDrag -= dx
+			a.prefs.RightWidth = min(max(a.side.barDrag, minSidebar), maxSidebar)
+			a.syncChrome()
+		case ui.PointerRelease, ui.PointerCancel:
+			if dragging {
+				dragging = false
+				if a.side.barDrag != 0 {
+					a.side.barDrag = 0
+					a.savePrefs()
+				}
+			}
+			if a.pressHandle == "resize-right" {
+				a.pressHandle = ""
+				if !a.keepsFocus() {
+					a.restoreFocus()
+				}
+			}
 		}
-		a.side.barDrag -= dx
-		a.prefs.RightWidth = min(max(a.side.barDrag, minSidebar), maxSidebar)
-	} else if a.side.barDrag != 0 && !h.Pressed() {
-		a.side.barDrag = 0
-		a.savePrefs()
-	}
-	// The handle has the pointer, or had it and let it go: the pane the
-	// user is in takes the keyboard back, which the press took from it
-	// (#398).
-	a.handlePress("resize-right", h)
-	if h.DoubleClicked() {
-		a.prefs.RightWidth = 0
-		a.savePrefs()
-	}
+	})
 }
 
 // rightSidebar is the sidebar at the window's right: its tabs, in a
 // title bar as the left sidebar's, then the tab's view.
-func (a *App) rightSidebar(c *ui.Context, pal *palette, s *proto.Session) {
-	tab := a.sideTab()
-	// The bar's tabs and button slide in from the window's edge with the
-	// sidebar, under the window controls, which stay in the window's
-	// corner (mainControls): they show up to the controls, not under them.
-	left := float32(10)
-	w := a.rightWidth() - 10
-	if a.side.workspace {
-		w = a.side.barW - 10
-		left = max(left, lead(c.TitleBar())-a.chrome.sideW-a.chrome.mainPad)
+func (a *App) rightSidebar(pal *palette, s *proto.Session) {
+	c := ui.Current()
+	sid := s.ID
+	metrics := func() (w, shown, left float32) {
+		_ = a.signals().sideRev.Get()
+		_ = a.signals().rightWidth.Get()
+		ch := a.liveChrome()
+		w = a.rightWidth() - 10
+		left = 10
+		if a.side.workspace {
+			w = a.side.barW - 10
+			left = max(left, lead(c.TitleBar().Get())-ch.sideW-ch.mainPad)
+			return w, w, left
+		}
+		shown = w
+		if showControls && a.win != nil {
+			w -= controlsW + 8
+			shown = min(max(a.side.barW-a.side.edge-10-(controlsW+8), 0), w)
+		}
+		return w, shown, left
 	}
-	shown := w
-	if showControls && a.win != nil && !a.side.workspace {
-		w -= controlsW + 8
-		shown = min(max(a.side.barW-a.side.edge-10-(controlsW+8), 0), w)
-	}
-	ui.Row(c.Key("right-bar")).Height(topBar).Shrink(0).AlignItems(ui.Stretch).DragWindow().Children(func() {
-		ui.Row(c.Key("shown")).Width(shown).Shrink(0).AlignItems(ui.Stretch).ClipX().Children(func() {
-			ui.Row(c.Key("tabs")).Width(w).Shrink(0).AlignItems(ui.Center).Padding(0, 0, 0, left).Gap(2).Children(func() {
-				if a.side.workspace && a.prefs.SidebarHidden {
-					iconButton(c, "show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
-				}
-				a.tabButton(c, pal, sideChanges, locales.SideChanges(), tab)
-				a.tabButton(c, pal, sideFiles, locales.SideFiles(), tab)
-				ui.Spacer(c)
+
+	ui.Row().Key("right-bar").Style(style.Height(topBar), style.NoShrink(true), style.Align(style.Stretch)).DragWindow().Children(func() {
+		ui.Row().Key("shown").Style(
+			style.Width(func() float32 { _, sh, _ := metrics(); return sh }),
+			style.NoShrink(true), style.Align(style.Stretch), style.Overflow(style.ClipX),
+		).Children(func() {
+			ui.Row().Key("tabs").Style(
+				style.Width(func() float32 { w, _, _ := metrics(); return w }),
+				style.NoShrink(true), style.Align(style.Center),
+				style.Dynamic(func() style.Attr {
+					_, _, l := metrics()
+					return style.Padding(0, 0, 0, l)
+				}),
+				style.Gap(2),
+			).Children(func() {
+				ui.Show(func() bool {
+					_ = a.signals().sideRev.Get()
+					return a.side.workspace && a.signals().sidebarHidden.Get()
+				}, func() {
+					iconButton("show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
+				})
+				a.tabButton(pal, sideChanges, locales.SideChanges())
+				a.tabButton(pal, sideFiles, locales.SideFiles())
+				ui.Spacer()
 				if !a.side.workspace {
-					iconButton(c, "hide-right", sidebarRightIcon, a.tip(locales.RightSidebarHide(), "rightSidebar.toggle"), pal, a.toggleRight)
+					iconButton("hide-right", sidebarRightIcon, a.tip(locales.RightSidebarHide(), "rightSidebar.toggle"), pal, a.toggleRight)
 				}
 			})
 		})
 	})
-	ui.Column(c.Key("tab-" + tab)).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-		if tab == sideFiles {
-			a.filesSide(c, pal, s)
-		} else {
-			a.changesSide(c, pal, s)
-		}
+	ui.DynamicOn(func() string {
+		_ = a.signals().sideRev.Get()
+		return a.sideTab()
+	}, func(tab string) {
+		ui.Column().Key("tab-"+tab).Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+			cur := a.session(sid)
+			if cur == nil {
+				cur = s
+			}
+			curPal := a.palette()
+			if tab == sideFiles {
+				a.filesSide(curPal, cur)
+			} else {
+				a.changesSide(curPal, cur)
+			}
+		})
 	})
 }
 
 // tabButton is a tab of the sidebar, its own chosen as a session's row is,
 // in the same weight as the others.
-func (a *App) tabButton(c *ui.Context, pal *palette, id, label, tab string) {
-	b := ui.ButtonBase(c.Key("tab-"+id)).Height(26).Padding(0, 10).Radius(7).Center().Label(label)
-	bg, fg := ui.Transparent, pal.textMuted
-	switch {
-	case id == tab:
-		bg, fg = pal.rowSelected, pal.text
-		chosen(b, pal)
-	case b.Hovered():
-		bg, fg = pal.rowHover, pal.text
+func (a *App) tabButton(pal *palette, id, label string) {
+	hovered := ui.NewSignal(false)
+	active := func() bool {
+		_ = a.signals().sideRev.Get()
+		return a.sideTab() == id
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 110 * time.Millisecond}))
+	bgColor := ui.AnimateColorTo(func() style.Color {
+		p := a.palette()
+		switch {
+		case active():
+			return p.rowSelected
+		case hovered.Get():
+			return p.rowHover
+		default:
+			return style.Transparent
+		}
+	}, ui.Animation{Duration: 110 * time.Millisecond})
+
+	b := ui.ButtonBase().Key("tab-"+id).Style(
+		style.Height(26), style.Padding(0, 10), style.Radius(7), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(bgColor.Get),
+	).Label(label)
+	b.OnHover(hovered.Set)
 	b.Children(func() {
-		ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(fg).SingleLine()
+		ui.Text(label).Style(
+			style.FontSize(13), style.FontWeight(500),
+			style.TextColor(func() style.Color {
+				p := a.palette()
+				if active() || hovered.Get() {
+					return p.text
+				}
+				return p.textMuted
+			}),
+			style.SingleLine(true),
+		)
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		a.showTab(id)
-	}
+	})
 }
 
 // sideWidth is the viewer's width in a row of width w, leaving the panes
@@ -396,91 +493,187 @@ func (a *App) sideWidth(w float32) float32 {
 
 // sideEdge is the gap between the panes and the viewer, which a drag
 // moves.
-func (a *App) sideEdge(c *ui.Context, pal *palette, row float32) {
-	d := ui.Box(c.Key("side-edge")).Width(paneGap).Shrink(0).Cursor(ui.CursorResizeColumn)
-	if d.Hovered() || d.Pressed() {
-		d.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X + r.W/2 - 1.5, Y: r.Y + r.H/2 - 18, W: 3, H: 36}, pal.textFaint.Alpha(0.7), 1.5)
-		})
-	}
-	if dx, _, ok := d.Dragged(); ok {
-		if a.side.drag == 0 {
-			a.side.drag = a.sideWidth(row)
+func (a *App) sideEdge(row float32) {
+	hovered := ui.NewSignal(false)
+	pressed := ui.NewSignal(false)
+	d := ui.Box().Key("side-edge").Style(style.Width(paneGap), style.NoShrink(true), style.Cursor(style.CursorResizeColumn))
+	d.OnHover(hovered.Set)
+	ui.Effect(func() {
+		_ = hovered.Get()
+		_ = pressed.Get()
+		_ = a.signals().themeRev.Get()
+		d.Repaint()
+	})
+	d.Draw(func(p *ui.Painter, r ui.Rect) {
+		if hovered.Peek() || pressed.Peek() {
+			p.Fill(ui.Rect{X: r.X + r.W/2 - 1.5, Y: r.Y + r.H/2 - 18, W: 3, H: 36}, a.palette().textFaint.Alpha(0.7), 1.5)
 		}
-		a.side.drag -= dx
-		a.prefs.SideWidth = min(max(a.side.drag, minSide), max(row-minPanes, minSide))
-	} else if a.side.drag != 0 && !d.Pressed() {
-		a.side.drag = 0
-		a.savePrefs()
-	}
-	if d.DoubleClicked() {
-		a.prefs.SideWidth = defaultSide
-		a.savePrefs()
-	}
+	})
+	var dragging bool
+	var startX float32
+	d.OnPointer(func(ev ui.PointerEvent) {
+		rowW := a.side.rowW
+		if rowW <= 0 {
+			rowW = row
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
+			}
+			if ev.Clicks >= 2 {
+				a.prefs.SideWidth = defaultSide
+				a.savePrefs()
+				a.syncSide()
+				return
+			}
+			pressed.Set(true)
+			dragging = true
+			startX = ev.Window.X
+			if a.side.drag == 0 {
+				a.side.drag = a.sideWidth(rowW)
+			}
+		case ui.PointerMove:
+			if !dragging {
+				return
+			}
+			dx := ev.Window.X - startX
+			startX = ev.Window.X
+			a.side.drag -= dx
+			a.prefs.SideWidth = min(max(a.side.drag, minSide), max(rowW-minPanes, minSide))
+			a.syncSide()
+		case ui.PointerRelease, ui.PointerCancel:
+			if dragging {
+				dragging = false
+				pressed.Set(false)
+				if a.side.drag != 0 {
+					a.side.drag = 0
+					a.savePrefs()
+				}
+			}
+		}
+	})
 }
 
 // viewerCard is the viewer, a card beside the panes as theirs: a header
 // saying what it shows, then the diffs or the file. It is the card at
 // the window's right edge, whose header keeps room for the window's
 // controls (controlsRoom).
-func (a *App) viewerCard(c *ui.Context, pal *palette, s *proto.Session, v *sideView, width float32) {
-	card := paned(ui.Column(c.Key("side")).Width(width).Shrink(0).MinHeight(0).Radius(radLG).Clip().Background(pal.paneBg), pal).
-		Focusable().Bind(a.paneRef("side-card"))
-	if a.side.workspace {
-		card.Grow(1)
+func (a *App) viewerCard(s *proto.Session, v *sideView, width float32) {
+	if s == nil || v == nil {
+		return
 	}
-	a.side.focused = card.FocusWithin()
-	card.Children(func() {
-		if v.kind == sideFiles && v.file != nil {
-			a.fileViewer(c, pal, s, v.file)
-		} else if a.side.workspace && v.kind == sideFiles {
-			a.viewerHeader(c, pal, s, fileIcon, locales.SideFiles(), false, nil, nil)
-			a.sideMessage(c, pal, locales.SideFiles(), "")
-		} else {
-			a.changesViewer(c, pal, s, width)
-		}
+	sid := s.ID
+	c := ui.Current()
+	card := paned(ui.Column().Key("side").Style(
+		style.NoShrink(true), style.MinHeight(0), style.Radius(radLG), style.Overflow(style.Clip),
+		style.Background(func() style.Color { return a.palette().paneBg }),
+		style.Dynamic(func() style.Attr {
+			_ = a.signals().sideRev.Get()
+			_ = c.Size().Get()
+			_ = a.liveChrome()
+			_ = a.signals().rightOpen.Get()
+			_ = a.signals().rightWidth.Get()
+			if a.side.workspace {
+				return style.Grow(1)
+			}
+			rw := a.side.rowW
+			if row := a.elRef("with-side"); row.Valid() {
+				rw = row.Size().Get().Width
+			}
+			if rw <= 0 {
+				rw = width
+			}
+			w := width
+			if rw > 0 {
+				w = a.sideWidth(rw)
+			}
+			return style.Width(w)
+		}),
+	).Focusable(), a.palette())
+	a.bindRef("side-card", card)
+	ui.Effect(func() {
+		a.side.focused = card.FocusWithin()
 	})
-	if card.Shortcut(0, ui.KeyEscape) {
+	ui.Effect(func() {
+		_ = a.signals().sideRev.Get()
+		a.backupEdits()
+		cancel := c.After(500*time.Millisecond, func() {
+			a.backupEdits()
+		})
+		ui.OnCleanup(cancel)
+	})
+
+	card.Children(func() {
+		ui.DynamicOn(a.signals().sideStructKey.Get, func(_ string) {
+			cur := a.session(sid)
+			if cur == nil {
+				cur = s
+			}
+			curV := a.viewOf(cur)
+			if curV == nil {
+				curV = v
+			}
+			curPal := a.palette()
+			if curV.kind == sideFiles && curV.file != nil {
+				a.fileViewer(curPal, cur, curV.file)
+			} else if a.side.workspace && curV.kind == sideFiles {
+				a.viewerHeader(curPal, cur, fileIcon, locales.SideFiles(), nil, nil, nil)
+				a.sideMessage(curPal, locales.SideFiles(), "")
+			} else {
+				a.changesViewer(curPal, cur, width)
+			}
+		})
+	})
+	card.OnShortcut(0, ui.KeyEscape, func() {
 		if a.side.workspace {
 			a.selectSession(a.selected)
 		} else {
 			a.focusTerminal()
 		}
-	}
-	if card.Shortcut(ui.Cmd, ui.KeyS) {
-		a.saveFocused(v)
-	}
+	})
+	card.OnShortcut(ui.Cmd, ui.KeyS, func() {
+		if cur := a.session(sid); cur != nil {
+			if curV := a.viewOf(cur); curV != nil {
+				a.saveFocused(curV)
+			}
+		}
+	})
 }
 
 // viewerHeader is the viewer's header: an icon and a title, as a pane's
 // header shows its program, what follows it, then the viewer's buttons.
-func (a *App) viewerHeader(c *ui.Context, pal *palette, s *proto.Session, svg *ui.SVG, title string, dirty bool, after, buttons func()) {
-	ui.Row(c.Key("hdr")).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, 16).Gap(8).Children(func() {
-		ui.Icon(c, svg).Size(14, 14).TextColor(pal.textFaint).Shrink(0)
-		ui.Text(c, title).FontSize(14).FontWeight(600).TextColor(pal.text).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+func (a *App) viewerHeader(pal *palette, s *proto.Session, svg *ui.SVG, title string, dirty func() bool, after, buttons func()) {
+	sid := s.ID
+	ui.Row().Key("hdr").Style(style.Height(headerH), style.NoShrink(true), style.Align(style.Center), style.Padding(0, 10, 0, 16), style.Gap(8)).Children(func() {
+		ui.Icon(svg).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return a.palette().textFaint }), style.NoShrink(true))
+		ui.Text(title).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(func() style.Color { return a.palette().text }), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0))
 		if after != nil {
 			after()
 		}
-		ui.Box(c.Key("drag")).Grow(1).AlignSelf(ui.Stretch).DragWindow()
+		ui.Box().Key("drag").Style(style.Grow(1), style.AlignSelf(style.Stretch)).DragWindow()
 		if buttons != nil {
 			buttons()
 		}
-		sid := s.ID
-		closeButton(c, pal, locales.SideClose(), dirty, func() { a.defer_(func() { a.closeView(a.session(sid)) }) })
-		a.showRightButton(c, pal)
-		a.controlsRoom(c, 8)
+		closeButton(pal, locales.SideClose(), dirty, func() { a.closeView(a.session(sid)) })
+		a.showRightButton(pal)
+		a.controlsRoom(8)
 	})
 }
 
 // showRightButton shows the right sidebar, at the right of the header at
 // the window's top right while the sidebar hides, as the left sidebar's
 // shows it.
-func (a *App) showRightButton(c *ui.Context, pal *palette) {
-	if !a.rightShown() {
-		ui.Box(c.Key("show-right-slot")).Width(28).Shrink(0).Children(func() {
-			iconButton(c, "show-right", sidebarRightIcon, a.tip(locales.RightSidebarShow(), "rightSidebar.toggle"), pal, a.toggleRight)
+func (a *App) showRightButton(pal *palette) {
+	ui.Show(func() bool {
+		_ = a.signals().rightOpen.Get()
+		_ = a.signals().sideRev.Get()
+		return !a.rightShown()
+	}, func() {
+		ui.Box().Key("show-right-slot").Style(style.Width(28), style.NoShrink(true)).Children(func() {
+			iconButton("show-right", sidebarRightIcon, a.tip(locales.RightSidebarShow(), "rightSidebar.toggle"), a.palette(), a.toggleRight)
 		})
-	}
+	})
 }
 
 // --- the Changes tab ---
@@ -625,17 +818,16 @@ type changesFrame struct {
 	// header, and ls their list: nil while the viewer shows no diffs.
 	rows  []changeRow
 	heads []int
-	ls    *ui.ListState
+	ls    *ui.ListElement[changeRow, changeKey]
 }
 
-// changesFrameOf makes the Changes tab's frame, once a frame: the bases
+// changesFrameOf makes the Changes tab's frame: the bases
 // the worktree offers and the list of the one chosen, fetched as the
 // worktree changes.
-func (a *App) changesFrameOf(c *ui.Context, s *proto.Session) *changesFrame {
-	if a.side.cf != nil {
-		return a.side.cf
-	}
+func (a *App) changesFrameOf(s *proto.Session) *changesFrame {
+	c := ui.Current()
 	cf := &changesFrame{}
+	previous := a.side.cf
 	a.side.cf = cf
 	ch := &a.side.changes
 	here, turn := a.changesPanes(s)
@@ -679,9 +871,6 @@ func (a *App) changesFrameOf(c *ui.Context, s *proto.Session) *changesFrame {
 	if stale && !ch.busy && a.hostOf(pane.ID).cl != nil {
 		a.fetchChanges(scope, stamp, pane.ID, ch.base)
 	}
-	if working {
-		c.After(5 * time.Second)
-	}
 
 	// The list of the base shown, else the one fetched last of it; one of
 	// another base stays, faded, for the moment this one takes to come,
@@ -697,29 +886,31 @@ func (a *App) changesFrameOf(c *ui.Context, s *proto.Session) *changesFrame {
 	if !current && !held {
 		list = nil
 	}
-	if held {
-		c.After(400 * time.Millisecond)
-	}
 	cf.pane, cf.scope, cf.list, cf.held = pane, scope, list, held
 	cf.remote = pane != nil && a.hostOf(pane.ID).remote()
+	if previous != nil && previous.scope == scope && previous.list == list {
+		cf.ls, cf.rows, cf.heads = previous.ls, previous.rows, previous.heads
+	}
 	return cf
 }
 
 // changesNone shows why the Changes tab lists no files, a spinner while
 // they come, and tells whether it showed one.
-func (a *App) changesNone(c *ui.Context, pal *palette, cf *changesFrame) bool {
+func (a *App) changesNone(pal *palette, cf *changesFrame) bool {
+	c := ui.Current()
 	ch := &a.side.changes
 	res := cf.list
 	switch {
 	case cf.title != "":
-		a.sideMessage(c, pal, cf.title, cf.detail)
+		a.sideMessage(pal, cf.title, cf.detail)
 	case res == nil:
 		if ch.err != "" && !ch.busy && ch.scope == cf.scope {
-			a.sideMessage(c, pal, locales.ChangesCantRead(), ch.err)
+			a.sideMessage(pal, locales.ChangesCantRead(), ch.err)
 		} else if c.Now().Sub(ch.switched) > 250*time.Millisecond {
-			ui.Column(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
+			ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Spinner() })
 		} else {
-			c.After(260 * time.Millisecond)
+			cancel := c.After(260*time.Millisecond, func() { a.syncSide() })
+			ui.OnCleanup(cancel)
 		}
 	case len(res.Files) == 0 && cf.held:
 		// Another base's "no changes" would say the wrong thing.
@@ -728,7 +919,7 @@ func (a *App) changesNone(c *ui.Context, pal *palette, cf *changesFrame) bool {
 		if a.side.changes.base == git.BaseBranch {
 			detail = locales.ChangesNoneBranch(res.BaseName)
 		}
-		a.sideMessage(c, pal, locales.ChangesNone(), detail)
+		a.sideMessage(pal, locales.ChangesNone(), detail)
 	default:
 		return false
 	}
@@ -738,169 +929,272 @@ func (a *App) changesNone(c *ui.Context, pal *palette, cf *changesFrame) bool {
 // changesSide is the Changes tab: the bases to choose from, what changed
 // since the one chosen, and the tree of the files, a click on one of
 // which opens the diffs in the viewer, scrolled to it.
-func (a *App) changesSide(c *ui.Context, pal *palette, s *proto.Session) {
-	cf := a.changesFrameOf(c, s)
+func (a *App) changesSide(pal *palette, s *proto.Session) {
+	c := ui.Current()
+	sid := s.ID
 	ch := &a.side.changes
-	if cf.title != "" {
-		a.sideMessage(c, pal, cf.title, cf.detail)
-		return
-	}
-	list := cf.list
-	ui.Column(c.Key("bases")).Shrink(0).Padding(0, 12, 6, 12).Gap(6).AlignItems(ui.Stretch).Children(func() {
-		if len(cf.bases) > 1 {
-			segmentedIn(c, "base", &ch.base, cf.bases, cf.labels, true)
+
+	ui.Effect(func() {
+		_ = a.signals().sideRev.Get()
+		_ = a.signals().paneMetaRev.Get()
+		cur := a.session(sid)
+		if cur == nil {
+			return
 		}
-		i := slices.Index(cf.bases, ch.base)
-		ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-			if list == nil || len(list.Files) == 0 {
-				ui.Text(c, cf.tips[i]).FontSize(12.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(cf.tips[i])
-				return
-			}
-			added, removed := 0, 0
-			for _, f := range list.Files {
-				added, removed = added+f.Added, removed+f.Removed
-			}
-			ui.Text(c, locales.ChangesFiles(len(list.Files))).FontSize(12.5).TextColor(pal.textMuted).SingleLine().Shrink(0)
-			a.lineCounts(c, pal, added, removed, 12.5)
-			if ch.base == git.BaseBranch && list.BaseName != "" {
-				ui.Text(c, locales.ChangesSince(list.BaseName)).FontSize(12.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0)
-			}
-			ui.Spacer(c)
-			if v := a.viewOf(s); v == nil || v.kind != sideChanges {
-				iconButton(c, "show-diffs", diffIcon, locales.ChangesShowDiffs(), pal, func() {
-					a.openView(s, sideChanges, nil)
-					a.focusViewer()
-				})
-			}
-		})
+		cf := a.changesFrameOf(cur)
+		if sessionWorking(cur) {
+			cancel := c.After(5*time.Second, func() { a.syncSide() })
+			ui.OnCleanup(cancel)
+		}
+		if cf.held {
+			cancel := c.After(400*time.Millisecond, func() { a.syncSide() })
+			ui.OnCleanup(cancel)
+		}
 	})
-	if a.changesNone(c, pal, cf) {
-		return
-	}
-	box := ui.Column(c.Key("tree-" + cf.scope)).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
-	box.Opacity(box.Animate("held", 1-0.45*b2f(cf.held), 120*time.Millisecond))
-	box.Children(func() { a.changesTree(c, pal, s, cf) })
+
+	ui.DynamicOn(func() string {
+		_ = a.signals().sideRev.Get()
+		_ = a.signals().paneMetaRev.Get()
+		_ = a.signals().themeRev.Get()
+		cur := a.session(sid)
+		if cur == nil {
+			return "none"
+		}
+		cf := a.changesFrameOf(cur)
+		if cf.title != "" {
+			return "msg:" + cf.title
+		}
+		if cf.list == nil {
+			if ch.err != "" && !ch.busy && ch.scope == cf.scope {
+				return "err:" + ch.err
+			}
+			return "empty:" + cf.scope
+		}
+		return fmt.Sprintf("ok:%s:%s:%d:%t", cf.scope, ch.base, len(cf.list.Files), cf.held)
+	}, func(_ string) {
+		cur := a.session(sid)
+		if cur == nil {
+			return
+		}
+		curPal := a.palette()
+		cf := a.changesFrameOf(cur)
+		if cf.title != "" {
+			a.sideMessage(curPal, cf.title, cf.detail)
+			return
+		}
+		list := cf.list
+		ui.Column().Key("bases").Style(style.NoShrink(true), style.Padding(0, 12, 6, 12), style.Gap(6), style.Align(style.Stretch)).Children(func() {
+			if len(cf.bases) > 1 {
+				segmentedIn("base", &ch.base, cf.bases, cf.labels, true).OnChange(func() { a.syncSide() })
+			}
+			i := slices.Index(cf.bases, ch.base)
+			if i < 0 {
+				i = 0
+			}
+			ui.Row().Style(style.Height(28), style.Gap(8), style.Align(style.Center)).Children(func() {
+				if list == nil || len(list.Files) == 0 {
+					ui.Text(cf.tips[i]).Style(style.FontSize(12.5), style.TextColor(curPal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0)).Tooltip(cf.tips[i])
+					return
+				}
+				added, removed := 0, 0
+				for _, f := range list.Files {
+					added, removed = added+f.Added, removed+f.Removed
+				}
+				ui.Text(locales.ChangesFiles(len(list.Files))).Style(style.FontSize(12.5), style.TextColor(curPal.textMuted), style.SingleLine(true), style.NoShrink(true))
+				a.lineCounts(curPal, added, removed, 12.5)
+				if ch.base == git.BaseBranch && list.BaseName != "" {
+					ui.Text(locales.ChangesSince(list.BaseName)).Style(style.FontSize(12.5), style.TextColor(curPal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+				}
+				ui.Spacer()
+				if v := a.viewOf(cur); v == nil || v.kind != sideChanges {
+					iconButton("show-diffs", diffIcon, locales.ChangesShowDiffs(), curPal, func() {
+						if cs := a.session(sid); cs != nil {
+							a.openView(cs, sideChanges, nil)
+							a.focusViewer()
+							a.syncSide()
+						}
+					})
+				}
+			})
+		})
+		if a.changesNone(curPal, cf) {
+			return
+		}
+		heldOpacity := ui.AnimateTo(func() float32 {
+			_ = a.signals().sideRev.Get()
+			return 1 - 0.45*b2f(cf.held)
+		}, ui.Animation{Duration: 120 * time.Millisecond})
+		box := ui.Column().Key("tree-"+cf.scope).Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch), style.Opacity(heldOpacity.Get))
+		box.Children(func() { a.changesTree(curPal, cur, cf) })
+	})
 }
 
 // changesViewer is the viewer of Changes: the diffs of the files the tab
 // lists, one after the other, scrolled to the one chosen in the tree.
-func (a *App) changesViewer(c *ui.Context, pal *palette, s *proto.Session, width float32) {
-	cf := a.changesFrameOf(c, s)
+func (a *App) changesViewer(pal *palette, s *proto.Session, width float32) {
+	sid := s.ID
 	ch := &a.side.changes
-	files := cf.list != nil && len(cf.list.Files) > 0
-	title := locales.SideChanges()
-	var selected []proto.GitFile
-	place := cf.scope
-	if a.side.workspace && files {
-		v := a.viewOf(s)
-		i := slices.IndexFunc(cf.list.Files, func(f proto.GitFile) bool { return f.Path == v.change })
-		if i < 0 {
-			i = 0
+
+	ui.DynamicOn(func() string {
+		_ = a.signals().sideRev.Get()
+		_ = a.signals().paneMetaRev.Get()
+		_ = a.signals().themeRev.Get()
+		cur := a.session(sid)
+		if cur == nil {
+			return "none"
 		}
-		v.change = cf.list.Files[i].Path
-		selected = cf.list.Files[i : i+1]
-		title = path.Base(v.change)
-		place += "|workspace|" + v.change
-	}
-	dirty := false
-	for _, sf := range ch.files {
-		if sf.scope != cf.scope {
-			// Another worktree's diff, which this viewer does not show.
-			continue
+		cf := a.changesFrameOf(cur)
+		if cf.title != "" {
+			return "none:" + cf.title
 		}
-		dirty = dirty || a.diffTarget(sf).dirty()
-	}
-	a.viewerHeader(c, pal, s, diffIcon, title, dirty, func() {
-		if dir := a.changesDir(s); dir != "" {
-			ui.Text(c, a.hostOf(s.ID).shortDir(dir)).FontSize(13).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(2).MinWidth(0).Tooltip(dir)
+		if cf.list == nil || len(cf.list.Files) == 0 {
+			return fmt.Sprintf("empty:%s:%t:%s", cf.scope, cf.held, ch.err)
 		}
-	}, func() {
-		a.wrapButton(c, pal)
-		if files {
-			a.foldAllButton(c, pal, cf.scope, cf.list.Files)
+		place := cf.scope
+		if a.side.workspace {
+			if v := a.viewOf(cur); v != nil {
+				place += "|workspace|" + v.change
+			}
 		}
-		split := a.diffSplit(width)
-		layoutIcon, layoutTip := splitRightIcon, locales.ChangesSplit()
-		if split {
-			layoutIcon, layoutTip = splitDownIcon, locales.ChangesUnified()
+		return "list:" + place
+	}, func(_ string) {
+		cur := a.session(sid)
+		if cur == nil {
+			return
 		}
-		iconButton(c, "layout", layoutIcon, layoutTip, pal, func() {
-			set := a.set
-			set.DiffLayout = "split"
+		curPal := a.palette()
+		cf := a.changesFrameOf(cur)
+		files := cf.list != nil && len(cf.list.Files) > 0
+		title := locales.SideChanges()
+		var selected []proto.GitFile
+		place := cf.scope
+		if a.side.workspace && files {
+			v := a.viewOf(cur)
+			if v != nil {
+				i := slices.IndexFunc(cf.list.Files, func(f proto.GitFile) bool { return f.Path == v.change })
+				if i < 0 {
+					i = 0
+				}
+				v.change = cf.list.Files[i].Path
+				selected = cf.list.Files[i : i+1]
+				title = path.Base(v.change)
+				place += "|workspace|" + v.change
+			}
+		}
+		a.viewerHeader(curPal, cur, diffIcon, title, func() bool {
+			_ = a.signals().sideRev.Get()
+			for _, sf := range ch.files {
+				if sf.scope == cf.scope && a.diffTarget(sf).dirty() {
+					return true
+				}
+			}
+			return false
+		}, func() {
+			if dir := a.changesDir(cur); dir != "" {
+				ui.Text(a.hostOf(sid).shortDir(dir)).Style(style.FontSize(13), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(2), style.MinWidth(0)).Tooltip(dir)
+			}
+		}, func() {
+			a.wrapButton(a.palette())
+			if files {
+				a.foldAllButton(a.palette(), cf.scope, cf.list.Files)
+			}
+			split := a.diffSplit(width)
+			layoutIcon, layoutTip := splitRightIcon, locales.ChangesSplit()
 			if split {
-				set.DiffLayout = "unified"
+				layoutIcon, layoutTip = splitDownIcon, locales.ChangesUnified()
 			}
-			a.applySettings(set)
-		})
-	})
-	if a.changesNone(c, pal, cf) {
-		return
-	}
-	res, scope := cf.list, cf.scope
-	displayed := res.Files
-	if selected != nil {
-		displayed = selected
-	}
-	if !cf.held {
-		a.syncFiles(c, scope, cf.pane, res.Root, displayed)
-	}
-	if ch.places == nil {
-		ch.places = map[string]*ui.ListState{}
-	}
-	ls := ch.places[place]
-	if ls == nil {
-		ls = &ui.ListState{}
-		ch.places[place] = ls
-	}
-	// A file is two rows: its header, then its diff while unfolded,
-	// which scrolls under the header as the list pins it at the top,
-	// until the next file's header pushes it out, as the files of a
-	// pull request do.
-	var rows []changeRow
-	heads := make([]int, len(displayed)) // the row of each file's header
-	for i, f := range displayed {
-		heads[i] = len(rows)
-		rows = append(rows, changeRow{f: f})
-		if ch.files[scope+"|"+f.Path] != nil && !a.fileCollapsed(scope, f) {
-			rows = append(rows, changeRow{f: f, diff: true})
-		}
-	}
-	cf.rows, cf.heads, cf.ls = rows, heads, ls
-	// The file chosen in the tree, as the viewer opens on it.
-	if ch.reveal != "" {
-		if i := slices.IndexFunc(displayed, func(f proto.GitFile) bool { return f.Path == ch.reveal }); i >= 0 {
-			ls.ScrollTo(heads[i], ui.Start)
-		}
-		ch.reveal = ""
-	}
-	ls.Header = func(i int) bool { return !rows[i].diff }
-	ls.Key = func(i int) any { return changeKey{rows[i].f.Path, rows[i].diff} }
-	box := ui.Row(c.Key("files-" + scope)).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
-	box.Opacity(box.Animate("held", 1-0.45*b2f(cf.held), 120*time.Millisecond))
-	box.Children(func() {
-		// The scroll bar runs below the header pinned at the top, not
-		// under it.
-		ui.List(c.Key("rows"), ls, len(rows), func(i int) {
-			r := rows[i]
-			if r.diff {
-				a.fileDiff(c, pal, s, scope, r.f, width)
-				return
-			}
-			// Opaque, over the diff scrolling under it; a folded file's
-			// with the room below its section.
-			gap := float32(sectionGap)
-			if i+1 < len(rows) && rows[i+1].diff {
-				gap = 0
-			}
-			ui.Column(c).FillWidth().AlignItems(ui.Stretch).Padding(0, 0, gap, 0).
-				Material(frostedSurface{blur: 12, tint: pal.popoverGlass, opaque: pal.card}).Children(func() {
-				a.fileHeader(c, pal, scope, res.Root, r.f, func() {
-					// Folding it as the list pins it brings it back where
-					// it stays: at the top.
-					ls.ScrollIntoView(i)
-				}, cf.remote)
+			iconButton("layout", layoutIcon, layoutTip, a.palette(), func() {
+				set := a.set
+				set.DiffLayout = "split"
+				if split {
+					set.DiffLayout = "unified"
+				}
+				a.applySettings(set)
 			})
-		}).Grow(1).MinWidth(0).MinHeight(0).Padding(0, 0, 16, 0).ScrollbarInsets(stickyH, 0, 0, 0)
+		})
+		if a.changesNone(curPal, cf) {
+			return
+		}
+		res, scope := cf.list, cf.scope
+		displayed := res.Files
+		if selected != nil {
+			displayed = selected
+		}
+		if !cf.held {
+			a.syncFiles(scope, cf.pane, res.Root, displayed)
+		}
+		if ch.places == nil {
+			ch.places = map[string]*ui.ListElement[changeRow, changeKey]{}
+		}
+		buildRows := func() ([]changeRow, []int) {
+			var rows []changeRow
+			heads := make([]int, len(displayed))
+			for i, f := range displayed {
+				heads[i] = len(rows)
+				rows = append(rows, changeRow{f: f})
+				if ch.files[scope+"|"+f.Path] != nil && !a.fileCollapsed(scope, f) {
+					rows = append(rows, changeRow{f: f, diff: true})
+				}
+			}
+			return rows, heads
+		}
+		rows, heads := buildRows()
+		cf.rows, cf.heads = rows, heads
+
+		rowsFn := func() []changeRow {
+			_ = a.signals().sideRev.Get()
+			if !cf.held {
+				a.syncFiles(scope, cf.pane, res.Root, displayed)
+			}
+			r, h := buildRows()
+			cf.rows, cf.heads = r, h
+			return r
+		}
+		heldOpacity := ui.AnimateTo(func() float32 {
+			_ = a.signals().sideRev.Get()
+			return 1 - 0.45*b2f(cf.held)
+		}, ui.Animation{Duration: 120 * time.Millisecond})
+		box := ui.Row().Key("files-"+scope).Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch), style.Opacity(heldOpacity.Get))
+		box.Children(func() {
+			ls := ui.List(rowsFn, func(r changeRow) changeKey {
+				return changeKey{r.f.Path, r.diff}
+			}, func(r changeRow, lr ui.ListRow) {
+				rowPal := a.palette()
+				curS := a.session(sid)
+				if curS == nil {
+					curS = cur
+				}
+				if r.diff {
+					a.fileDiff(rowPal, curS, scope, r.f, width)
+					return
+				}
+				gap := float32(sectionGap)
+				curRows := rowsFn()
+				if idx := lr.Index(); idx >= 0 && idx+1 < len(curRows) && curRows[idx+1].diff {
+					gap = 0
+				}
+				idx := lr.Index()
+				ui.Column().Style(style.Width(style.Fill), style.Align(style.Stretch), style.Padding(0, 0, gap, 0)).
+					Material(frostedSurface{blur: 12, tint: rowPal.popoverGlass, opaque: rowPal.card}).Children(func() {
+					a.fileHeader(rowPal, scope, res.Root, r.f, func() {
+						if idx >= 0 {
+							if l := ch.places[place]; l != nil && l.Valid() {
+								l.Reveal(idx, 0, 0)
+							}
+						}
+					}, cf.remote)
+				})
+			}).Header(func(r changeRow) bool { return !r.diff })
+			ls.Element.Key("rows").Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Padding(0, 0, 16, 0)).ScrollbarInsets(style.Pad(stickyH, 0, 0, 0))
+			ch.places[place] = ls
+			cf.ls = ls
+			if ch.reveal != "" {
+				if i := slices.IndexFunc(displayed, func(f proto.GitFile) bool { return f.Path == ch.reveal }); i >= 0 && i < len(heads) {
+					ls.ScrollTo(heads[i], style.Start)
+				}
+				ch.reveal = ""
+			}
+		})
 	})
 }
 
@@ -928,7 +1222,8 @@ const (
 // whose change the list counts anew (Known, so that kerod sends only what
 // changed), or of every one as the worktree's HEAD moves; the new side
 // not of one the user edited (showText).
-func (a *App) syncFiles(c *ui.Context, scope string, pane *proto.Pane, root string, files []proto.GitFile) {
+func (a *App) syncFiles(scope string, pane *proto.Pane, root string, files []proto.GitFile) {
+	c := ui.Current()
 	ch := &a.side.changes
 	if ch.files == nil || len(ch.files) > 400 {
 		// Keeping those with edits to save.
@@ -972,7 +1267,7 @@ func (a *App) syncFiles(c *ui.Context, scope string, pane *proto.Pane, root stri
 			continue
 		}
 		if asking >= 4 {
-			c.After(50 * time.Millisecond)
+			c.After(50*time.Millisecond, func() { a.syncSide() })
 			return
 		}
 		asking++
@@ -992,76 +1287,128 @@ func (a *App) fileCollapsed(scope string, f proto.GitFile) bool {
 
 // wrapButton wraps the viewer's long lines, of diffs and files, or stops
 // wrapping them, as wrap-lines keeps.
-func (a *App) wrapButton(c *ui.Context, pal *palette) {
-	svg, tip := wrapIcon, locales.ViewerWrap()
-	if a.set.WrapLines {
-		svg, tip = unwrapIcon, locales.ViewerNoWrap()
-	}
-	iconButton(c, "wrap", svg, tip, pal, func() {
-		set := a.set
-		set.WrapLines = !set.WrapLines
-		a.applySettings(set)
+func (a *App) wrapButton(pal *palette) {
+	ui.DynamicOn(func() bool {
+		_ = a.signals().settingsRev.Get()
+		return a.set.WrapLines
+	}, func(wrap bool) {
+		svg, tip := wrapIcon, locales.ViewerWrap()
+		if wrap {
+			svg, tip = unwrapIcon, locales.ViewerNoWrap()
+		}
+		iconButton("wrap", svg, tip, a.palette(), func() {
+			set := a.set
+			set.WrapLines = !set.WrapLines
+			a.applySettings(set)
+		})
 	})
 }
 
 // foldAllButton folds every file's diff while any shows, else unfolds
 // them all, keeping the file at the top of the list there.
-func (a *App) foldAllButton(c *ui.Context, pal *palette, scope string, files []proto.GitFile) {
+func (a *App) foldAllButton(pal *palette, scope string, files []proto.GitFile) {
 	ch := &a.side.changes
-	fold := slices.ContainsFunc(files, func(f proto.GitFile) bool { return !a.fileCollapsed(scope, f) })
-	svg, label := collapseIcon, locales.ChangesCollapseFiles()
-	if !fold {
-		svg, label = expandIcon, locales.ChangesExpandFiles()
-	}
-	iconButton(c, "fold-all", svg, label, pal, func() {
-		// The file at the top, whose header stays there: folded, each
-		// file is a row, its header.
-		top := -1
-		if ls := ch.places[scope]; ls != nil && fold {
-			if first, _ := ls.Visible(); first >= 0 {
-				for i, n := 0, 0; i < len(files) && n <= first; i++ {
-					top = i
-					n++
-					if ch.files[scope+"|"+files[i].Path] != nil && !a.fileCollapsed(scope, files[i]) {
+	ui.DynamicOn(func() bool {
+		_ = a.signals().sideRev.Get()
+		return slices.ContainsFunc(files, func(f proto.GitFile) bool { return !a.fileCollapsed(scope, f) })
+	}, func(fold bool) {
+		svg, label := collapseIcon, locales.ChangesCollapseFiles()
+		if !fold {
+			svg, label = expandIcon, locales.ChangesExpandFiles()
+		}
+		iconButton("fold-all", svg, label, a.palette(), func() {
+			// The file at the top, whose header stays there: folded, each
+			// file is a row, its header.
+			top := -1
+			if ls := ch.places[scope]; ls != nil && ls.Valid() && fold {
+				if first, _ := ls.Visible(); first >= 0 {
+					for i, n := 0, 0; i < len(files) && n <= first; i++ {
+						top = i
 						n++
+						if ch.files[scope+"|"+files[i].Path] != nil && !a.fileCollapsed(scope, files[i]) {
+							n++
+						}
 					}
 				}
 			}
-		}
-		if ch.collapsed == nil {
-			ch.collapsed = map[string]bool{}
-		}
-		for _, f := range files {
-			ch.collapsed[scope+"|"+f.Path] = fold
-		}
-		if top >= 0 {
-			ch.places[scope].ScrollTo(top, ui.Start)
-		}
+			if ch.collapsed == nil {
+				ch.collapsed = map[string]bool{}
+			}
+			for _, f := range files {
+				ch.collapsed[scope+"|"+f.Path] = fold
+			}
+			a.syncSide()
+			if top >= 0 {
+				if ls := ch.places[scope]; ls != nil && ls.Valid() {
+					ls.ScrollTo(top, style.Start)
+				}
+			}
+		})
 	})
 }
 
 // fileDiff is a changed file's diff, under its header, or why it shows
 // none.
-func (a *App) fileDiff(c *ui.Context, pal *palette, s *proto.Session, scope string, f proto.GitFile, width float32) {
+func (a *App) fileDiff(pal *palette, s *proto.Session, scope string, f proto.GitFile, width float32) {
+	sid := s.ID
 	ch := &a.side.changes
-	sf := ch.files[scope+"|"+f.Path]
-	ui.Column(c).FillWidth().AlignItems(ui.Stretch).Padding(4, 0, sectionGap, 0).Children(func() {
-		switch {
-		case sf.err != "" && sf.d == nil:
-			a.sectionNote(c, pal, locales.ChangesCantRead()+": "+sf.err)
-		case sf.text.Binary:
-			a.sectionNote(c, pal, locales.ChangesBinary())
-		case sf.text.Large && sf.d == nil:
-			a.sectionNote(c, pal, locales.ChangesTooLarge())
-		case sf.d == nil:
-			ui.Column(c.Key("loading")).Height(48).Center().Children(func() { ui.Spinner(c) })
-		default:
-			a.diffOptions(c, pal, s, sf, width)
-			diff := editor.DiffView(c.Key("diff"), sf.d)
-			if diff.FocusWithin() {
-				ch.focus = sf
+	ui.Column().Style(style.Width(style.Fill), style.Align(style.Stretch), style.Padding(4, 0, sectionGap, 0)).Children(func() {
+		ui.DynamicOn(func() string {
+			_ = a.signals().sideRev.Get()
+			sf := ch.files[scope+"|"+f.Path]
+			if sf == nil {
+				return "loading"
 			}
-		}
+			switch {
+			case sf.err != "" && sf.d == nil:
+				return "err:" + sf.err
+			case sf.text.Binary:
+				return "binary"
+			case sf.text.Large && sf.d == nil:
+				return "large"
+			case sf.d == nil:
+				return "loading"
+			default:
+				return fmt.Sprintf("diff:%p", sf.d)
+			}
+		}, func(mode string) {
+			curPal := a.palette()
+			sf := ch.files[scope+"|"+f.Path]
+			switch {
+			case strings.HasPrefix(mode, "err:") && sf != nil:
+				a.sectionNote(curPal, locales.ChangesCantRead()+": "+sf.err)
+			case mode == "binary":
+				a.sectionNote(curPal, locales.ChangesBinary())
+			case mode == "large":
+				a.sectionNote(curPal, locales.ChangesTooLarge())
+			case mode == "loading" || sf == nil || sf.d == nil:
+				ui.Column().Key("loading").Style(style.Height(48), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Spinner() })
+			default:
+				cur := a.session(sid)
+				if cur == nil {
+					cur = s
+				}
+				a.diffOptions(curPal, cur, sf, width)
+				ui.Effect(func() {
+					_ = a.signals().themeRev.Get()
+					_ = a.signals().settingsRev.Get()
+					_ = a.signals().sideRev.Get()
+					_ = a.signals().paneMetaRev.Get()
+					cs := a.session(sid)
+					if cs == nil {
+						cs = s
+					}
+					a.diffOptions(a.palette(), cs, sf, width)
+					sf.d.Refresh()
+				})
+				diff := editor.DiffView(sf.d).Key("diff")
+				ui.Effect(func() {
+					if diff.FocusWithin() {
+						ch.focus = sf
+					}
+				})
+			}
+		})
 	})
 }
 
@@ -1069,58 +1416,78 @@ func (a *App) fileDiff(c *ui.Context, pal *palette, s *proto.Session, scope stri
 // and the lines it adds and removes, which a click folds or unfolds,
 // running folding first when set. remote tells whether the list is of
 // another machine's worktree, whose paths this machine cannot open.
-func (a *App) fileHeader(c *ui.Context, pal *palette, scope, root string, f proto.GitFile, folding func(), remote bool) {
+func (a *App) fileHeader(pal *palette, scope, root string, f proto.GitFile, folding func(), remote bool) {
 	ch := &a.side.changes
 	key := scope + "|" + f.Path
-	collapsed := a.fileCollapsed(scope, f)
-	// Across the viewer, edge to edge.
-	hdr := ui.Row(c.Key("hdr")).Height(stickyH).Padding(0, 10, 0, 12).Gap(8).AlignItems(ui.Center).Background(pal.chip)
-	if hdr.Hovered() {
-		hdr.Background(pal.rowHover.Mix(pal.chip, 0.5))
+	collapsed := func() bool {
+		_ = a.signals().sideRev.Get()
+		return a.fileCollapsed(scope, f)
 	}
+	// Across the viewer, edge to edge.
+	hdr := ui.Row().Key("hdr").Style(
+		style.Height(stickyH), style.Padding(0, 10, 0, 12), style.Gap(8), style.Align(style.Center),
+		style.Background(func() style.Color { return a.palette().chip }),
+		style.Dynamic(func() style.Attr {
+			return style.Hover(style.Background((func() style.Color {
+				p := a.palette()
+				return p.rowHover.Mix(p.chip, 0.5)
+			})()))
+		}),
+	)
 	tip := f.Path
 	if f.OldPath != "" {
 		tip = f.OldPath + " → " + f.Path
 	}
 	hdr.Tooltip(tip)
-	if hdr.Clicked() {
+	hdr.OnClick(func() {
 		if folding != nil {
 			folding()
 		}
 		if ch.collapsed == nil {
 			ch.collapsed = map[string]bool{}
 		}
-		ch.collapsed[key] = !collapsed
-	}
+		ch.collapsed[key] = !a.fileCollapsed(scope, f)
+		a.syncSide()
+	})
+	turn := ui.AnimateTo(func() float32 { return 90 * (1 - b2f(collapsed())) }, ui.Snappy)
 	hdr.Children(func() {
-		chev := ui.Icon(c, chevronIcon).Size(10, 10).TextColor(pal.textFaint).Shrink(0)
-		chev.Rotate(chev.AnimateTo("turn", 90*(1-b2f(collapsed)), ui.Snappy))
-		a.statusBadge(c, pal, f.Status)
+		ui.Icon(chevronIcon).Style(style.Width(10), style.Height(10), style.TextColor(func() style.Color { return a.palette().textFaint }), style.NoShrink(true), style.Rotate(turn.Get))
+		a.statusBadge(pal, f.Status)
 		dir, name := path.Split(f.Path)
-		fg := pal.text
-		if f.Status == "deleted" {
-			fg = pal.textMuted
-		}
-		ui.Text(c, name).FontSize(13).FontWeight(600).TextColor(fg).SingleLine().Ellipsis("…").Shrink(0).MaxWidth(260)
-		if sf := ch.files[key]; sf != nil && a.diffTarget(sf).dirty() {
-			ui.Box(c).Size(7, 7).Radius(3.5).Shrink(0).Background(pal.textMuted).Description(locales.ViewerUnsaved())
-		}
-		ui.Text(c, strings.TrimSuffix(dir, "/")).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		ui.Text(name).Style(
+			style.FontSize(13), style.FontWeight(600),
+			style.TextColor(func() style.Color {
+				p := a.palette()
+				if f.Status == "deleted" {
+					return p.textMuted
+				}
+				return p.text
+			}),
+			style.SingleLine(true), style.Ellipsis("…"), style.NoShrink(true), style.MaxWidth(260),
+		)
+		ui.Show(func() bool {
+			_ = a.signals().sideRev.Get()
+			sf := ch.files[key]
+			return sf != nil && a.diffTarget(sf).dirty()
+		}, func() {
+			ui.Box().Style(style.Width(7), style.Height(7), style.Radius(3.5), style.NoShrink(true), style.Background(func() style.Color { return a.palette().textMuted })).Description(locales.ViewerUnsaved())
+		})
+		ui.Text(strings.TrimSuffix(dir, "/")).Style(style.FontSize(12), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 		if f.Binary {
-			ui.Text(c, locales.ChangesBinary()).FontSize(11.5).TextColor(pal.textFaint).SingleLine()
+			ui.Text(locales.ChangesBinary()).Style(style.FontSize(11.5), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true))
 		} else {
-			a.lineCounts(c, pal, f.Added, f.Removed, 12)
+			a.lineCounts(pal, f.Added, f.Removed, 12)
 		}
 		if f.Status != "deleted" && !remote {
 			full := filepath.Join(root, filepath.FromSlash(f.Path))
-			iconButton(c, "open", openFileIcon, locales.ChangesOpenFile(), pal, func() { openPath(full) })
+			iconButton("open", openFileIcon, locales.ChangesOpenFile(), pal, func() { openPath(full) })
 		}
 	})
 }
 
 // sectionNote says why a file shows no diff.
-func (a *App) sectionNote(c *ui.Context, pal *palette, text string) {
-	ui.Text(c, text).FontSize(12.5).TextColor(pal.textMuted).Padding(10, 12).LineHeight(1.4)
+func (a *App) sectionNote(pal *palette, text string) {
+	ui.Text(text).Style(style.FontSize(12.5), style.TextColor(func() style.Color { return a.palette().textMuted }), style.Padding(10, 12), style.LineHeight(1.4))
 }
 
 // fetchChanges asks kerod for the list of a pane's changes since a base.
@@ -1157,15 +1524,29 @@ func (a *App) fetchChanges(scope, stamp, pane, base string) {
 
 // statusBadge is a file's change as a letter in its color: A added, M
 // modified, D deleted, R renamed, T a change of type.
-func (a *App) statusBadge(c *ui.Context, pal *palette, status string) {
+func (a *App) statusBadge(pal *palette, status string) {
 	letter, col := a.statusLetter(pal, status)
-	ui.Box(c).Size(18, 18).Radius(5).Shrink(0).Center().Background(col.Alpha(0.14)).Children(func() {
-		ui.Text(c, letter).FontSize(11).FontWeight(650).TextColor(col).SingleLine()
+	ui.Box().Style(
+		style.Width(18), style.Height(18), style.Radius(5), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(func() style.Color {
+			_, c := a.statusLetter(a.palette(), status)
+			return c.Alpha(0.14)
+		}),
+	).Children(func() {
+		ui.Text(letter).Style(
+			style.FontSize(11), style.FontWeight(650),
+			style.TextColor(func() style.Color {
+				_, c := a.statusLetter(a.palette(), status)
+				return c
+			}),
+			style.SingleLine(true),
+		)
 	})
+	_ = col
 }
 
 // statusLetter is a file's change as a letter, and its color.
-func (a *App) statusLetter(pal *palette, status string) (string, ui.Color) {
+func (a *App) statusLetter(pal *palette, status string) (string, style.Color) {
 	added, removed, modified := a.diffColors(pal)
 	switch status {
 	case "added":
@@ -1182,17 +1563,22 @@ func (a *App) statusLetter(pal *palette, status string) (string, ui.Color) {
 
 // lineCounts shows lines added and removed, as +12 −3, in the diffs'
 // colors; nothing for none.
-func (a *App) lineCounts(c *ui.Context, pal *palette, added, removed int, size float32) {
+func (a *App) lineCounts(pal *palette, added, removed int, size float32) {
 	if added == 0 && removed == 0 {
 		return
 	}
-	plus, minus, _ := a.diffColors(pal)
-	ui.Row(c).Gap(5).Shrink(0).Children(func() {
+	ui.Row().Style(style.Gap(5), style.NoShrink(true)).Children(func() {
 		if added > 0 {
-			ui.Text(c, "+"+itoa(added)).FontSize(size).FontFeatures("tnum").TextColor(plus).SingleLine()
+			ui.Text("+"+itoa(added)).Style(style.FontSize(size), style.FontFeatures("tnum"), style.TextColor(func() style.Color {
+				plus, _, _ := a.diffColors(a.palette())
+				return plus
+			}), style.SingleLine(true))
 		}
 		if removed > 0 {
-			ui.Text(c, "−"+itoa(removed)).FontSize(size).FontFeatures("tnum").TextColor(minus).SingleLine()
+			ui.Text("−"+itoa(removed)).Style(style.FontSize(size), style.FontFeatures("tnum"), style.TextColor(func() style.Color {
+				_, minus, _ := a.diffColors(a.palette())
+				return minus
+			}), style.SingleLine(true))
 		}
 	})
 }
@@ -1200,7 +1586,7 @@ func (a *App) lineCounts(c *ui.Context, pal *palette, added, removed int, size f
 // diffColors are the colors of lines added, removed and modified: the
 // terminals' green, red and yellow, so that a diff reads as one printed in
 // the pane beside it.
-func (a *App) diffColors(pal *palette) (added, removed, modified ui.Color) {
+func (a *App) diffColors(pal *palette) (added, removed, modified style.Color) {
 	light, dark := a.termThemes()
 	t := light
 	if pal.dark {
@@ -1210,12 +1596,13 @@ func (a *App) diffColors(pal *palette) (added, removed, modified ui.Color) {
 }
 
 // codeTheme is the diffs' colors: the card's, with the diff colors.
-func (a *App) codeTheme(c *ui.Context, pal *palette) *editor.Theme {
+func (a *App) codeTheme(pal *palette) *editor.Theme {
+	c := ui.Current()
 	added, removed, modified := a.diffColors(pal)
 	key := fmt.Sprint(pal.dark, added, removed, modified)
 	if a.side.theme == nil || a.side.themeKey != key {
 		t := editor.DefaultTheme(c.Theme())
-		t.Background, t.Text = ui.Transparent, pal.text
+		t.Background, t.Text = style.Transparent, pal.text
 		t.Added, t.Deleted, t.Modified = added, removed, modified
 		a.side.theme, a.side.themeKey = t, key
 	}
@@ -1223,11 +1610,11 @@ func (a *App) codeTheme(c *ui.Context, pal *palette) *editor.Theme {
 }
 
 // sideMessage says why the view shows nothing.
-func (a *App) sideMessage(c *ui.Context, pal *palette, title, detail string) {
-	ui.Column(c).Grow(1).Center().Gap(6).Padding(24).Children(func() {
-		ui.Text(c, title).FontSize(14).FontWeight(600).TextColor(pal.text).TextAlign(ui.Center)
+func (a *App) sideMessage(pal *palette, title, detail string) {
+	ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(6), style.Padding(24)).Children(func() {
+		ui.Text(title).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(func() style.Color { return a.palette().text }), style.TextAlign(style.Center))
 		if detail != "" {
-			ui.Text(c, detail).FontSize(12.5).TextColor(pal.textMuted).MaxWidth(300).TextAlign(ui.Center).LineHeight(1.4)
+			ui.Text(detail).Style(style.FontSize(12.5), style.TextColor(func() style.Color { return a.palette().textMuted }), style.MaxWidth(300), style.TextAlign(style.Center), style.LineHeight(1.4))
 		}
 	})
 }
@@ -1264,6 +1651,7 @@ func (a *App) fetchFile(sf *sideFile, known string) {
 // edits, so that the diff keeps where it was scrolled; the new side not
 // while the user has edits of it to write.
 func (a *App) showText(sf *sideFile, t proto.GitText) {
+	defer a.syncSide()
 	if sf.d != nil && !sf.patch && (sf.d.New.Modified() || sf.edits.saving) {
 		// The user has edits of their own in this text: they stay as
 		// they are, and the file is as it was read, whether it grew too
@@ -1341,12 +1729,12 @@ func (a *App) diffSplit(width float32) bool {
 // new side edits (edits.go), and in a turn, while no agent of the session
 // works, Revert and Keep show on each change, as the user reviews what
 // the agent did.
-func (a *App) diffOptions(c *ui.Context, pal *palette, s *proto.Session, sf *sideFile, width float32) {
+func (a *App) diffOptions(pal *palette, s *proto.Session, sf *sideFile, width float32) {
 	d := sf.d
 	d.FitContent = true
 	d.Wrap = a.set.WrapLines
-	d.Font = ui.Font{Family: a.termFamily(), Size: max(a.set.FontSize-1, 10)}
-	d.Theme = a.codeTheme(c, pal)
+	d.Font = editor.Font{Family: a.termFamily(), Size: max(a.set.FontSize-1, 10)}
+	d.Theme = a.codeTheme(pal)
 	d.Layout = editor.DiffUnified
 	if a.diffSplit(width) {
 		d.Layout = editor.DiffSplit
@@ -1354,18 +1742,20 @@ func (a *App) diffOptions(c *ui.Context, pal *palette, s *proto.Session, sf *sid
 	working := sessionWorking(s)
 	// The new side, the file now, edits.
 	d.Editable = !sf.patch && !sf.writing && sf.f.Status != "deleted"
-	d.RenderSeparator = func(c *ui.Context, sep ui.Element, s *editor.DiffSeparator) { a.separator(c, pal, sep, s) }
+	d.RenderSeparator = func(sep ui.Element, s *editor.DiffSeparator) { a.separator(pal, sep, s) }
 	d.HunkActions = sf.base == git.BaseTurn && !sf.patch && !working && !sf.writing
-	d.RenderHunkActions = func(c *ui.Context, bar ui.Element, h *editor.DiffHunkActions) {
-		floating(bar.Gap(2).Padding(3).Radius(8).Background(pal.popover).AlignItems(ui.Center), pal)
+	d.RenderHunkActions = func(bar ui.Element, h *editor.DiffHunkActions) {
+		floating(bar.Style(
+			style.Gap(2), style.Padding(3), style.Radius(8),
+			style.Background(func() style.Color { return a.palette().popover }),
+			style.Align(style.Center),
+		), a.palette())
 		bar.Children(func() {
-			if hunkButton(c, "revert", revertIcon, locales.ChangesRevert(), locales.ChangesRevertTip(), pal) {
+			hunkButton("revert", revertIcon, locales.ChangesRevert(), locales.ChangesRevertTip(), a.palette(), func() {
 				h.Revert()
 				a.writeBack(sf)
-			}
-			if hunkButton(c, "keep", checkIcon, locales.ChangesKeep(), locales.ChangesKeepTip(), pal) {
-				h.Keep()
-			}
+			})
+			hunkButton("keep", checkIcon, locales.ChangesKeep(), locales.ChangesKeepTip(), a.palette(), h.Keep)
 		})
 	}
 }
@@ -1374,13 +1764,18 @@ func (a *App) diffOptions(c *ui.Context, pal *palette, s *proto.Session, sf *sid
 // chevrons that show more of them, up or down, and "N unmodified lines",
 // which shows them all, on the diff's own background, with no bar; or a
 // patch's hunk's header. Shift shows them all from any of them.
-func (a *App) separator(c *ui.Context, pal *palette, sep ui.Element, s *editor.DiffSeparator) {
+func (a *App) separator(pal *palette, sep ui.Element, s *editor.DiffSeparator) {
+	c := ui.Current()
 	sep.Children(func() {
 		// Its chevron under the file's header's: the header's starts 12 in,
 		// 10 wide, and the button's icon, 11 wide, sits in 24.
-		ui.Row(c).Grow(1).AlignSelf(ui.Stretch).AlignItems(ui.Center).Gap(2).Padding(0, 12, 0, 5).Children(func() {
+		ui.Row().Style(style.Grow(1), style.AlignSelf(style.Stretch), style.Align(style.Center), style.Gap(2), style.Padding(0, 12, 0, 5)).Children(func() {
 			if s.Lines == 0 {
-				ui.Text(c, s.Header).Font(s.Font().Family).FontSize(s.Font().Size-1).TextColor(pal.textFaint).SingleLine().Shrink(1).Padding(0, 7)
+				ui.Text(s.Header).Style(
+					style.Font(s.Font().Family), style.FontSize(s.Font().Size-1),
+					style.TextColor(func() style.Color { return a.palette().textFaint }),
+					style.SingleLine(true), style.Shrink(1), style.Padding(0, 7),
+				)
 				return
 			}
 			expand := func(fn func()) func() {
@@ -1392,14 +1787,20 @@ func (a *App) separator(c *ui.Context, pal *palette, sep ui.Element, s *editor.D
 				}
 			}
 			chevron := func(key string, svg *ui.SVG, label string, fn func()) {
-				b := ui.ButtonBase(c.Key(key)).Size(24, 24).Radius(6).Center().TextColor(pal.textMuted).Label(label).Tooltip(label)
-				if b.Hovered() || b.Pressed() {
-					b.Background(pal.rowHover).TextColor(pal.text)
-				}
-				b.Children(func() { ui.Icon(c, svg).Size(11, 11) })
-				if b.Clicked() {
-					expand(fn)()
-				}
+				b := ui.ButtonBase().Key(key).Style(
+					style.Width(24), style.Height(24), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+					style.TextColor(func() style.Color { return a.palette().textMuted }),
+					style.Hover(
+						style.Background(a.palette().rowHover),
+						style.TextColor(a.palette().text),
+					),
+					style.Pressed(
+						style.Background(a.palette().rowHover),
+						style.TextColor(a.palette().text),
+					),
+				).Label(label).Tooltip(label)
+				b.Children(func() { ui.Icon(svg).Style(style.Width(11), style.Height(11)) })
+				b.OnClick(expand(fn))
 			}
 			switch {
 			case s.First:
@@ -1413,34 +1814,43 @@ func (a *App) separator(c *ui.Context, pal *palette, sep ui.Element, s *editor.D
 				chevron("up", chevronUpIcon, locales.ChangesExpandUp(), s.ExpandUp)
 			}
 			label := locales.ChangesUnmodified(s.Lines)
-			b := ui.ButtonBase(c.Key("lines")).Height(24).Padding(0, 4).Radius(6).AlignItems(ui.Center).Label(label).Tooltip(locales.ChangesExpandAll())
+			hovered := ui.NewSignal(false)
+			b := ui.ButtonBase().Key("lines").Style(style.Height(24), style.Padding(0, 4), style.Radius(6), style.Align(style.Center)).Label(label).Tooltip(locales.ChangesExpandAll())
+			b.OnHover(hovered.Set)
 			b.Children(func() {
-				fg := pal.textFaint
-				if b.Hovered() {
-					fg = pal.textMuted
-				}
-				ui.Text(c, label).FontSize(12).TextColor(fg).SingleLine()
+				ui.Text(label).Style(style.FontSize(12), style.TextColor(func() style.Color {
+					p := a.palette()
+					if hovered.Get() {
+						return p.textMuted
+					}
+					return p.textFaint
+				}), style.SingleLine(true))
 			})
-			if b.Clicked() {
-				s.ExpandAll()
-			}
+			b.OnClick(s.ExpandAll)
 		})
 	})
 }
 
 // hunkButton is a small button of a change's actions, an icon and a
 // label.
-func hunkButton(c *ui.Context, key string, svg *ui.SVG, label, tip string, pal *palette) bool {
-	b := ui.ButtonBase(c.Key(key)).Height(24).Padding(0, 8).Gap(5).Radius(6).AlignItems(ui.Center).
-		TextColor(pal.textMuted).Label(label).Tooltip(tip)
-	if b.Hovered() || b.Pressed() {
-		b.Background(pal.rowHover).TextColor(pal.text)
-	}
+func hunkButton(key string, svg *ui.SVG, label, tip string, pal *palette, fn func()) {
+	b := ui.ButtonBase().Key(key).Style(
+		style.Height(24), style.Padding(0, 8), style.Gap(5), style.Radius(6), style.Align(style.Center),
+		style.TextColor(func() style.Color { return paletteFor().textMuted }),
+		style.Hover(
+			style.Background(paletteFor().rowHover),
+			style.TextColor(paletteFor().text),
+		),
+		style.Pressed(
+			style.Background(paletteFor().rowHover),
+			style.TextColor(paletteFor().text),
+		),
+	).Label(label).Tooltip(tip)
 	b.Children(func() {
-		ui.Icon(c, svg).Size(13, 13)
-		ui.Text(c, label).FontSize(12).FontWeight(500).SingleLine()
+		ui.Icon(svg).Style(style.Width(13), style.Height(13))
+		ui.Text(label).Style(style.FontSize(12), style.FontWeight(500), style.SingleLine(true))
 	})
-	return b.Clicked()
+	b.OnClick(fn)
 }
 
 // writeBack writes a file's diff's new text, which a change reverted

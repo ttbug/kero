@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -19,6 +20,7 @@ import (
 // it, in a flyout beside the path: the file, as of its modification time,
 // decoded on a goroutine.
 type peek struct {
+	pane string // the terminal whose hovered link owns this preview
 	path string // the file, or for a host's, what finds it there
 	name string // the file's name, as the caption says it
 	mod  time.Time
@@ -89,16 +91,14 @@ func (a *App) imagePeek(paneID, link string, at, term ui.Rect) {
 	} else if !a.localPeek(paneID, link) {
 		return
 	}
-	a.peek.shown = true
+	a.peek.pane, a.peek.shown = paneID, true
 	if a.peek.bm == nil {
 		return
 	}
 	w, h := peekSize(a.peek.bm)
 	r := func(v float32) int { return int(math.Round(float64(v))) }
 	anchor := mygo.Rectangle{X: r(term.X + at.X), Y: r(term.Y + at.Y), Width: r(at.W), Height: r(at.H)}
-	// The flyout is a window: it opens, or follows the link, once the
-	// view is built.
-	a.defer_(func() { a.showPeek(anchor, r(max(w+2*peekPad, peekMinW)), r(h+peekPad+peekCaption)) })
+	a.showPeek(anchor, r(max(w+2*peekPad, peekMinW)), r(h+peekPad+peekCaption))
 }
 
 // localPeek decodes the image of a path of this machine, as of its
@@ -128,6 +128,7 @@ func (a *App) localPeek(paneID, link string) bool {
 			a.update(func() {
 				if a.peek.path == path && a.peek.mod.Equal(mod) {
 					a.peek.bm = bm
+					bumpSig(a.signals().peekRev)
 				}
 			})
 		}()
@@ -165,6 +166,7 @@ func (a *App) remotePeek(h *host, paneID, link string) {
 		a.update(func() {
 			if a.peek.path == key {
 				a.peek.bm = bm
+				bumpSig(a.signals().peekRev)
 			}
 		})
 	}()
@@ -215,6 +217,7 @@ func (a *App) showPeek(anchor mygo.Rectangle, w, h int) {
 		p.w, p.h = w, h
 		p.win.SetContentSize(w, h)
 	}
+	bumpSig(a.signals().peekRev)
 }
 
 // closePeek closes the flyout of the image, if open.
@@ -227,21 +230,26 @@ func (a *App) closePeek() {
 
 // peekView is the flyout's: the picture, with the file's name and the
 // picture's size in pixels under it. The system draws its shadow and edge.
-func (a *App) peekView(c *ui.Context) {
-	a.looks()
-	pal := paletteFor(c)
-	c.Root().Background(ui.Transparent)
-	bm := a.peek.bm
-	if bm == nil {
-		return
-	}
-	w, h := peekSize(bm)
-	pw, ph := bm.Size()
-	ui.Column(c).Fill().Padding(peekPad, peekPad, 0, peekPad).AlignItems(ui.Center).Radius(10).Background(pal.popover).Children(func() {
-		ui.Image(c, bm).Size(w, h).Fit(ui.Contain).Radius(5)
-		ui.Row(c).Height(peekCaption).AlignSelf(ui.Stretch).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, a.peek.name).FontSize(11.5).TextColor(pal.textMuted).SingleLine().Grow(1).MinWidth(0)
-			ui.Text(c, itoa(pw)+" × "+itoa(ph)).FontSize(11.5).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Shrink(0)
+func (a *App) peekView() {
+	c := ui.Current()
+	c.Root().Style(style.Background(style.Transparent))
+	ui.Dynamic(func() {
+		_ = a.signals().peekRev.Get()
+		_ = a.signals().themeRev.Get()
+		a.looks()
+		pal := paletteFor()
+		bm := a.peek.bm
+		if bm == nil {
+			return
+		}
+		w, h := peekSize(bm)
+		pw, ph := bm.Size()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(peekPad, peekPad, 0, peekPad), style.Align(style.Center), style.Radius(10), style.Background(pal.popover)).Children(func() {
+			ui.Image(bm).Fit(ui.Contain).Style(style.Width(w), style.Height(h), style.Radius(5))
+			ui.Row().Style(style.Height(peekCaption), style.AlignSelf(style.Stretch), style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(a.peek.name).Style(style.FontSize(11.5), style.TextColor(pal.textMuted), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+				ui.Text(itoa(pw)+" × "+itoa(ph)).Style(style.FontSize(11.5), style.FontFeatures("tnum"), style.TextColor(pal.textFaint), style.SingleLine(true), style.NoShrink(true))
+			})
 		})
 	})
 }

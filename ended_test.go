@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -96,9 +97,9 @@ func TestEndedGroupedSections(t *testing.T) {
 					h.convs = append(h.convs, proto.Conversation{Agent: "codex", ID: fmt.Sprint(i), Project: project, Title: fmt.Sprintf("Task %d", i), Updated: int64(6 - i)})
 				}
 				h.convs = append(h.convs, proto.Conversation{Agent: "claude", ID: "archive", Project: "p1", Title: "Archived task", Archived: true})
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Fill().Children(func() { a.endedSections(c, paletteFor(c)) })
-				}, width, 650)
+				tt := ui.NewTester(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.endedSections(paletteFor()) })
+				}, float32(width), 650)
 				tt.SetDark(dark)
 				tt.Frame()
 				tt.Frame()
@@ -150,8 +151,8 @@ func TestEndedSixGroups(t *testing.T) {
 					})
 				}
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Children(func() { a.endedSections(c, paletteFor(c)) })
+			tt := ui.NewTester(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.endedSections(paletteFor()) })
 			}, 300, 800)
 			tt.Frame()
 			for i := 0; i < count; i++ {
@@ -197,7 +198,7 @@ func TestEndedGroupsWorkspace(t *testing.T) {
 					{Agent: "codex", ID: "one", Project: "p1", Title: "Review changes", Updated: time.Now().UnixMilli()},
 					{Agent: "claude", ID: "two", Dir: "/work/tools", Title: "Fix startup"},
 				}
-				tt := ui.NewTester(a.view, width, 900)
+				tt := ui.NewTester(a.view, float32(width), 900)
 				tt.SetDark(dark)
 				tt.Frame()
 				tt.Frame()
@@ -219,8 +220,8 @@ func TestEndedGroupsAcrossHosts(t *testing.T) {
 	a.st.Sessions[0].Panes[0].AgentSession = &proto.AgentSession{Agent: "codex", ID: "same-id"}
 	a.local().convs = []proto.Conversation{{Agent: "codex", ID: "same-id", Title: "Running local"}}
 	h.convs = []proto.Conversation{{Agent: "codex", ID: "same-id", Project: "rp-build", Title: "Remote history", Updated: time.Now().UnixMilli()}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { a.endedSections(c, paletteFor(c)) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.endedSections(paletteFor()) })
 	}, 300, 400)
 	tt.Frame()
 	if err := tt.Click("api"); err != nil {
@@ -252,8 +253,8 @@ func TestEndedGroupResume(t *testing.T) {
 	})
 	h.cl = cl
 	defer stop()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() { a.endedSections(c, paletteFor(c)) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() { a.endedSections(paletteFor()) })
 	}, 300, 400)
 	tt.Frame()
 	if err := tt.Click("api"); err != nil {

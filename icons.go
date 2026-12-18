@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"kero/internal/proto"
 )
@@ -154,15 +155,15 @@ func programBitmap(p *proto.Pane) *ui.Bitmap {
 
 // renderProgramIcon renders a pane's program logo, preferring its embedded
 // color bitmap when present and falling back to the monochrome SVG icon.
-func renderProgramIcon(c *ui.Context, p *proto.Pane, size float32, col ui.Color, muted bool) ui.Element {
+func renderProgramIcon(p *proto.Pane, size float32, col s.Color, muted bool) ui.Element {
 	if bm := programBitmap(p); bm != nil {
-		img := ui.Image(c, bm).Size(size+2, size+2).Fit(ui.Contain).Shrink(0)
+		img := ui.Image(bm).Fit(ui.Contain).Style(s.Width(size+2), s.Height(size+2), s.NoShrink(true))
 		if muted || (p != nil && p.Status == proto.Exited) {
-			img.Opacity(0.5)
+			img.Style(s.Opacity(0.5))
 		}
 		return img
 	}
-	return ui.Icon(c, programIcon(p)).Size(size, size).TextColor(col).Shrink(0)
+	return ui.Icon(programIcon(p)).Style(s.Width(size), s.Height(size), s.TextColor(col), s.NoShrink(true))
 }
 
 // programIcon is the logo of the pane's foreground program, as Claude's
@@ -183,17 +184,17 @@ func programIcon(p *proto.Pane) *ui.SVG {
 
 // agentColors are the colors of coding agents whose logos have one of
 // their own, as Claude's orange; the others take the text's.
-var agentColors = map[string]ui.Color{
-	"claude":      ui.Hex("#d97757"),
-	"gemini":      ui.Hex("#3186ff"),
-	"antigravity": ui.Hex("#4c8df6"),
+var agentColors = map[string]s.Color{
+	"claude":      s.Hex("#d97757"),
+	"gemini":      s.Hex("#3186ff"),
+	"antigravity": s.Hex("#4c8df6"),
 }
 
 // programColor is the color of a pane's program icon in the sidebar: a
 // coding agent's own while it runs, the text's for another program, and
 // faint once the shell is back in the foreground or the pane ended, as
 // the Ended list shows the agents that stopped.
-func programColor(pal *palette, p *proto.Pane) ui.Color {
+func programColor(pal *palette, p *proto.Pane) s.Color {
 	switch {
 	case p.Status == proto.Exited:
 		return pal.textFaint

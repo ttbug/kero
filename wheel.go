@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -43,36 +44,36 @@ type wheelItem struct {
 	id        string
 	label     string
 	command   []string
-	iconColor ui.Color
-	accent    ui.Color
+	iconColor s.Color
+	accent    s.Color
 	dashed    bool
 }
 
 // agentGlowColor returns the halo/accent color for an Agent across both the
 // radial Agent Wheel and the sidebar pulse-arrival icon glow.
-func agentGlowColor(pal *palette, agent string) ui.Color {
+func agentGlowColor(pal *palette, agent string) s.Color {
 	switch agent {
 	case "antigravity", "agy":
 		if pal.dark {
-			return ui.Hex("#38bdf8")
+			return s.Hex("#38bdf8")
 		}
-		return ui.Hex("#0284c7")
+		return s.Hex("#0284c7")
 	case "codex":
 		if pal.dark {
-			return ui.Hex("#67e8f9")
+			return s.Hex("#67e8f9")
 		}
-		return ui.Hex("#06b6d4")
+		return s.Hex("#06b6d4")
 	case "claude":
 		return agentColors["claude"]
 	case "opencode":
-		return ui.Hex("#8b5cf6")
+		return s.Hex("#8b5cf6")
 	case "pi":
-		return ui.Hex("#0ea5e9")
+		return s.Hex("#0ea5e9")
 	case "kimi", "kimi-code":
 		if pal.dark {
-			return ui.Hex("#60a5fa")
+			return s.Hex("#60a5fa")
 		}
-		return ui.Hex("#2563eb")
+		return s.Hex("#2563eb")
 	case "gemini":
 		return agentColors["gemini"]
 	default:
@@ -107,14 +108,14 @@ func wheelItems(pal *palette) []wheelItem {
 			id:        "opencode",
 			label:     "OpenCode",
 			command:   []string{"opencode"},
-			iconColor: ui.Hex("#8b5cf6"),
+			iconColor: s.Hex("#8b5cf6"),
 			accent:    agentGlowColor(pal, "opencode"),
 		},
 		{
 			id:        "pi",
 			label:     "Pi",
 			command:   []string{"pi"},
-			iconColor: ui.Hex("#0ea5e9"),
+			iconColor: s.Hex("#0ea5e9"),
 			accent:    agentGlowColor(pal, "pi"),
 		},
 		{
@@ -205,6 +206,7 @@ func (a *App) openWheel(h *host, projectID, projectKey, projectName string, btnR
 		anchorY:     ay,
 		active:      0,
 	}
+	a.syncDialogs()
 }
 
 func (a *App) closeWheel() {
@@ -212,6 +214,7 @@ func (a *App) closeWheel() {
 		return
 	}
 	a.wheel = nil
+	a.syncDialogs()
 	a.focusTerminal()
 }
 
@@ -221,6 +224,7 @@ func (a *App) launchFromWheel(item wheelItem) {
 		return
 	}
 	a.wheel = nil
+	a.syncDialogs()
 	if w.onLaunch != nil {
 		w.onLaunch(w.host, w.projectID, w.projectKey, item.command)
 		return
@@ -228,70 +232,93 @@ func (a *App) launchFromWheel(item wheelItem) {
 	a.newSessionOnWithCommand(w.host, w.projectID, w.projectKey, item.command)
 }
 
-func (a *App) wheelView(c *ui.Context, pal *palette) {
+func (a *App) wheelView() {
+	sig := a.signals()
+	ui.Show(sig.wheelOpen, func() {
+		a.wheelOverlay()
+	})
+}
+
+func (a *App) wheelOverlay() {
+	c := ui.Current()
 	w := a.wheel
 	if w == nil || !w.open {
 		return
 	}
+	pal := paletteFor()
 	items := wheelItems(pal)
 	if w.active < 0 || w.active >= len(items) {
 		w.active = 0
 	}
+	activeSig := ui.NewSignal(w.active)
+	ui.Watch(a.signals().wheelRev.Get, func(_, _ uint64) {
+		if a.wheel != nil {
+			activeSig.Set(a.wheel.active)
+		}
+	})
 
-	winW, winH := c.Size()
-	if winW <= 0 || winH <= 0 {
-		winW, winH = 1100, 700
+	center := func() (float32, float32) {
+		sz := c.Size().Get()
+		winW, winH := sz.Width, sz.Height
+		if winW <= 0 || winH <= 0 {
+			winW, winH = 1100, 700
+		}
+		return wheelCenter(w.anchorX, w.anchorY, winW, winH)
 	}
-	cx, cy := wheelCenter(w.anchorX, w.anchorY, winW, winH)
 
 	// Dismiss backdrop behind the radial wheel.
-	backBg := ui.RGBA(15, 20, 35, 0.10)
+	backBg := s.RGBA(15, 20, 35, 0.10)
 	if pal.dark {
-		backBg = ui.RGBA(0, 0, 0, 0.24)
+		backBg = s.RGBA(0, 0, 0, 0.24)
 	}
-	back := ui.ButtonBase(c.Key("wheel-back")).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-		Background(backBg).Label(locales.CloseTheMenu())
-	if back.Clicked() {
-		a.defer_(a.closeWheel)
-	}
+	back := ui.ButtonBase().Key("wheel-back").Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(backBg)).Label(locales.CloseTheMenu())
+	back.OnClick(a.closeWheel)
 
-	box := ui.Box(c.Key("wheel-panel")).Absolute().Left(cx-wheelHalf).Top(cy-wheelHalf).
-		Size(wheelSize, wheelSize).Focusable().AutoFocus().FocusRing(false)
-
-	pointerMoved := false
-	var wx, wy float32
-	hasPos := false
-	if px, py, ok := box.PointerPosition(); ok {
-		wx, wy, hasPos = cx-wheelHalf+px, cy-wheelHalf+py, true
-	} else if bx, by, ok := back.PointerPosition(); ok {
-		wx, wy, hasPos = bx, by, true
-	}
-	if hasPos {
+	handlePtr := func(wx, wy float32) {
+		cx, cy := center()
 		dist := float32(math.Hypot(float64(wx-cx), float64(wy-cy)))
 		if !w.hasPtr {
 			w.lastPtrX, w.lastPtrY, w.hasPtr, w.initDist = wx, wy, true, dist
 			if dist <= wheelOuterRad {
 				w.seenInside = true
 			}
-		} else if wx != w.lastPtrX || wy != w.lastPtrY {
-			w.lastPtrX, w.lastPtrY = wx, wy
-			pointerMoved = true
-			if dist <= wheelOuterRad {
-				w.seenInside = true
-				if sec := wheelSectorAt(wx-cx, wy-cy, wheelHubRad*0.75, wheelOuterRad, len(items)); sec >= 0 {
-					w.active = sec
-				}
-			} else if dist > wheelLeaveRad && (w.seenInside || dist > w.initDist+8) {
-				a.defer_(a.closeWheel)
+			return
+		}
+		if wx == w.lastPtrX && wy == w.lastPtrY {
+			return
+		}
+		w.lastPtrX, w.lastPtrY = wx, wy
+		if dist <= wheelOuterRad {
+			w.seenInside = true
+			if sec := wheelSectorAt(wx-cx, wy-cy, wheelHubRad*0.75, wheelOuterRad, len(items)); sec >= 0 {
+				w.active = sec
+				activeSig.Set(sec)
 			}
+		} else if dist > wheelLeaveRad && (w.seenInside || dist > w.initDist+8) {
+			a.closeWheel()
 		}
 	}
+	back.OnPointerMove(handlePtr)
 
-	activeIdx := w.active
-	activeItem := items[activeIdx]
-	activeAccent := activeItem.accent
+	box := ui.Box().Key("wheel-panel").Style(
+		s.Position(s.Absolute),
+		s.Left(func() float32 { cx, _ := center(); return cx - wheelHalf }),
+		s.Top(func() float32 { _, cy := center(); return cy - wheelHalf }),
+		s.Width(wheelSize), s.Height(wheelSize),
+	).Focusable().AutoFocus().FocusRing(false)
+	box.OnPointerMove(func(px, py float32) {
+		cx, cy := center()
+		handlePtr(cx-wheelHalf+px, cy-wheelHalf+py)
+	})
+	ui.Effect(func() {
+		activeSig.Get()
+		box.Repaint()
+	})
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		activeIdx := activeSig.Peek()
+		activeItem := items[activeIdx]
+		activeAccent := activeItem.accent
 		mx, my := r.X+r.W/2, r.Y+r.H/2
 		circleRect := func(cx, cy, rad float32) ui.Rect {
 			return ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}
@@ -300,46 +327,46 @@ func (a *App) wheelView(c *ui.Context, pal *palette) {
 
 		reduceTrans := p.Preferences().ReduceTransparency
 		chassisBg := pal.popoverGlass
-		outerRimCol := ui.RGBA(15, 23, 42, 0.12).Mix(activeAccent, 0.20)
-		outerSheenCol := ui.RGBA(255, 255, 255, 0.65)
-		trackBg := ui.RGBA(15, 23, 42, 0.062)
-		trackOuterEdge := ui.RGBA(15, 23, 42, 0.10)
-		trackInnerEdge := ui.RGBA(15, 23, 42, 0.08)
-		orbitCol := ui.RGBA(15, 23, 42, 0.16)
-		nodeFill := ui.RGBA(255, 255, 255, 0.90)
-		nodeStroke := ui.RGBA(15, 23, 42, 0.11)
-		dashedStroke := ui.RGBA(15, 23, 42, 0.26)
-		nodeShadowCol := ui.RGBA(15, 23, 42, 0.10)
-		hubBg := ui.RGBA(255, 255, 255, 0.95)
-		hubStroke := ui.RGBA(15, 23, 42, 0.12)
-		hubSheenCol := ui.RGBA(255, 255, 255, 0.85)
-		hubShadowAmbient := ui.RGBA(15, 23, 42, 0.16)
-		hubShadowContact := ui.RGBA(15, 23, 42, 0.08)
-		shadowCol := ui.RGBA(15, 23, 42, 0.14)
+		outerRimCol := s.RGBA(15, 23, 42, 0.12).Mix(activeAccent, 0.20)
+		outerSheenCol := s.RGBA(255, 255, 255, 0.65)
+		trackBg := s.RGBA(15, 23, 42, 0.062)
+		trackOuterEdge := s.RGBA(15, 23, 42, 0.10)
+		trackInnerEdge := s.RGBA(15, 23, 42, 0.08)
+		orbitCol := s.RGBA(15, 23, 42, 0.16)
+		nodeFill := s.RGBA(255, 255, 255, 0.90)
+		nodeStroke := s.RGBA(15, 23, 42, 0.11)
+		dashedStroke := s.RGBA(15, 23, 42, 0.26)
+		nodeShadowCol := s.RGBA(15, 23, 42, 0.10)
+		hubBg := s.RGBA(255, 255, 255, 0.95)
+		hubStroke := s.RGBA(15, 23, 42, 0.12)
+		hubSheenCol := s.RGBA(255, 255, 255, 0.85)
+		hubShadowAmbient := s.RGBA(15, 23, 42, 0.16)
+		hubShadowContact := s.RGBA(15, 23, 42, 0.08)
+		shadowCol := s.RGBA(15, 23, 42, 0.14)
 		if pal.dark {
-			outerRimCol = ui.RGBA(255, 255, 255, 0.14).Mix(activeAccent, 0.22)
-			outerSheenCol = ui.RGBA(255, 255, 255, 0.09)
-			trackBg = ui.RGBA(0, 0, 0, 0.26)
-			trackOuterEdge = ui.RGBA(255, 255, 255, 0.08)
-			trackInnerEdge = ui.RGBA(255, 255, 255, 0.09)
-			orbitCol = ui.RGBA(255, 255, 255, 0.16)
-			nodeFill = pal.card.Mix(ui.Hex("#ffffff"), 0.07).Alpha(0.86)
-			nodeStroke = ui.RGBA(255, 255, 255, 0.14)
-			dashedStroke = ui.RGBA(255, 255, 255, 0.28)
-			nodeShadowCol = ui.RGBA(0, 0, 0, 0.34)
-			hubBg = pal.card.Mix(ui.Hex("#ffffff"), 0.10).Alpha(0.92)
-			hubStroke = ui.RGBA(255, 255, 255, 0.18)
-			hubSheenCol = ui.RGBA(255, 255, 255, 0.10)
-			hubShadowAmbient = ui.RGBA(0, 0, 0, 0.46)
-			hubShadowContact = ui.RGBA(0, 0, 0, 0.30)
-			shadowCol = ui.RGBA(0, 0, 0, 0.38)
+			outerRimCol = s.RGBA(255, 255, 255, 0.14).Mix(activeAccent, 0.22)
+			outerSheenCol = s.RGBA(255, 255, 255, 0.09)
+			trackBg = s.RGBA(0, 0, 0, 0.26)
+			trackOuterEdge = s.RGBA(255, 255, 255, 0.08)
+			trackInnerEdge = s.RGBA(255, 255, 255, 0.09)
+			orbitCol = s.RGBA(255, 255, 255, 0.16)
+			nodeFill = pal.card.Mix(s.Hex("#ffffff"), 0.07).Alpha(0.86)
+			nodeStroke = s.RGBA(255, 255, 255, 0.14)
+			dashedStroke = s.RGBA(255, 255, 255, 0.28)
+			nodeShadowCol = s.RGBA(0, 0, 0, 0.34)
+			hubBg = pal.card.Mix(s.Hex("#ffffff"), 0.10).Alpha(0.92)
+			hubStroke = s.RGBA(255, 255, 255, 0.18)
+			hubSheenCol = s.RGBA(255, 255, 255, 0.10)
+			hubShadowAmbient = s.RGBA(0, 0, 0, 0.46)
+			hubShadowContact = s.RGBA(0, 0, 0, 0.30)
+			shadowCol = s.RGBA(0, 0, 0, 0.38)
 		}
 		if reduceTrans {
 			chassisBg = pal.popover
 			if pal.dark {
-				trackBg = pal.popover.Mix(ui.Hex("#000000"), 0.28)
+				trackBg = pal.popover.Mix(s.Hex("#000000"), 0.28)
 			} else {
-				trackBg = pal.popover.Mix(ui.Hex("#0f172a"), 0.06)
+				trackBg = pal.popover.Mix(s.Hex("#0f172a"), 0.06)
 			}
 			nodeFill = nodeFill.Alpha(1)
 			hubBg = hubBg.Alpha(1)
@@ -353,14 +380,14 @@ func (a *App) wheelView(c *ui.Context, pal *palette) {
 
 		// Layer 1: Outer frosted glass bezel.
 		p.Fill(chassis, chassisBg, wheelOuterRad)
-		p.Stroke(chassis, outerRimCol, wheelOuterRad, 1.0)
-		p.Stroke(circleRect(mx, my, wheelOuterRad-1.2), outerSheenCol, wheelOuterRad-1.2, 0.6)
+		p.Border(chassis, outerRimCol, 1.0, wheelOuterRad)
+		p.Border(circleRect(mx, my, wheelOuterRad-1.2), outerSheenCol, 0.6, wheelOuterRad-1.2)
 
 		// Layer 2: Recessed orbital track trough & inner moat ring.
 		trackOuter := circleRect(mx, my, wheelTrackOuterRad)
 		p.Fill(trackOuter, trackBg, wheelTrackOuterRad)
-		p.Stroke(trackOuter, trackOuterEdge, wheelTrackOuterRad, 0.75)
-		p.Stroke(circleRect(mx, my, wheelTrackInnerRad), trackInnerEdge, wheelTrackInnerRad, 0.75)
+		p.Border(trackOuter, trackOuterEdge, 0.75, wheelTrackOuterRad)
+		p.Border(circleRect(mx, my, wheelTrackInnerRad), trackInnerEdge, 0.75, wheelTrackInnerRad)
 
 		var orbit ui.Path
 		orbit.Circle(mx, my, wheelOrbitRad)
@@ -382,7 +409,7 @@ func (a *App) wheelView(c *ui.Context, pal *palette) {
 				disc.Dash(0, 3.5, 3.5)
 				p.StrokePath(&disc, 1.05, dashedStroke)
 			} else {
-				p.Stroke(nr, nodeStroke, wheelNodeRad, 0.9)
+				p.Border(nr, nodeStroke, 0.9, wheelNodeRad)
 			}
 		}
 
@@ -391,13 +418,13 @@ func (a *App) wheelView(c *ui.Context, pal *palette) {
 		p.Shadow(hubRect, wheelHubRad, 0, 4, 14, -1, hubShadowAmbient)
 		p.Shadow(hubRect, wheelHubRad, 0, 1, 3.5, 0, hubShadowContact)
 		p.Fill(hubRect, hubBg, wheelHubRad)
-		p.Stroke(hubRect, hubStroke, wheelHubRad, 1.0)
-		p.Stroke(circleRect(mx, my, wheelHubRad-1), hubSheenCol, wheelHubRad-1, 0.6)
+		p.Border(hubRect, hubStroke, 1.0, wheelHubRad)
+		p.Border(circleRect(mx, my, wheelHubRad-1), hubSheenCol, 0.6, wheelHubRad-1)
 
 		// Active targeting linkage (hub arc + outer bezel arc + radial spoke + reticle).
 		theta := wheelAngle(activeIdx, len(items))
 		cosT, sinT := float32(math.Cos(theta)), float32(math.Sin(theta))
-		hi := activeAccent.Mix(ui.Hex("#ffffff"), 0.45)
+		hi := activeAccent.Mix(s.Hex("#ffffff"), 0.45)
 
 		hubArc := wheelArcPath(mx, my, wheelHubRad, theta-0.44, theta+0.44, 16)
 		p.StrokePath(hubArc, 4.5, activeAccent.Alpha(0.24))
@@ -440,60 +467,77 @@ func (a *App) wheelView(c *ui.Context, pal *palette) {
 	})
 
 	box.Children(func() {
-		switch {
-		case c.Shortcut(0, ui.KeyEscape):
-			a.defer_(a.closeWheel)
-		case c.Shortcut(0, ui.KeyRight), c.Shortcut(0, ui.KeyDown), c.Shortcut(0, ui.KeyTab):
-			w.active = (w.active + 1) % len(items)
-		case c.Shortcut(0, ui.KeyLeft), c.Shortcut(0, ui.KeyUp):
-			w.active = (w.active + len(items) - 1) % len(items)
-		case c.Shortcut(0, ui.KeyEnter), c.Shortcut(0, ui.KeySpace):
-			chosen := items[w.active]
-			a.defer_(func() { a.launchFromWheel(chosen) })
+		ui.Shortcut(0, ui.KeyEscape, a.closeWheel)
+		for _, k := range []ui.Key{ui.KeyRight, ui.KeyDown, ui.KeyTab} {
+			ui.Shortcut(0, k, func() {
+				w.active = (w.active + 1) % len(items)
+				activeSig.Set(w.active)
+			})
+		}
+		for _, k := range []ui.Key{ui.KeyLeft, ui.KeyUp} {
+			ui.Shortcut(0, k, func() {
+				w.active = (w.active + len(items) - 1) % len(items)
+				activeSig.Set(w.active)
+			})
+		}
+		for _, k := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+			ui.Shortcut(0, k, func() {
+				a.launchFromWheel(items[activeSig.Peek()])
+			})
 		}
 
 		for i, item := range items {
-			nx, ny := wheelNodePos(wheelHalf, wheelHalf, wheelOrbitRad, i, len(items))
-			keyID := item.id
+			idx := i
+			it := item
+			nx, ny := wheelNodePos(wheelHalf, wheelHalf, wheelOrbitRad, idx, len(items))
+			keyID := it.id
 			if keyID == "" {
 				keyID = "shell"
 			}
-			btn := ui.ButtonBase(c.Key("wheel-node-"+keyID)).Absolute().
-				Left(nx-wheelNodeRad).Top(ny-wheelNodeRad).Size(wheelNodeRad*2, wheelNodeRad*2).
-				Radius(wheelNodeRad).Center().Cursor(ui.CursorPointer).Label(item.label)
-			if pointerMoved && btn.Hovered() {
-				w.active = i
-			}
-			if btn.Clicked() {
-				chosen := item
-				a.defer_(func() { a.launchFromWheel(chosen) })
-			}
-			col := item.iconColor
+			btn := ui.ButtonBase().Key("wheel-node-"+keyID).Style(
+				s.Position(s.Absolute), s.Left(nx-wheelNodeRad), s.Top(ny-wheelNodeRad),
+				s.Width(wheelNodeRad*2), s.Height(wheelNodeRad*2), s.Radius(wheelNodeRad),
+				s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			).Label(it.label)
+			btn.OnHover(func(in bool) {
+				if in {
+					w.active = idx
+					activeSig.Set(idx)
+				}
+			})
+			btn.OnClick(func() {
+				a.launchFromWheel(it)
+			})
+			col := it.iconColor
 			btn.Children(func() {
-				if item.id == "" {
-					ui.Icon(c, terminalIcon).Size(16, 16).TextColor(col).Shrink(0)
+				if it.id == "" {
+					ui.Icon(terminalIcon).Style(s.Width(16), s.Height(16), s.TextColor(col), s.NoShrink(true))
 				} else {
-					renderProgramIcon(c, &proto.Pane{Agent: item.id}, 18, col, false)
+					renderProgramIcon(&proto.Pane{Agent: it.id}, 18, col, false)
 				}
 			})
 		}
 
-		activeLabelCol := activeAccent
-		if pal.dark {
-			activeLabelCol = activeAccent.Mix(pal.text, 0.25)
-		}
 		hubPad := float32(5)
 		hubBoxSize := 2 * (wheelHubRad - hubPad)
-		ui.Column(c.Key("wheel-hub")).Absolute().
-			Left(wheelHalf-wheelHubRad+hubPad).Top(wheelHalf-wheelHubRad+hubPad).
-			Size(hubBoxSize, hubBoxSize).Center().Gap(2).PassThrough().Children(func() {
-			ui.Text(c, w.projectName).FontSize(12).FontWeight(700).TextColor(pal.text).
-				SingleLine().Ellipsis("…").MaxWidth(hubBoxSize - 6)
-			ui.Text(c, activeItem.label).FontSize(10.5).FontWeight(550).TextColor(activeLabelCol).
-				SingleLine().Ellipsis("…").MaxWidth(hubBoxSize - 4)
-			ui.Text(c, locales.WheelLaunch()).FontSize(9).FontWeight(600).
-				TextColor(activeLabelCol).Padding(1.5, 6).Radius(99).
-				Background(activeAccent.Alpha(0.16)).SingleLine()
+		activeAccent := func() s.Color { return items[activeSig.Get()].accent }
+		activeLabelCol := func() s.Color {
+			c := activeAccent()
+			if pal.dark {
+				return c.Mix(pal.text, 0.25)
+			}
+			return c
+		}
+		ui.Column().Key("wheel-hub").Style(
+			s.Position(s.Absolute), s.Left(wheelHalf-wheelHubRad+hubPad), s.Top(wheelHalf-wheelHubRad+hubPad),
+			s.Width(hubBoxSize), s.Height(hubBoxSize), s.Align(s.Center), s.Justify(s.Center), s.Gap(2),
+		).PassThrough(true).Children(func() {
+			ui.Text(w.projectName).Style(s.FontSize(12), s.FontWeight(700), s.TextColor(pal.text), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(hubBoxSize-6))
+			ui.Text(func() string { return items[activeSig.Get()].label }).Style(s.FontSize(10.5), s.FontWeight(550), s.TextColor(activeLabelCol), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(hubBoxSize-4))
+			ui.Text(locales.WheelLaunch()).Style(
+				s.FontSize(9), s.FontWeight(600), s.TextColor(activeLabelCol),
+				s.Padding(1.5, 6), s.Radius(99), s.Background(func() s.Color { return activeAccent().Alpha(0.16) }), s.SingleLine(true),
+			)
 		})
 	})
 }

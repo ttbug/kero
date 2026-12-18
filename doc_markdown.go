@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 )
 
 type docHTMLOptions struct {
@@ -45,23 +45,23 @@ func renderDocHTML(opts docHTMLOptions) string {
 	codeBorder := pal.text.Alpha(0.11)
 	htmlDivider := pal.text.Alpha(0.10)
 	if pal.dark {
-		codeBg = ui.RGBA(255, 255, 255, 0.065)
-		codeBorder = ui.RGBA(255, 255, 255, 0.13)
-		htmlDivider = ui.RGBA(255, 255, 255, 0.11)
+		codeBg = style.RGBA(255, 255, 255, 0.065)
+		codeBorder = style.RGBA(255, 255, 255, 0.13)
+		htmlDivider = style.RGBA(255, 255, 255, 0.11)
 	}
 	quoteBg := pal.text.Alpha(0.035)
 	if pal.dark {
-		quoteBg = ui.RGBA(255, 255, 255, 0.03)
+		quoteBg = style.RGBA(255, 255, 255, 0.03)
 	}
 	scrollThumb := pal.text.Alpha(0.22)
 	scrollHover := pal.text.Alpha(0.36)
 	accentLink := pal.accent
 	if pal.dark {
-		accentLink = pal.accent.Mix(ui.Hex("#ffffff"), 0.22)
+		accentLink = pal.accent.Mix(style.Hex("#ffffff"), 0.22)
 	}
-	importantCol := ui.Hex("#9b72f2")
+	importantCol := style.Hex("#9b72f2")
 	if !pal.dark {
-		importantCol = ui.Hex("#7c3aed")
+		importantCol = style.Hex("#7c3aed")
 	}
 	noteCol := pal.accent
 	tipCol := pal.success
@@ -398,7 +398,7 @@ document.addEventListener('click', function(e) {
 	return b.String()
 }
 
-func cssColor(c ui.Color) string {
+func cssColor(c style.Color) string {
 	s := c.SRGB()
 	if s.A == 255 {
 		return fmt.Sprintf("rgb(%d, %d, %d)", s.R, s.G, s.B)
@@ -406,7 +406,7 @@ func cssColor(c ui.Color) string {
 	return fmt.Sprintf("rgba(%d, %d, %d, %.4f)", s.R, s.G, s.B, float64(s.A)/255.0)
 }
 
-func cssHex(c ui.Color) string {
+func cssHex(c style.Color) string {
 	s := c.SRGB()
 	return fmt.Sprintf("#%02x%02x%02x", s.R, s.G, s.B)
 }

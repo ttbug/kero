@@ -163,7 +163,10 @@ func TestSessionMenuReview(t *testing.T) {
 	if err := tt.Click(locales.ReviewScopePlaceholder()); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("重点检查并发锁与边界条件")
+	tt.Type("重点检查并发锁")
+	a.syncUI()
+	tt.Frame()
+	tt.Type("与边界条件")
 	tt.Frame()
 	shot(t, tt, "review-dialog-dark")
 
@@ -171,7 +174,7 @@ func TestSessionMenuReview(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing confirm button %q", locales.ReviewConfirm())
 	}
-	tt.ClickAt(okBtn.Bounds.X+okBtn.Bounds.W/2, okBtn.Bounds.Y+okBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: okBtn.Bounds.X + okBtn.Bounds.W/2, Y: okBtn.Bounds.Y + okBtn.Bounds.H/2})
 	tt.Frame()
 	select {
 	case got := <-called:
@@ -337,6 +340,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 
 	a.st.Sessions[1].Panes[0].Status = proto.Idle
 	a.st.Sessions[1].Status = proto.Idle
+	a.syncUI()
 	tt.Frame()
 	// 1. Clicking 交接文档 opens context doc in the floating preview window.
 	if err := tt.Click(locales.HandoffDocChip()); err != nil {
@@ -370,6 +374,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 		{ID: "P2-03", Status: "new", Title: "Retry limit"},
 	}})
 	a.st.Sessions[1].Review.PlanDoc = planFile
+	a.syncUI()
 	tt.Frame()
 	tt.Frame()
 	shot(t, tt, "review-issues-light")
@@ -401,6 +406,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	}
 
 	a.st.Sessions[1].Review.PlanDoc = planFile
+	a.syncUI()
 	tt.Frame()
 	if !tt.HasText(locales.ReviewReady()) {
 		t.Fatal("missing ready state")
@@ -410,6 +416,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	if err := tt.Click(locales.ReviewSendBack()); err != nil {
 		t.Fatal(err)
 	}
+	a.syncUI()
 	tt.Frame()
 	if !tt.HasText(locales.ReviewParentBusy()) {
 		t.Fatalf("missing busy parent toast %q; texts=%q", locales.ReviewParentBusy(), tt.Texts())
@@ -419,6 +426,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	a.st.Sessions[0].Status = proto.Idle
 	a.st.Sessions[0].Panes[0].Status = proto.Idle
 	a.pendingToast = ""
+	a.syncUI()
 	tt.Frame()
 	if err := tt.Click(locales.ReviewSendBack()); err != nil {
 		t.Fatal(err)
@@ -437,6 +445,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	a.selectSession("r1")
 	a.st.Sessions[0].Status = proto.Exited
 	a.st.Sessions[0].Panes[0].Status = proto.Exited
+	a.syncUI()
 	tt.Frame()
 	if err := tt.Click(locales.ReviewSendBack()); err != nil {
 		t.Fatal(err)
@@ -449,7 +458,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing confirm button %q", locales.ReviewParentClosedConfirm())
 	}
-	tt.ClickAt(okBtn.Bounds.X+okBtn.Bounds.W/2, okBtn.Bounds.Y+okBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: okBtn.Bounds.X + okBtn.Bounds.W/2, Y: okBtn.Bounds.Y + okBtn.Bounds.H/2})
 	tt.Frame()
 	select {
 	case got := <-sendBackCalls:
@@ -461,6 +470,7 @@ func TestReviewSidebarAndBanner(t *testing.T) {
 	}
 	a.st.Sessions[1].Review.SentBack = true
 	a.selectSession("r1")
+	a.syncUI()
 	tt.Frame()
 	if err := tt.Click(locales.ReviewRecheck()); err != nil {
 		t.Fatal(err)

@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -76,88 +77,147 @@ func (a *App) openReviewDialog(id string) {
 		projectName: projectName,
 		targetAgent: reviewRecommendedAgent(from),
 	}
+	a.syncDialogs()
 }
 
-func (a *App) reviewView(c *ui.Context, pal *palette) {
-	d := a.reviewAsk
-	if d == nil {
-		return
-	}
-	submit := false
-	ui.DialogBase(c.Key("review"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(pal.overlay)
-		floating(panel.Width(540).Padding(22).Gap(12).Radius(radXL), pal).Label(locales.ReviewDialogTitle())
-
-		srcName := agentDisplayName(d.sourceAgent)
-		ui.Text(c, locales.ReviewDialogTitle()).FontSize(16).FontWeight(650).TextColor(pal.text)
-		ui.Text(c, locales.ReviewDialogSubtitle(srcName, d.projectName)).FontSize(13).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
-
-		hint := ui.Column(c.Key("hint")).Padding(10, 12).Radius(9).Background(pal.chip)
-		hint.Children(func() {
-			ui.Text(c, locales.ReviewDialogHint()).FontSize(12).TextColor(pal.textMuted).LineHeight(1.45)
-		})
-
-		ui.Text(c, locales.ReviewTargetLabel()).FontSize(12.5).FontWeight(550).TextColor(pal.textMuted).Margin(2, 0, 0, 0)
-
-		rows := [][]string{
-			{"claude", "codex", "antigravity"},
-			{"pi", "opencode", "kimi"},
+func (a *App) reviewView() {
+	sig := a.signals()
+	ui.Watch(sig.reviewOpen.Get, func(open, prev bool) {
+		if prev && !open {
+			if a.reviewAsk != nil {
+				a.reviewAsk.open = false
+			}
+			a.reviewAsk = nil
+			a.focusTerminal()
 		}
-		for rIdx, agents := range rows {
-			ui.Row(c.Key("review-agents-" + itoa(rIdx))).Gap(8).Children(func() {
-				for _, ag := range agents {
-					selected := d.targetAgent == ag
-					label := agentDisplayName(ag)
-					btn := ui.ButtonBase(c.Key("review-agent-"+ag)).Height(34).Padding(0, 12).Gap(7).Radius(8).AlignItems(ui.Center).KeepFocus().Label(label)
-					if selected {
-						btn.Background(pal.success.Alpha(0.14)).Border(0.5, pal.success.Alpha(0.55))
-					} else {
-						btn.Background(pal.chip)
-						if btn.Hovered() {
-							btn.Background(pal.rowHover)
-						}
-					}
-					btn.Children(func() {
-						p := &proto.Pane{Agent: ag, Status: proto.Idle}
-						renderProgramIcon(c, p, 14, programColor(pal, p), false)
-						t := ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(pal.textMuted).SingleLine()
-						if selected {
-							t.FontWeight(600).TextColor(pal.text)
-						}
-					})
-					if btn.Clicked() {
-						d.targetAgent = ag
-					}
-				}
-			})
+	})
+	ui.DialogBase(sig.reviewOpen, func(backdrop, panel ui.Element) {
+		pal := a.palette()
+		backdrop.Style(style.Background(func() style.Color { return a.palette().overlay }))
+		floating(panel.Style(style.Width(540), style.Padding(22), style.Gap(12), style.Radius(radXL)), pal).Label(locales.ReviewDialogTitle())
+		type dialogKey struct {
+			dialog *reviewDialog
+			theme  uint64
+			pal    *palette
 		}
-
-		ui.Text(c, locales.ReviewScopeLabel()).FontSize(12.5).FontWeight(550).TextColor(pal.textMuted).Margin(4, 0, 0, 0)
-		in := textField(c, "review-scope", &d.scope, locales.ReviewScopePlaceholder(), 0, pal)
-		in.AutoFocus()
-		if in.Submitted() {
-			submit = true
-		}
-
-		ui.Row(c).Gap(8).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
-			if button(c, "cancel", locales.CommonCancel(), "esc", false, pal) {
+		ui.DynamicOn(func() dialogKey {
+			_ = sig.reviewRev.Get()
+			return dialogKey{a.reviewAsk, sig.themeRev.Get(), a.palette()}
+		}, func(key dialogKey) {
+			d := key.dialog
+			if d == nil {
+				return
+			}
+			p := a.palette()
+			targetSig := ui.NewSignal(d.targetAgent)
+			submit := func() {
+				sid, target, scope := d.sessionID, d.targetAgent, strings.TrimSpace(d.scope)
 				d.open = false
+				sig.reviewOpen.Set(false)
+				a.reviewAsk = nil
+				a.startReview(sid, target, scope)
+				a.syncUI()
 			}
-			if button(c, "ok", locales.ReviewConfirm(), "↩", true, pal) {
-				submit = true
+			cancel := func() {
+				d.open = false
+				sig.reviewOpen.Set(false)
+				a.reviewAsk = nil
+				a.focusTerminal()
+				a.syncDialogs()
 			}
+
+			srcName := agentDisplayName(d.sourceAgent)
+			ui.Text(locales.ReviewDialogTitle()).Style(style.FontSize(16), style.FontWeight(650), style.TextColor(p.text))
+			ui.Text(locales.ReviewDialogSubtitle(srcName, d.projectName)).Style(style.FontSize(13), style.TextColor(p.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+
+			hint := ui.Column().Key("hint").Style(style.Padding(10, 12), style.Radius(9), style.Background(p.chip))
+			hint.Children(func() {
+				ui.Text(locales.ReviewDialogHint()).Style(style.FontSize(12), style.TextColor(p.textMuted), style.LineHeight(1.45))
+			})
+
+			ui.Text(locales.ReviewTargetLabel()).Style(style.FontSize(12.5), style.FontWeight(550), style.TextColor(p.textMuted), style.Margin(2, 0, 0, 0))
+
+			rows := [][]string{
+				{"claude", "codex", "antigravity"},
+				{"pi", "opencode", "kimi"},
+			}
+			for rIdx, agents := range rows {
+				ui.Row().Key("review-agents-" + itoa(rIdx)).Style(style.Gap(8)).Children(func() {
+					for _, ag := range agents {
+						agent := ag
+						selected := func() bool { return targetSig.Get() == agent }
+						label := agentDisplayName(agent)
+						btn := ui.ButtonBase().Key("review-agent-"+agent).Style(
+							style.Height(34), style.Padding(0, 12), style.Gap(7), style.Radius(8), style.Align(style.Center),
+							style.Background(func() style.Color {
+								cp := a.palette()
+								if selected() {
+									return cp.success.Alpha(0.14)
+								}
+								return cp.chip
+							}),
+							style.BorderWidth(func() float32 {
+								if selected() {
+									return 0.5
+								}
+								return 0
+							}),
+							style.BorderColor(func() style.Color {
+								if selected() {
+									return a.palette().success.Alpha(0.55)
+								}
+								return style.Transparent
+							}),
+							style.Dynamic(func() style.Attr {
+								return style.Hover(style.Background((func() style.Color {
+									cp := a.palette()
+									if selected() {
+										return cp.success.Alpha(0.14)
+									}
+									return cp.rowHover
+								})()))
+							}),
+						).KeepFocus().Label(label)
+						btn.Children(func() {
+							pn := &proto.Pane{Agent: agent, Status: proto.Idle}
+							renderProgramIcon(pn, 14, programColor(p, pn), false)
+							ui.Text(label).Style(
+								style.FontSize(13),
+								style.FontWeight(func() style.Weight {
+									if selected() {
+										return 600
+									}
+									return 500
+								}),
+								style.TextColor(func() style.Color {
+									cp := a.palette()
+									if selected() {
+										return cp.text
+									}
+									return cp.textMuted
+								}),
+								style.SingleLine(true),
+							)
+						})
+						btn.OnClick(func() {
+							d.targetAgent = agent
+							targetSig.Set(agent)
+						})
+					}
+				})
+			}
+
+			ui.Text(locales.ReviewScopeLabel()).Style(style.FontSize(12.5), style.FontWeight(550), style.TextColor(p.textMuted), style.Margin(4, 0, 0, 0))
+			in := textField("review-scope", &d.scope, locales.ReviewScopePlaceholder(), 0, p)
+			in.AutoFocus()
+			in.OnSubmit(submit)
+
+			ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(8, 0, 0, 0)).Children(func() {
+				button("cancel", locales.CommonCancel(), "esc", false, p, cancel)
+				button("ok", locales.ReviewConfirm(), "↩", true, p, submit)
+			})
 		})
 	})
-
-	if submit {
-		sid, target, scope := d.sessionID, d.targetAgent, strings.TrimSpace(d.scope)
-		d.open = false
-		a.startReview(sid, target, scope)
-	}
-	if !d.open {
-		a.reviewAsk = nil
-		a.focusTerminal()
-	}
 }
 
 func (a *App) startReview(id, agent, scope string) {
@@ -227,6 +287,7 @@ func (a *App) openReviewPlan(s *proto.Session, paneID string) {
 				return
 			}
 			a.reviewPreview = newReviewReport(sid, paneID, res)
+			a.syncDialogs()
 		})
 	}()
 }
@@ -304,141 +365,163 @@ func (a *App) sendReviewBack(s *proto.Session, fallbackNew bool) {
 	}()
 }
 
-func (a *App) paneReviewBanner(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, multi bool) {
-	if s == nil || s.Review == nil || s.Review.Parent == "" {
+func (a *App) paneReviewBanner(pal *palette, s *proto.Session, p *proto.Pane, multi bool) {
+	if s == nil {
 		return
 	}
-	r := s.Review
-	reviewer := s.PaneByID(r.ReviewPaneID)
-	if multi && ((reviewer != nil && p.ID != reviewer.ID) || (reviewer == nil && len(s.Panes) > 0 && p.ID != s.Panes[0].ID)) {
-		return
-	}
-	ready := p.ID == r.ReviewPaneID && p.Status == proto.Idle && p.Agent == r.TargetAgent
-	badge := locales.ReviewBannerBadge()
-	switch {
-	case r.SentBack:
-		badge = locales.ReviewDelivered()
-	case p.Status == proto.Working:
-		badge = locales.ReviewRunning()
-	case !ready:
-		badge = locales.ReviewUnavailable()
-	case r.PlanDoc != "":
-		badge = locales.ReviewReady()
-	}
-	bg := pal.success.Alpha(0.06)
-	if pal.dark {
-		bg = pal.success.Alpha(0.08)
-	}
-	banner := ui.Column(c.Key("review-banner")).Shrink(0).Margin(0, 10, 6, 10).Radius(radMD).Clip().Border(0.5, pal.success.Alpha(0.16))
-	banner.Children(func() {
-		ui.Row(c.Key("row")).Height(38).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(bg).Children(func() {
-			// Left status badge.
-			ui.Row(c.Key("badge")).Height(22).Padding(0, 8).Gap(5).Radius(6).AlignItems(ui.Center).Shrink(0).
-				Background(pal.success.Alpha(0.14)).Children(func() {
-				ui.Icon(c, reviewShieldIcon).Size(12, 12).TextColor(pal.success).Shrink(0)
-				ui.Text(c, badge).FontSize(11.5).FontWeight(600).TextColor(pal.success).SingleLine()
-			})
-
-			// Parent source summary (clickable to jump to parent if alive).
-			srcAgent := r.SourceAgent
-			srcTitle := r.SourceTitle
-			parent := a.session(r.Parent)
-			if parent != nil {
-				if srcAgent == "" {
-					srcAgent = paneAgentID(parent, parent.FocusPane())
-				}
-				if liveTitle := a.sessionTitle(parent); liveTitle != "" && liveTitle != locales.SidebarNewSession() {
-					srcTitle = liveTitle
-				}
-			}
-			srcAgentName := agentDisplayName(srcAgent)
-			summary := locales.ReviewBannerFromNoTitle(srcAgentName)
-			if srcTitle != "" && srcTitle != locales.SidebarNewSession() {
-				summary = locales.ReviewBannerFrom(srcTitle, srcAgentName)
-			}
-			tip := summary
-			if r.Scope != "" {
-				tip += "\n" + r.Scope
-			}
-			sumBtn := ui.ButtonBase(c.Key("parent-jump")).Height(24).Padding(0, 4).Radius(5).AlignItems(ui.Center).Grow(1).MinWidth(0).
-				Label(summary).Tooltip(tip)
-			if parent != nil && sumBtn.Hovered() {
-				sumBtn.Background(pal.rowHover)
-			}
-			sumBtn.Children(func() {
-				fg := pal.textMuted
-				if parent != nil && sumBtn.Hovered() {
-					fg = pal.text
-				}
-				ui.Text(c, summary).FontSize(12).TextColor(fg).SingleLine().Ellipsis("…").MinWidth(0)
-			})
-			if parent != nil && sumBtn.Clicked() {
-				parentID := r.Parent
-				a.defer_(func() {
-					if a.session(parentID) != nil {
-						a.selectSession(parentID)
-					}
+	sid, pid := s.ID, p.ID
+	ui.Dynamic(func() {
+		_ = a.signals().paneMetaRev.Get()
+		_ = a.signals().reviewRev.Get()
+		_ = a.signals().reviewReportRev.Get()
+		_ = a.signals().themeRev.Get()
+		cur := a.session(sid)
+		if cur == nil {
+			cur = s
+		}
+		cp := cur.PaneByID(pid)
+		if cp == nil {
+			cp = p
+		}
+		if cur.Review == nil || cur.Review.Parent == "" {
+			return
+		}
+		r := cur.Review
+		reviewer := cur.PaneByID(r.ReviewPaneID)
+		if multi && ((reviewer != nil && cp.ID != reviewer.ID) || (reviewer == nil && len(cur.Panes) > 0 && cp.ID != cur.Panes[0].ID)) {
+			return
+		}
+		curPal := a.palette()
+		ready := cp.ID == r.ReviewPaneID && cp.Status == proto.Idle && cp.Agent == r.TargetAgent
+		badge := locales.ReviewBannerBadge()
+		switch {
+		case r.SentBack:
+			badge = locales.ReviewDelivered()
+		case cp.Status == proto.Working:
+			badge = locales.ReviewRunning()
+		case !ready:
+			badge = locales.ReviewUnavailable()
+		case r.PlanDoc != "":
+			badge = locales.ReviewReady()
+		}
+		bg := curPal.success.Alpha(0.06)
+		if curPal.dark {
+			bg = curPal.success.Alpha(0.08)
+		}
+		banner := ui.Column().Key("review-banner").Style(style.NoShrink(true), style.Margin(0, 10, 6, 10), style.Radius(radMD), style.Overflow(style.Clip), style.BorderWidth(0.5), style.BorderColor(curPal.success.Alpha(0.16)))
+		banner.Children(func() {
+			ui.Row().Key("row").Style(style.Height(38), style.Padding(0, 12), style.Gap(8), style.Align(style.Center), style.Background(bg)).Children(func() {
+				// Left status badge.
+				ui.Row().Key("badge").Style(style.Height(22), style.Padding(0, 8), style.Gap(5), style.Radius(6), style.Align(style.Center), style.NoShrink(true), style.Background(curPal.success.Alpha(0.14))).Children(func() {
+					ui.Icon(reviewShieldIcon).Style(style.Width(12), style.Height(12), style.TextColor(curPal.success), style.NoShrink(true))
+					ui.Text(badge).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(curPal.success), style.SingleLine(true))
 				})
-			}
 
-			// Right action buttons.
-			ui.Row(c.Key("actions")).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-				sid, pid := s.ID, p.ID
-				if r.Doc != "" {
-					docPath := r.Doc
-					btn := a.bannerButton(c, "review-doc", fileIcon, nil, locales.HandoffDocChip(), locales.HandoffDocTip()+"\n"+docPath, pal)
-					if btn.Clicked() {
-						a.defer_(func() {
-							if cur := a.session(sid); cur != nil {
-								a.openReviewDoc(cur, pid, docPath)
+				// Parent source summary (clickable to jump to parent if alive).
+				srcAgent := r.SourceAgent
+				srcTitle := r.SourceTitle
+				parent := a.session(r.Parent)
+				if parent != nil {
+					if srcAgent == "" {
+						srcAgent = paneAgentID(parent, parent.FocusPane())
+					}
+					if liveTitle := a.sessionTitle(parent); liveTitle != "" && liveTitle != locales.SidebarNewSession() {
+						srcTitle = liveTitle
+					}
+				}
+				srcAgentName := agentDisplayName(srcAgent)
+				summary := locales.ReviewBannerFromNoTitle(srcAgentName)
+				if srcTitle != "" && srcTitle != locales.SidebarNewSession() {
+					summary = locales.ReviewBannerFrom(srcTitle, srcAgentName)
+				}
+				tip := summary
+				if r.Scope != "" {
+					tip += "\n" + r.Scope
+				}
+				sumHovered := ui.NewSignal(false)
+				sumBtn := ui.ButtonBase().Key("parent-jump").Style(
+					style.Height(24), style.Padding(0, 4), style.Radius(5), style.Align(style.Center), style.Grow(1), style.MinWidth(0),
+					style.Background(func() style.Color {
+						if parent != nil && sumHovered.Get() {
+							return a.palette().rowHover
+						}
+						return style.Transparent
+					}),
+				).Label(summary).Tooltip(tip)
+				sumBtn.OnHover(sumHovered.Set)
+				sumBtn.Children(func() {
+					ui.Text(summary).Style(style.FontSize(12), style.TextColor(func() style.Color {
+						cp := a.palette()
+						if parent != nil && sumHovered.Get() {
+							return cp.text
+						}
+						return cp.textMuted
+					}), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+				})
+				if parent != nil {
+					parentID := r.Parent
+					sumBtn.OnClick(func() {
+						if a.session(parentID) != nil {
+							a.selectSession(parentID)
+							a.syncUI()
+						}
+					})
+				}
+
+				// Right action buttons.
+				ui.Row().Key("actions").Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					if r.Doc != "" {
+						docPath := r.Doc
+						btn := a.bannerButton("review-doc", fileIcon, nil, locales.HandoffDocChip(), locales.HandoffDocTip()+"\n"+docPath, curPal)
+						btn.OnClick(func() {
+							if cs := a.session(sid); cs != nil {
+								a.openReviewDoc(cs, pid, docPath)
+								a.syncUI()
 							}
 						})
 					}
-				}
-				planTip := locales.ReviewPlanTip()
-				if r.PlanDoc != "" {
-					planTip += "\n" + r.PlanDoc
-				}
-				planBtn := a.bannerButton(c, "review-plan", reviewPlanIcon, nil, locales.ReviewPlanChip(), planTip, pal)
-				planBtn.Disabled(!ready)
-				if planBtn.Clicked() {
-					a.defer_(func() {
-						if cur := a.session(sid); cur != nil {
-							a.openReviewPlan(cur, pid)
-						}
-					})
-				}
-
-				if r.SentBack {
-					recheck := a.bannerButton(c, "review-recheck", reviewShieldIcon, nil, locales.ReviewRecheck(), locales.ReviewRecheck(), pal)
-					recheck.Disabled(!ready)
-					if recheck.Clicked() {
-						plan := r.PlanDoc
-						a.defer_(func() { a.recheckReview(sid, plan) })
+					planTip := locales.ReviewPlanTip()
+					if r.PlanDoc != "" {
+						planTip += "\n" + r.PlanDoc
 					}
-					return
-				}
-				sendBg := pal.success.Alpha(0.16)
-				sendFg := pal.success
-				if pal.dark {
-					sendFg = pal.success.Mix(ui.Hex("#ffffff"), 0.25)
-				}
-				sendBtn := ui.ButtonBase(c.Key("review-send-back")).Height(24).Padding(0, 10).Gap(5).Radius(7).AlignItems(ui.Center).Shrink(0).
-					Background(sendBg).Disabled(!ready || r.PlanDoc == "" || r.PlanDoc != a.reviewPreview.plan.Path || sid != a.reviewPreview.sid || len(a.reviewPreview.ids()) == 0).Label(locales.ReviewSendBack()).Tooltip(locales.ReviewSendBackTip())
-				if sendBtn.Hovered() {
-					sendBtn.Background(pal.success.Alpha(0.24))
-				}
-				sendBtn.Children(func() {
-					ui.Icon(c, returnIcon).Size(11, 11).TextColor(sendFg).Shrink(0)
-					ui.Text(c, locales.ReviewSendBack()).FontSize(11.5).FontWeight(600).TextColor(sendFg).SingleLine()
-				})
-				if sendBtn.Clicked() {
-					a.defer_(func() {
-						if cur := a.session(sid); cur != nil {
-							a.sendReviewBack(cur, false)
+					planBtn := a.bannerButton("review-plan", reviewPlanIcon, nil, locales.ReviewPlanChip(), planTip, curPal)
+					planBtn.Disabled(!ready)
+					planBtn.OnClick(func() {
+						if cs := a.session(sid); cs != nil {
+							a.openReviewPlan(cs, pid)
 						}
 					})
-				}
+
+					if r.SentBack {
+						recheck := a.bannerButton("review-recheck", reviewShieldIcon, nil, locales.ReviewRecheck(), locales.ReviewRecheck(), curPal)
+						recheck.Disabled(!ready)
+						recheck.OnClick(func() {
+							plan := r.PlanDoc
+							a.recheckReview(sid, plan)
+						})
+						return
+					}
+					sendBg := curPal.success.Alpha(0.16)
+					sendFg := curPal.success
+					if curPal.dark {
+						sendFg = curPal.success.Mix(style.Hex("#ffffff"), 0.25)
+					}
+					sendBtn := ui.ButtonBase().Key("review-send-back").Style(
+						style.Height(24), style.Padding(0, 10), style.Gap(5), style.Radius(7), style.Align(style.Center), style.NoShrink(true),
+						style.Background(sendBg),
+						style.Hover(style.Background(curPal.success.Alpha(0.24))),
+					).Disabled(!ready || r.PlanDoc == "" || r.PlanDoc != a.reviewPreview.plan.Path || sid != a.reviewPreview.sid || len(a.reviewPreview.ids()) == 0).Label(locales.ReviewSendBack()).Tooltip(locales.ReviewSendBackTip())
+					sendBtn.Children(func() {
+						ui.Icon(returnIcon).Style(style.Width(11), style.Height(11), style.TextColor(sendFg), style.NoShrink(true))
+						ui.Text(locales.ReviewSendBack()).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(sendFg), style.SingleLine(true))
+					})
+					sendBtn.OnClick(func() {
+						if cs := a.session(sid); cs != nil {
+							a.sendReviewBack(cs, false)
+							a.syncUI()
+						}
+					})
+				})
 			})
 		})
 	})

@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -80,95 +81,154 @@ func (a *App) openHandoffDialog(id string) {
 		projectName: projectName,
 		targetAgent: from,
 	}
+	a.syncDialogs()
 }
 
-func (a *App) handoffView(c *ui.Context, pal *palette) {
-	d := a.handoffAsk
-	if d == nil {
-		return
-	}
-	submit := false
-	ui.DialogBase(c.Key("handoff"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(pal.overlay)
-		floating(panel.Width(540).Padding(22).Gap(12).Radius(radXL), pal).Label(locales.HandoffDialogTitle())
-
-		srcName := proto.AgentNames[d.sourceAgent]
-		if srcName == "" {
-			srcName = d.sourceAgent
+func (a *App) handoffView() {
+	sig := a.signals()
+	ui.Watch(sig.handoffOpen.Get, func(open, prev bool) {
+		if prev && !open {
+			if a.handoffAsk != nil {
+				a.handoffAsk.open = false
+			}
+			a.handoffAsk = nil
+			a.focusTerminal()
 		}
-		ui.Text(c, locales.HandoffDialogTitle()).FontSize(16).FontWeight(650).TextColor(pal.text)
-		ui.Text(c, locales.HandoffDialogSubtitle(srcName, d.projectName)).FontSize(13).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
-
-		hint := ui.Column(c.Key("hint")).Padding(10, 12).Radius(9).Background(pal.chip)
-		hint.Children(func() {
-			ui.Text(c, locales.HandoffDialogHint()).FontSize(12).TextColor(pal.textMuted).LineHeight(1.45)
-		})
-
-		ui.Text(c, locales.HandoffTargetLabel()).FontSize(12.5).FontWeight(550).TextColor(pal.textMuted).Margin(2, 0, 0, 0)
-
-		rows := [][]string{
-			{"antigravity", "codex", "claude", "pi"},
-			{"opencode", "kimi", "codebuddy"},
+	})
+	ui.DialogBase(sig.handoffOpen, func(backdrop, panel ui.Element) {
+		pal := a.palette()
+		backdrop.Style(style.Background(func() style.Color { return a.palette().overlay }))
+		floating(panel.Style(style.Width(540), style.Padding(22), style.Gap(12), style.Radius(radXL)), pal).Label(locales.HandoffDialogTitle())
+		type dialogKey struct {
+			dialog *handoffDialog
+			theme  uint64
+			pal    *palette
 		}
-		for rIdx, agents := range rows {
-			ui.Row(c.Key("agents-" + itoa(rIdx))).Gap(8).Children(func() {
-				for _, ag := range agents {
-					selected := d.targetAgent == ag
-					label := proto.AgentNames[ag]
-					if label == "" {
-						label = ag
-					}
-					btn := ui.ButtonBase(c.Key("agent-"+ag)).Height(34).Padding(0, 12).Gap(7).Radius(8).AlignItems(ui.Center).KeepFocus().Label(label)
-					if selected {
-						btn.Background(pal.success.Alpha(0.14)).Border(0.5, pal.success.Alpha(0.55))
-					} else {
-						btn.Background(pal.chip)
-						if btn.Hovered() {
-							btn.Background(pal.rowHover)
-						}
-					}
-					btn.Children(func() {
-						p := &proto.Pane{Agent: ag, Status: proto.Idle}
-						renderProgramIcon(c, p, 14, programColor(pal, p), false)
-						t := ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(pal.textMuted).SingleLine()
-						if selected {
-							t.FontWeight(600).TextColor(pal.text)
-						}
-					})
-					if btn.Clicked() {
-						d.targetAgent = ag
-					}
-				}
-			})
-		}
-
-		ui.Text(c, locales.HandoffGoalLabel()).FontSize(12.5).FontWeight(550).TextColor(pal.textMuted).Margin(4, 0, 0, 0)
-		in := textField(c, "goal", &d.goal, locales.HandoffGoalPlaceholder(), 0, pal)
-		in.AutoFocus()
-		if in.Submitted() {
-			submit = true
-		}
-
-		ui.Row(c).Gap(8).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
-			if button(c, "cancel", locales.CommonCancel(), "esc", false, pal) {
+		ui.DynamicOn(func() dialogKey {
+			_ = sig.handoffRev.Get()
+			return dialogKey{a.handoffAsk, sig.themeRev.Get(), a.palette()}
+		}, func(key dialogKey) {
+			d := key.dialog
+			if d == nil {
+				return
+			}
+			p := a.palette()
+			targetSig := ui.NewSignal(d.targetAgent)
+			submit := func() {
+				sid, target, goal := d.sessionID, d.targetAgent, strings.TrimSpace(d.goal)
 				d.open = false
+				sig.handoffOpen.Set(false)
+				a.handoffAsk = nil
+				a.toast(locales.HandoffStarting())
+				a.handoffWithGoal(sid, target, goal)
+				a.syncUI()
 			}
-			if button(c, "ok", locales.HandoffConfirm(), "↩", true, pal) {
-				submit = true
+			cancel := func() {
+				d.open = false
+				sig.handoffOpen.Set(false)
+				a.handoffAsk = nil
+				a.focusTerminal()
+				a.syncDialogs()
 			}
+
+			srcName := proto.AgentNames[d.sourceAgent]
+			if srcName == "" {
+				srcName = d.sourceAgent
+			}
+			ui.Text(locales.HandoffDialogTitle()).Style(style.FontSize(16), style.FontWeight(650), style.TextColor(p.text))
+			ui.Text(locales.HandoffDialogSubtitle(srcName, d.projectName)).Style(style.FontSize(13), style.TextColor(p.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+
+			hint := ui.Column().Key("hint").Style(style.Padding(10, 12), style.Radius(9), style.Background(p.chip))
+			hint.Children(func() {
+				ui.Text(locales.HandoffDialogHint()).Style(style.FontSize(12), style.TextColor(p.textMuted), style.LineHeight(1.45))
+			})
+
+			ui.Text(locales.HandoffTargetLabel()).Style(style.FontSize(12.5), style.FontWeight(550), style.TextColor(p.textMuted), style.Margin(2, 0, 0, 0))
+
+			rows := [][]string{
+				{"antigravity", "codex", "claude", "pi"},
+				{"opencode", "kimi", "codebuddy"},
+			}
+			for rIdx, agents := range rows {
+				ui.Row().Key("agents-" + itoa(rIdx)).Style(style.Gap(8)).Children(func() {
+					for _, ag := range agents {
+						agent := ag
+						selected := func() bool { return targetSig.Get() == agent }
+						label := proto.AgentNames[agent]
+						if label == "" {
+							label = agent
+						}
+						btn := ui.ButtonBase().Key("agent-"+agent).Style(
+							style.Height(34), style.Padding(0, 12), style.Gap(7), style.Radius(8), style.Align(style.Center),
+							style.Background(func() style.Color {
+								cp := a.palette()
+								if selected() {
+									return cp.success.Alpha(0.14)
+								}
+								return cp.chip
+							}),
+							style.BorderWidth(func() float32 {
+								if selected() {
+									return 0.5
+								}
+								return 0
+							}),
+							style.BorderColor(func() style.Color {
+								if selected() {
+									return a.palette().success.Alpha(0.55)
+								}
+								return style.Transparent
+							}),
+							style.Dynamic(func() style.Attr {
+								return style.Hover(style.Background((func() style.Color {
+									cp := a.palette()
+									if selected() {
+										return cp.success.Alpha(0.14)
+									}
+									return cp.rowHover
+								})()))
+							}),
+						).KeepFocus().Label(label)
+						btn.Children(func() {
+							pn := &proto.Pane{Agent: agent, Status: proto.Idle}
+							renderProgramIcon(pn, 14, programColor(p, pn), false)
+							ui.Text(label).Style(
+								style.FontSize(13),
+								style.FontWeight(func() style.Weight {
+									if selected() {
+										return 600
+									}
+									return 500
+								}),
+								style.TextColor(func() style.Color {
+									cp := a.palette()
+									if selected() {
+										return cp.text
+									}
+									return cp.textMuted
+								}),
+								style.SingleLine(true),
+							)
+						})
+						btn.OnClick(func() {
+							d.targetAgent = agent
+							targetSig.Set(agent)
+						})
+					}
+				})
+			}
+
+			ui.Text(locales.HandoffGoalLabel()).Style(style.FontSize(12.5), style.FontWeight(550), style.TextColor(p.textMuted), style.Margin(4, 0, 0, 0))
+			in := textField("goal", &d.goal, locales.HandoffGoalPlaceholder(), 0, p)
+			in.AutoFocus()
+			in.OnSubmit(submit)
+
+			ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(8, 0, 0, 0)).Children(func() {
+				button("cancel", locales.CommonCancel(), "esc", false, p, cancel)
+				button("ok", locales.HandoffConfirm(), "↩", true, p, submit)
+			})
 		})
 	})
-
-	if submit {
-		sid, target, goal := d.sessionID, d.targetAgent, strings.TrimSpace(d.goal)
-		d.open = false
-		a.toast(locales.HandoffStarting())
-		a.handoffWithGoal(sid, target, goal)
-	}
-	if !d.open {
-		a.handoffAsk = nil
-		a.focusTerminal()
-	}
 }
 
 // handoff starts agent in a new session beside session id, told to carry
@@ -336,158 +396,214 @@ func paneAgentID(s *proto.Session, p *proto.Pane) string {
 	return ""
 }
 
-func (a *App) paneHandoffBanner(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, multi bool) {
-	if s == nil || s.Handoff == nil {
+func (a *App) paneHandoffBanner(pal *palette, s *proto.Session, p *proto.Pane, multi bool) {
+	if s == nil {
 		return
 	}
-	h := s.Handoff
-	if h.From == "" && !h.HandedOff {
-		return
-	}
-	if multi && len(s.Panes) > 0 && p.ID != s.Panes[0].ID {
-		return
-	}
-
-	isRelay := h.From != "" && h.Seq >= 2
-	activeTint := isRelay && !h.HandedOff
-	row1Bg := pal.sideCard
-	sepCol := pal.divider
-	if activeTint {
-		if pal.dark {
-			row1Bg = pal.success.Alpha(0.08)
-		} else {
-			row1Bg = pal.success.Alpha(0.06)
+	sid, pid := s.ID, p.ID
+	ui.Dynamic(func() {
+		_ = a.signals().paneMetaRev.Get()
+		_ = a.signals().handoffRev.Get()
+		_ = a.signals().themeRev.Get()
+		cur := a.session(sid)
+		if cur == nil {
+			cur = s
 		}
-		sepCol = pal.success.Alpha(0.16)
-	}
-
-	chain := a.handoffChain(s)
-	banner := ui.Column(c.Key("handoff-banner")).Shrink(0).Margin(0, 10, 6, 10).Radius(radMD).Clip().Border(0.5, sepCol)
-	banner.Children(func() {
-		ui.Row(c.Key("row1")).Height(36).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(row1Bg).Children(func() {
-			// Left relay/status badge.
-			var badgeLabel string
-			var fg, bg ui.Color
-			if isRelay {
-				badgeLabel = locales.HandoffRelayBadge(h.Seq)
-				fg = pal.success
-				bg = pal.success.Alpha(0.14)
+		cp := cur.PaneByID(pid)
+		if cp == nil {
+			cp = p
+		}
+		if cur.Handoff == nil {
+			return
+		}
+		h := cur.Handoff
+		if h.From == "" && !h.HandedOff {
+			return
+		}
+		if multi && len(cur.Panes) > 0 && cp.ID != cur.Panes[0].ID {
+			return
+		}
+		curPal := a.palette()
+		isRelay := h.From != "" && h.Seq >= 2
+		activeTint := isRelay && !h.HandedOff
+		row1Bg := curPal.sideCard
+		sepCol := curPal.divider
+		if activeTint {
+			if curPal.dark {
+				row1Bg = curPal.success.Alpha(0.08)
 			} else {
-				badgeLabel = locales.HandoffDoneBadge()
-				fg = pal.textMuted
-				bg = pal.chip
+				row1Bg = curPal.success.Alpha(0.06)
 			}
-			ui.Text(c, badgeLabel).FontSize(11).FontWeight(600).TextColor(fg).
-				Padding(2, 7).Radius(5).Background(bg).SingleLine().Shrink(0)
+			sepCol = curPal.success.Alpha(0.16)
+		}
 
-			// Summary text.
-			summary := a.handoffBannerSummary(s, p)
-			ui.Text(c, summary).FontSize(12).TextColor(pal.textMuted).
-				SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+		chain := a.handoffChain(cur)
+		banner := ui.Column().Key("handoff-banner").Style(style.NoShrink(true), style.Margin(0, 10, 6, 10), style.Radius(radMD), style.Overflow(style.Clip), style.BorderWidth(0.5), style.BorderColor(sepCol))
+		banner.Children(func() {
+			ui.Row().Key("row1").Style(style.Height(36), style.Padding(0, 12), style.Gap(8), style.Align(style.Center), style.Background(row1Bg)).Children(func() {
+				// Left relay/status badge.
+				var badgeLabel string
+				var fg, bg style.Color
+				if isRelay {
+					badgeLabel = locales.HandoffRelayBadge(h.Seq)
+					fg = curPal.success
+					bg = curPal.success.Alpha(0.14)
+				} else {
+					badgeLabel = locales.HandoffDoneBadge()
+					fg = curPal.textMuted
+					bg = curPal.chip
+				}
+				ui.Text(badgeLabel).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(fg), style.Padding(2, 7), style.Radius(5), style.Background(bg), style.SingleLine(true), style.NoShrink(true))
 
-			// Right action buttons.
-			ui.Row(c.Key("actions")).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-				if h.Doc != "" {
-					sid, pid := s.ID, p.ID
-					btn := a.bannerButton(c, "doc", fileIcon, nil, locales.HandoffDocChip(), locales.HandoffDocTip()+"\n"+h.Doc, pal)
-					if btn.Clicked() {
-						a.defer_(func() {
-							if cur := a.session(sid); cur != nil {
-								a.openHandoffDoc(cur, pid)
+				// Summary text.
+				summary := a.handoffBannerSummary(cur, cp)
+				ui.Text(summary).Style(style.FontSize(12), style.TextColor(curPal.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+
+				// Right action buttons.
+				ui.Row().Key("actions").Style(style.Gap(6), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+					if h.Doc != "" {
+						btn := a.bannerButton("doc", fileIcon, nil, locales.HandoffDocChip(), locales.HandoffDocTip()+"\n"+h.Doc, curPal)
+						btn.OnClick(func() {
+							if cs := a.session(sid); cs != nil {
+								a.openHandoffDoc(cs, pid)
+								a.syncUI()
 							}
 						})
 					}
-				}
-				if h.From != "" && a.session(h.From) != nil {
-					prevID := h.From
-					btn := a.bannerButton(c, "prev", chevronLeftIcon, nil, locales.HandoffPrevRelay(), locales.HandoffPrevRelay(), pal)
-					if btn.Clicked() {
-						a.defer_(func() {
+					if h.From != "" && a.session(h.From) != nil {
+						prevID := h.From
+						btn := a.bannerButton("prev", chevronLeftIcon, nil, locales.HandoffPrevRelay(), locales.HandoffPrevRelay(), curPal)
+						btn.OnClick(func() {
 							if a.session(prevID) != nil {
 								a.selectSession(prevID)
+								a.syncUI()
 							}
 						})
 					}
-				}
-				if h.To != "" && a.session(h.To) != nil {
-					nextID := h.To
-					btn := a.bannerButton(c, "next", nil, chevronIcon, locales.HandoffNextRelay(), locales.HandoffNextRelay(), pal)
-					if btn.Clicked() {
-						a.defer_(func() {
+					if h.To != "" && a.session(h.To) != nil {
+						nextID := h.To
+						btn := a.bannerButton("next", nil, chevronIcon, locales.HandoffNextRelay(), locales.HandoffNextRelay(), curPal)
+						btn.OnClick(func() {
 							if a.session(nextID) != nil {
 								a.selectSession(nextID)
+								a.syncUI()
 							}
 						})
 					}
-				}
+				})
 			})
-		})
 
-		if len(chain) >= 2 {
-			ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(sepCol)
-			ui.Row(c.Key("timeline")).Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Background(row1Bg.Alpha(0.5)).Children(func() {
-				ui.Text(c, locales.HandoffTimelineLabel()).FontSize(11.5).TextColor(pal.textFaint).SingleLine().Shrink(0)
-				for idx, node := range chain {
-					if idx > 0 {
-						ui.Text(c, "→").FontSize(11).TextColor(pal.textFaint).SingleLine().Shrink(0)
-					}
-					stepText := locales.HandoffTimelineStep(node.seq, node.title)
-					pill := ui.ButtonBase(c.Key("step-"+itoa(idx)+"-"+node.id)).Height(22).Padding(0, 10).Radius(11).
-						AlignItems(ui.Center).MaxWidth(220).Shrink(1).MinWidth(56).Label(stepText)
-					switch {
-					case node.current:
-						pill.Background(pal.success.Alpha(0.14)).Border(0.5, pal.success.Alpha(0.45))
-					case !node.alive:
-						pill.Background(pal.sideIconBg).Opacity(0.55)
-					default:
-						pill.Background(pal.sideIconBg)
-						if pill.Hovered() {
-							pill.Background(pal.rowHover)
+			if len(chain) >= 2 {
+				ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Background(sepCol))
+				ui.Row().Key("timeline").Style(style.Height(32), style.Padding(0, 12), style.Gap(6), style.Align(style.Center), style.Background(row1Bg.Alpha(0.5))).Children(func() {
+					ui.Text(locales.HandoffTimelineLabel()).Style(style.FontSize(11.5), style.TextColor(curPal.textFaint), style.SingleLine(true), style.NoShrink(true))
+					for idx, node := range chain {
+						if idx > 0 {
+							ui.Text("→").Style(style.FontSize(11), style.TextColor(curPal.textFaint), style.SingleLine(true), style.NoShrink(true))
 						}
-					}
-					pill.Children(func() {
-						t := ui.Text(c, stepText).FontSize(11.5).SingleLine().Ellipsis("…").MinWidth(0)
-						switch {
-						case node.current:
-							t.FontWeight(600).TextColor(pal.success)
-						case pill.Hovered() && node.alive:
-							t.TextColor(pal.text)
-						default:
-							t.TextColor(pal.textMuted)
-						}
-					})
-					if node.alive && !node.current && pill.Clicked() {
-						targetID := node.id
-						a.defer_(func() {
-							if a.session(targetID) != nil {
-								a.selectSession(targetID)
-							}
+						stepText := locales.HandoffTimelineStep(node.seq, node.title)
+						pillHovered := ui.NewSignal(false)
+						nd := node
+						pill := ui.ButtonBase().Key("step-"+itoa(idx)+"-"+nd.id).Style(
+							style.Height(22), style.Padding(0, 10), style.Radius(11), style.Align(style.Center), style.MaxWidth(220), style.Shrink(1), style.MinWidth(56),
+							style.Background(func() style.Color {
+								cp := a.palette()
+								switch {
+								case nd.current:
+									return cp.success.Alpha(0.14)
+								case nd.alive && pillHovered.Get():
+									return cp.rowHover
+								default:
+									return cp.sideIconBg
+								}
+							}),
+							style.BorderWidth(func() float32 {
+								if nd.current {
+									return 0.5
+								}
+								return 0
+							}),
+							style.BorderColor(func() style.Color {
+								if nd.current {
+									return a.palette().success.Alpha(0.45)
+								}
+								return style.Transparent
+							}),
+							style.Opacity(func() float32 {
+								if !nd.current && !nd.alive {
+									return 0.55
+								}
+								return 1
+							}),
+						).Label(stepText)
+						pill.OnHover(pillHovered.Set)
+						pill.Children(func() {
+							ui.Text(stepText).Style(
+								style.FontSize(11.5),
+								style.FontWeight(func() style.Weight {
+									if nd.current {
+										return 600
+									}
+									return 400
+								}),
+								style.TextColor(func() style.Color {
+									cp := a.palette()
+									switch {
+									case nd.current:
+										return cp.success
+									case pillHovered.Get() && nd.alive:
+										return cp.text
+									default:
+										return cp.textMuted
+									}
+								}),
+								style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0),
+							)
 						})
+						if nd.alive && !nd.current {
+							targetID := nd.id
+							pill.OnClick(func() {
+								if a.session(targetID) != nil {
+									a.selectSession(targetID)
+									a.syncUI()
+								}
+							})
+						}
 					}
-				}
-			})
-		}
-		ui.Box(c).AlignSelf(ui.Stretch).Height(1).Background(pal.divider)
+				})
+			}
+			ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(1), style.Background(curPal.divider))
+		})
 	})
 }
 
-func (a *App) bannerButton(c *ui.Context, key string, lead, trail *ui.SVG, label, tip string, pal *palette) ui.Element {
-	b := ui.ButtonBase(c.Key(key)).Height(24).Padding(0, 9).Gap(5).Radius(7).AlignItems(ui.Center).Shrink(0).
-		Background(pal.sideIconBg).Label(label).Tooltip(tip)
-	if b.Hovered() {
-		b.Background(pal.rowHover)
-	}
+func (a *App) bannerButton(key string, lead, trail *ui.SVG, label, tip string, pal *palette) ui.Element {
+	hovered := ui.NewSignal(false)
+	b := ui.ButtonBase().Key(key).Style(
+		style.Height(24), style.Padding(0, 9), style.Gap(5), style.Radius(7), style.Align(style.Center), style.NoShrink(true),
+		style.Background(func() style.Color {
+			cp := a.palette()
+			if hovered.Get() {
+				return cp.rowHover
+			}
+			return cp.sideIconBg
+		}),
+	).Label(label).Tooltip(tip)
+	b.OnHover(hovered.Set)
 	b.Children(func() {
-		fg := pal.textMuted
-		if b.Hovered() {
-			fg = pal.text
+		fg := func() style.Color {
+			cp := a.palette()
+			if hovered.Get() {
+				return cp.text
+			}
+			return cp.textMuted
 		}
 		if lead != nil {
-			ui.Icon(c, lead).Size(11, 11).TextColor(fg).Shrink(0)
+			ui.Icon(lead).Style(style.Width(11), style.Height(11), style.TextColor(fg), style.NoShrink(true))
 		}
-		ui.Text(c, label).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine()
+		ui.Text(label).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(fg), style.SingleLine(true))
 		if trail != nil {
-			ui.Icon(c, trail).Size(10, 10).TextColor(fg).Shrink(0)
+			ui.Icon(trail).Style(style.Width(10), style.Height(10), style.TextColor(fg), style.NoShrink(true))
 		}
 	})
 	return b

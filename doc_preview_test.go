@@ -262,6 +262,7 @@ func TestDocPreviewWindowUI(t *testing.T) {
 		t.Fatalf("max clamped zoom = %d, want %d", a.docPreview.zoom, docZoomSteps[len(docZoomSteps)-1])
 	}
 	a.docPreview.zoom = 100
+	bumpSig(a.signals().docPreviewRev)
 	tt.Frame()
 
 	// Copy button copies exact raw markdown.
@@ -282,11 +283,13 @@ func TestDocPreviewWindowUI(t *testing.T) {
 
 	// Remote host hides local Finder / Open default buttons.
 	a.docPreview.remote = true
+	bumpSig(a.signals().docPreviewRev)
 	tt.Frame()
 	if tt.HasText(locales.FilesRevealIn(fileManager())) || tt.HasText(locales.FilesOpenDefault()) {
 		t.Fatalf("remote host should hide local open/reveal actions; texts=%q", tt.Texts())
 	}
 	a.docPreview.remote = false
+	bumpSig(a.signals().docPreviewRev)
 	tt.Frame()
 
 	// Escape closes preview.

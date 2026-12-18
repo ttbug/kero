@@ -3,6 +3,7 @@ package scenes
 import (
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -207,17 +208,17 @@ func (s *snowScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Config
 	atmosphere.DrawShaderBackdrop(p, ui.Rect{W: w, H: h}, s.shader.Shader, s.vals, &s.cpuCache,
 		float32(math.Round(float64(s.elapsed*6))), float32(math.Round(float64(s.gust*40))), intensity, dark, cfg.BackdropAlpha())
 
-	var snowCol ui.Color
+	var snowCol style.Color
 	if cfg.Dark {
-		snowCol = ui.RGB(234, 242, 255)
+		snowCol = style.RGB(234, 242, 255)
 	} else {
-		snowCol = ui.RGB(130, 152, 188)
+		snowCol = style.RGB(130, 152, 188)
 	}
 	intScale := 0.65 + 0.35*intensity
 	haloCol := snowCol.Alpha(0.14 * intScale)
 	showStreaks := s.gust > 0.12
 	var streakGrad ui.LinearGradient
-	var streakTilt ui.Transform
+	streakTilt := ui.Identity
 	if showStreaks {
 		streakTilt = ui.Rotation(gustStreakDeg)
 		streakGrad = ui.LinearGradient{
@@ -239,7 +240,7 @@ func (s *snowScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Config
 		if showStreaks && f.layer >= 1 {
 			lenX := (12 + 18*float32(f.layer)) * s.gust
 			streakLen := lenX * 1.03846 // sqrt(1 + 0.28^2)
-			p.Transform(streakTilt, f.x, f.y, func() {
+			p.Transform(streakTilt.Around(f.x, f.y), func() {
 				p.FillGradient(ui.Rect{X: f.x - streakLen, Y: f.y - 0.65, W: streakLen, H: 1.3}, streakGrad, 0.65)
 			})
 		}
@@ -251,11 +252,11 @@ func (s *snowScene) PaintOver(p *ui.Painter, w, h float32, cfg atmosphere.Config
 		return
 	}
 	intensity := cfg.ClampedIntensity()
-	var col ui.Color
+	var col style.Color
 	if cfg.Dark {
-		col = ui.RGB(230, 240, 255)
+		col = style.RGB(230, 240, 255)
 	} else {
-		col = ui.RGB(142, 166, 200)
+		col = style.RGB(142, 166, 200)
 	}
 	foreCol := col.Alpha((0.09 + 0.06*s.gust) * (0.6 + 0.4*intensity))
 	for i := range s.foreFlakes {

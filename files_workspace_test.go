@@ -40,10 +40,12 @@ func TestFilesWorkspaceLayoutAndSelection(t *testing.T) {
 				}
 				a.side.files.dirs = map[string]*dirList{filesKey(a.local(), g.Root): {entries: []proto.FSEntry{{Name: "notes.txt"}}}}
 				var tree, preview, area ui.Rect
-				tt := ui.NewTester(func(c *ui.Context) {
-					a.view(c)
-					tree, preview, area = a.paneRef("workspace-tree").Bounds(c), a.paneRef("side-card").Bounds(c), a.paneRef("files-workspace").Bounds(c)
-				}, width, 720)
+				tt := ui.NewTester(func() {
+					a.view()
+					ui.AfterFrame(func() {
+						tree, preview, area = a.elRef("workspace-tree").Bounds(), a.elRef("side-card").Bounds(), a.elRef("files-workspace").Bounds()
+					})
+				}, float32(width), 720)
 				tt.SetDark(dark)
 				tt.Frame()
 				if err := tt.Click("Files & Diff"); err != nil {
@@ -110,7 +112,7 @@ func TestFilesWorkspaceLayoutAndSelection(t *testing.T) {
 					t.Fatal(err)
 				}
 				if a.viewOf(s).file != fv || fv.st.ScrollY() != scroll {
-					t.Fatal("switching back to Files lost the selected file or scroll position")
+					t.Fatalf("switching back to Files: file=%p want=%p scroll=%v want=%v", a.viewOf(s).file, fv, fv.st.ScrollY(), scroll)
 				}
 			})
 		}
@@ -122,9 +124,9 @@ func TestFilesWorkspacePreservesTerminal(t *testing.T) {
 	a.st.Sessions[0].Name = "Live terminal"
 	a.prefs.Side = ""
 	var pane ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.view(c)
-		pane = a.paneRef("card-a").Bounds(c)
+	tt := ui.NewTester(func() {
+		a.view()
+		ui.AfterFrame(func() { pane = a.elRef("card-a").Bounds() })
 	}, 1280, 720)
 	tt.Frame()
 	tt.Frame()
@@ -165,23 +167,23 @@ func TestFilesWorkspaceResizeAndExit(t *testing.T) {
 	s := &a.st.Sessions[0]
 	a.openFilesWorkspace(s, sideFiles)
 	var tree, preview ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.view(c)
-		tree, preview = a.paneRef("workspace-tree").Bounds(c), a.paneRef("side-card").Bounds(c)
+	tt := ui.NewTester(func() {
+		a.view()
+		ui.AfterFrame(func() { tree, preview = a.elRef("workspace-tree").Bounds(), a.elRef("side-card").Bounds() })
 	}, 1280, 720)
 	tt.Frame()
 	tt.Frame()
 	width := tree.W
 	x, y := tree.X+tree.W+paneGap/2, tree.Y+300
-	tt.Press(x, y)
-	tt.Move(x+40, y)
-	tt.Release(x+40, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 40, Y: y})
+	tt.Release(ui.Point{X: x + 40, Y: y})
 	tt.Frame()
 	if tree.W != width+40 || a.prefs.RightWidth != width+40 {
 		t.Fatalf("divider did not resize the middle column: width=%v saved=%v", tree.W, a.prefs.RightWidth)
 	}
 	for _, w := range []int{640, 900, 1280} {
-		tt.SetSize(w, 720)
+		tt.Resize(float32(w), float32(720))
 		tt.Frame()
 		if preview.W <= 0 || preview.X+preview.W > float32(w) || tree.W >= float32(w) {
 			t.Fatalf("invalid resized layout at %d: tree=%+v preview=%+v", w, tree, preview)
@@ -250,9 +252,11 @@ func TestBranchChipOpensFilesWorkspace(t *testing.T) {
 			}
 
 			var tree, preview, area ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				a.view(c)
-				tree, preview, area = a.paneRef("workspace-tree").Bounds(c), a.paneRef("side-card").Bounds(c), a.paneRef("files-workspace").Bounds(c)
+			tt := ui.NewTester(func() {
+				a.view()
+				ui.AfterFrame(func() {
+					tree, preview, area = a.elRef("workspace-tree").Bounds(), a.elRef("side-card").Bounds(), a.elRef("files-workspace").Bounds()
+				})
 			}, 1280, 720)
 			tt.SetDark(dark)
 			tt.Frame()

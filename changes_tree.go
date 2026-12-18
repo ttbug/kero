@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -83,82 +84,122 @@ func treeItems(nodes []*treeNode, closed func(dir string) bool) []treeItem {
 }
 
 // changesTree is the tree of the files the Changes tab lists.
-func (a *App) changesTree(c *ui.Context, pal *palette, s *proto.Session, cf *changesFrame) {
+func (a *App) changesTree(pal *palette, s *proto.Session, cf *changesFrame) {
+	sid := s.ID
 	ch := &a.side.changes
 	res, scope := cf.list, cf.scope
 	if ch.treeOf != res {
 		ch.tree, ch.treeOf = fileTree(res.Files), res
 	}
-	items := treeItems(ch.tree, func(dir string) bool { return ch.treeClosed[scope+"|"+dir] })
+
+	itemsFn := func() []treeItem {
+		_ = a.signals().sideRev.Get()
+		curRes := res
+		if curCF := a.changesFrameOf(a.session(sid)); curCF != nil && curCF.list != nil && curCF.scope == scope {
+			curRes = curCF.list
+			if ch.treeOf != curRes {
+				ch.tree, ch.treeOf = fileTree(curRes.Files), curRes
+			}
+		}
+		return treeItems(ch.tree, func(dir string) bool { return ch.treeClosed[scope+"|"+dir] })
+	}
 
 	// The file there, while the viewer shows the diffs: the one whose diff
 	// is at the top; at the end of the list, where the file chosen last
 	// may not come to the top, that one while it shows.
-	cur := ""
-	if ls := cf.ls; ls != nil {
-		first, last := ls.Visible()
-		if first >= 0 && first < len(cf.rows) {
-			cur = cf.rows[first].f.Path
-		}
-		if ch.picked != "" && ls.AtEnd() {
-			for i, f := range res.Files {
-				if f.Path == ch.picked && cf.heads[i] >= first && cf.heads[i] <= last {
-					cur = f.Path
+	currentPath := func() string {
+		_ = a.signals().sideRev.Get()
+		cur := ""
+		if curCF := a.side.cf; curCF != nil && curCF.scope == scope {
+			if ls := curCF.ls; ls != nil && ls.Valid() {
+				first, last := ls.Visible()
+				if first >= 0 && first < len(curCF.rows) {
+					cur = curCF.rows[first].f.Path
+				}
+				if ch.picked != "" && ls.AtEnd() && curCF.list != nil {
+					for i, f := range curCF.list.Files {
+						if i < len(curCF.heads) && f.Path == ch.picked && curCF.heads[i] >= first && curCF.heads[i] <= last {
+							cur = f.Path
+						}
+					}
 				}
 			}
 		}
-	}
-	if a.side.workspace {
-		if v := a.viewOf(s); v != nil && v.kind == sideChanges {
-			cur = v.change
+		if a.side.workspace {
+			if v := a.viewOf(a.session(sid)); v != nil && v.kind == sideChanges {
+				cur = v.change
+			}
 		}
+		return cur
 	}
 
 	if ch.treePlaces == nil {
-		ch.treePlaces = map[string]*ui.ListState{}
+		ch.treePlaces = map[string]*ui.ListElement[treeItem, treeKey]{}
 	}
-	tl := ch.treePlaces[scope]
-	if tl == nil {
-		tl = &ui.ListState{}
-		ch.treePlaces[scope] = tl
-	}
-	tl.Key = func(i int) any { return treeKey{items[i].path, items[i].file < 0} }
-	if cur != ch.current {
-		ch.current = cur
-		for i, it := range items {
-			if it.file >= 0 && it.path == cur {
-				tl.ScrollIntoView(i)
-			}
-		}
-	}
-	ui.List(c.Key("tree"), tl, len(items), func(i int) {
-		it := items[i]
+	tl := ui.List(itemsFn, func(it treeItem) treeKey {
+		return treeKey{it.path, it.file < 0}
+	}, func(it treeItem, _ ui.ListRow) {
 		if it.file < 0 {
-			a.treeFolder(c, pal, it.name, it.path, it.depth, it.open, false, func() {
+			dirPath, wasOpen := it.path, it.open
+			a.treeFolder(pal, it.name, it.path, it.depth, wasOpen, false, func() {
 				if ch.treeClosed == nil {
 					ch.treeClosed = map[string]bool{}
 				}
-				ch.treeClosed[scope+"|"+it.path] = it.open
+				ch.treeClosed[scope+"|"+dirPath] = wasOpen
+				a.syncSide()
 			})
 			return
 		}
-		f := res.Files[it.file]
-		a.treeFile(c, pal, it, f, f.Path == cur, func() {
+		curRes := res
+		if ch.treeOf != nil {
+			curRes = ch.treeOf
+		}
+		if it.file >= len(curRes.Files) {
+			return
+		}
+		f := curRes.Files[it.file]
+		fIdx := it.file
+		a.treeFile(pal, it, f, func() bool { return f.Path == currentPath() }, func() {
 			ch.picked = f.Path
 			a.focusViewer()
-			if a.side.workspace {
-				a.openView(s, sideChanges, nil)
-				a.viewOf(s).change = f.Path
+			curSess := a.session(sid)
+			if curSess == nil {
 				return
 			}
-			if cf.ls != nil {
-				cf.ls.ScrollTo(cf.heads[it.file], ui.Start)
+			if a.side.workspace {
+				a.openView(curSess, sideChanges, nil)
+				if v := a.viewOf(curSess); v != nil {
+					v.change = f.Path
+				}
+				a.syncSide()
+				return
+			}
+			if curCF := a.side.cf; curCF != nil && curCF.scope == scope && curCF.ls != nil && curCF.ls.Valid() && fIdx < len(curCF.heads) {
+				curCF.ls.ScrollTo(curCF.heads[fIdx], style.Start)
+				a.syncSide()
 				return
 			}
 			ch.reveal = f.Path
-			a.openView(s, sideChanges, nil)
+			a.openView(curSess, sideChanges, nil)
+			a.syncSide()
 		})
-	}).Grow(1).MinHeight(0).Padding(0, 10, 16, 10)
+	}).RowLabel(func(it treeItem) string { return it.name })
+	ch.treePlaces[scope] = tl
+	tl.Element.Key("tree").Style(style.Grow(1), style.MinHeight(0), style.Padding(0, 10, 16, 10))
+	ui.AfterFrame(func() {
+		cur := currentPath()
+		if cur != ch.current {
+			ch.current = cur
+			bumpSig(a.signals().sideRev)
+			items := itemsFn()
+			for i, it := range items {
+				if it.file >= 0 && it.path == cur && tl.Valid() {
+					tl.Reveal(i, 0, 0)
+					break
+				}
+			}
+		}
+	})
 }
 
 // treeKey is what a row of a tree is, as its list keeps its state by: a
@@ -170,57 +211,74 @@ type treeKey struct {
 
 // treeRow is a row of a tree, depth folders in, the one there chosen as
 // a session's row is.
-func treeRow(c *ui.Context, pal *palette, depth int, current bool) ui.Element {
-	row := ui.Row(c.Key("row")).Height(26).Padding(0, 8, 0, 6+12*float32(depth)).Gap(5).AlignItems(ui.Center).Radius(7)
-	switch {
-	case current:
-		row.Background(pal.rowSelected)
-		chosen(row, pal)
-	case row.Hovered():
-		row.Background(pal.rowHover)
-	}
+func treeRow(pal *palette, depth int, current func() bool) ui.Element {
+	row := ui.Row().Key("row").Style(
+		style.Height(26), style.Padding(0, 8, 0, 6+12*float32(depth)), style.Gap(5), style.Align(style.Center), style.Radius(7),
+		style.Background(func() style.Color {
+			p := paletteFor()
+			if current != nil && current() {
+				return p.rowSelected
+			}
+			return style.Transparent
+		}),
+	)
+	_ = hoverable(row, func(h, _ bool) style.Attr {
+		if !h {
+			return style.Of()
+		}
+		p := paletteFor()
+		if current != nil && current() {
+			return style.Background(p.rowSelected)
+		}
+		return style.Background(p.rowHover)
+	})
 	return row
 }
 
 // treeFolder is a folder of a tree, which a click folds or unfolds;
 // faded, it is one git ignores.
-func (a *App) treeFolder(c *ui.Context, pal *palette, name, tip string, depth int, open, faded bool, toggle func()) ui.Element {
-	row := treeRow(c, pal, depth, false).Tooltip(tip)
+func (a *App) treeFolder(pal *palette, name, tip string, depth int, open, faded bool, toggle func()) ui.Element {
+	row := treeRow(pal, depth, nil).Tooltip(tip)
 	if faded {
-		row.Opacity(0.55)
+		row.Style(style.Opacity(0.55))
 	}
-	if row.Clicked() {
+	row.OnClick(func() {
 		toggle()
-	}
+	})
+	turn := ui.AnimateTo(func() float32 { return 90 * b2f(open) }, ui.Snappy)
 	row.Children(func() {
-		chev := ui.Icon(c, chevronIcon).Size(9, 9).TextColor(pal.textFaint).Shrink(0)
-		chev.Rotate(chev.AnimateTo("turn", 90*b2f(open), ui.Snappy))
-		fileIconImage(c, pal, name, true, open)
-		ui.Text(c, name).FontSize(12.5).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
+		ui.Icon(chevronIcon).Style(style.Width(9), style.Height(9), style.TextColor(func() style.Color { return paletteFor().textFaint }), style.NoShrink(true), style.Rotate(turn.Get))
+		fileIconImage(pal, name, true, open)
+		ui.Text(name).Style(style.FontSize(12.5), style.TextColor(func() style.Color { return paletteFor().textMuted }), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 	})
 	return row
 }
 
 // treeFile is a changed file of the tree: its icon, its name, and its
 // change as a letter in its color at the right, as VS Code shows them.
-func (a *App) treeFile(c *ui.Context, pal *palette, it treeItem, f proto.GitFile, current bool, pick func()) {
+func (a *App) treeFile(pal *palette, it treeItem, f proto.GitFile, current func() bool, pick func()) {
 	tip := f.Path
 	if f.OldPath != "" {
 		tip = f.OldPath + " → " + f.Path
 	}
-	row := treeRow(c, pal, it.depth, current).Tooltip(tip)
-	if row.Clicked() {
+	row := treeRow(pal, it.depth, current).Tooltip(tip)
+	row.OnClick(func() {
 		pick()
-	}
+	})
 	row.Children(func() {
-		ui.Box(c).Size(9, 9).Shrink(0)
-		fileIconImage(c, pal, it.name, false, false)
-		fg := pal.text
-		if f.Status == "deleted" {
-			fg = pal.textMuted
-		}
-		ui.Text(c, it.name).FontSize(12.5).TextColor(fg).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-		letter, col := a.statusLetter(pal, f.Status)
-		ui.Text(c, letter).FontSize(10.5).FontWeight(650).TextColor(col).SingleLine().Shrink(0)
+		ui.Box().Style(style.Width(9), style.Height(9), style.NoShrink(true))
+		fileIconImage(pal, it.name, false, false)
+		ui.Text(it.name).Style(style.FontSize(12.5), style.TextColor(func() style.Color {
+			p := paletteFor()
+			if f.Status == "deleted" {
+				return p.textMuted
+			}
+			return p.text
+		}), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Grow(1))
+		letter, _ := a.statusLetter(pal, f.Status)
+		ui.Text(letter).Style(style.FontSize(10.5), style.FontWeight(650), style.TextColor(func() style.Color {
+			_, col := a.statusLetter(paletteFor(), f.Status)
+			return col
+		}), style.SingleLine(true), style.NoShrink(true))
 	})
 }

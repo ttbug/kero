@@ -9,12 +9,37 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
 
 	"kero/locales"
 )
+
+func TestSidebarRenameKeepsFocusAcrossRefresh(t *testing.T) {
+	for _, project := range []bool{false, true} {
+		t.Run(fmt.Sprintf("project=%t", project), func(t *testing.T) {
+			a := testApp(t)
+			tt := ui.NewTester(a.view, 1100, 700)
+			tt.Frame()
+			if project {
+				a.startProjectRename(a.st.Projects[0].ID)
+			} else {
+				a.startRename(a.st.Sessions[0].ID)
+			}
+			initial := a.renameBuf
+			tt.Frame()
+			tt.Type("first")
+			a.syncUI()
+			tt.Frame()
+			tt.Type(" second")
+			if a.renameBuf != initial+"first second" || a.renaming == "" && a.renamingProject == "" {
+				t.Fatalf("refresh interrupted rename: buffer=%q session=%q project=%q", a.renameBuf, a.renaming, a.renamingProject)
+			}
+		})
+	}
+}
 
 // The sidebar opens with the reference's brand, and counts the sessions
 // under it, each row naming its program and session ($KERO_SHOTS).
@@ -53,6 +78,7 @@ func TestSidebarHidesHistoryWhenDisabled(t *testing.T) {
 			for _, enabled := range []bool{true, false, true, false} {
 				a.set.SessionHistory = enabled
 				for range 3 {
+					a.syncUI()
 					tt.Frame()
 					if got := tt.HasText(locales.EndedTitle()); got != enabled {
 						t.Fatalf("history heading visible=%t, want %t", got, enabled)
@@ -104,6 +130,7 @@ func TestSidebarReferenceLayout(t *testing.T) {
 	}
 	a.prefs.SidebarWidth = minSidebar
 	a.st.Sessions[1].Name = "a very long session name that must stay inside the sidebar"
+	a.syncUI()
 	tt.Frame()
 	if r, ok := tt.Find(a.st.Sessions[1].Name); !ok || r.X+r.W > minSidebar {
 		t.Fatalf("long session name escaped the sidebar: %v, found %t", r, ok)
@@ -117,10 +144,10 @@ func TestSidebarFollowsTheme(t *testing.T) {
 	a := testApp(t)
 	a.local().conn = connReady
 	tt := ui.NewTester(a.view, 1100, 700)
-	reference := ui.NewTester(func(c *ui.Context) {
+	reference := ui.NewTester(func() {
 		a.looks()
-		backdrop(c, ui.Row(c).Fill())
-		ui.Box(c).Absolute().Left(800).Top(500).Size(10, 10).Background(paletteFor(c).accent)
+		a.backdrop(ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)))
+		ui.Box().Style(style.Position(style.Absolute), style.Left(800), style.Top(500), style.Width(10), style.Height(10), style.Background(func() style.Color { return paletteFor().accent }))
 	}, 1100, 700)
 	for _, tc := range []struct {
 		name, theme string
@@ -216,6 +243,7 @@ func TestSidebarWorkingDataFlow(t *testing.T) {
 
 	// Turn the second session into Working: the trunk pixels must animate.
 	a.st.Sessions[1].Status = proto.Working
+	a.syncUI()
 	tt.Frame()
 	imgA := tt.Image()
 	tt.Advance(250 * time.Millisecond)
@@ -344,6 +372,7 @@ func TestSidebarPulseArrivalIconGlow(t *testing.T) {
 
 			// Switch s2 to Working and sweep across a full pulse cycle (~1.5s).
 			a.st.Sessions[1].Status = proto.Working
+			a.syncUI()
 			tt.Frame()
 
 			type haloPt struct {
@@ -497,6 +526,7 @@ func TestSidebarPulseArrivalPerAgentColors(t *testing.T) {
 			for i := range a.st.Sessions {
 				a.st.Sessions[i].Status = proto.Working
 			}
+			a.syncUI()
 			tt.Frame()
 
 			type peakDelta struct {
@@ -628,6 +658,8 @@ func TestSidebarFooterAgentStatus(t *testing.T) {
 	}
 
 	a.prefs.SidebarWidth = minSidebar
+	a.syncUI()
+	tt.MoveTo(ui.Point{X: 1000, Y: 600})
 	tt.Frame()
 	if r, ok := tt.Find(a.tip(locales.SettingsTitle(), "settings.open")); !ok || r.X+r.W > minSidebar {
 		t.Fatalf("settings button escaped narrow sidebar: %v, found %t", r, ok)
@@ -740,11 +772,13 @@ func TestSidebarSessionTitle(t *testing.T) {
 
 	// Switching locale to English updates empty/generic session titles to "New Session".
 	i18n.SetLocaleFunc(func() string { return "en" })
+	tt.SetLocale("en")
 	tt.Frame()
 	if !tt.HasText("New Session") {
 		t.Errorf("english locale missing New Session; texts %q", tt.Texts())
 	}
 	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
+	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
 	// Double-clicking an untitled session and committing unchanged does not persist "新会话",
@@ -762,6 +796,7 @@ func TestSidebarSessionTitle(t *testing.T) {
 
 	// Explicit NameFolder setting still displays the folder name.
 	a.set.SessionName = proto.NameFolder
+	a.syncUI()
 	tt.Frame()
 	if !tt.HasText("project") {
 		t.Errorf("NameFolder missing folder name; texts %q", tt.Texts())
@@ -770,6 +805,7 @@ func TestSidebarSessionTitle(t *testing.T) {
 
 	// Narrow sidebar keeps long session titles inside bounds.
 	a.prefs.SidebarWidth = minSidebar
+	a.syncUI()
 	tt.Frame()
 	if r, ok := tt.Find("那你帮我出一版新的视觉，并帮我做个侧边栏"); !ok || r.X+r.W > minSidebar {
 		t.Fatalf("long title escaped narrow sidebar: %v, found %t", r, ok)
@@ -984,7 +1020,7 @@ func TestSidebarHidesScrollbarWhileScrolling(t *testing.T) {
 				t.Fatalf("first session missing; texts %q", tt.Texts())
 			}
 
-			tt.Scroll(sideW/2, 300, 0, 260)
+			tt.Scroll(ui.Point{X: sideW / 2, Y: 300}, 0, 260)
 			tt.Frame()
 			tt.Frame()
 
@@ -993,12 +1029,12 @@ func TestSidebarHidesScrollbarWhileScrolling(t *testing.T) {
 				t.Fatalf("sidebar did not scroll: Session 01 before=%+v after=%+v", firstBefore, firstAfter)
 			}
 
-			tt.Move(sideW+120, 300)
+			tt.MoveTo(ui.Point{X: sideW + 120, Y: 300})
 			tt.Frame()
 			imgIdle := tt.Image()
 
 			// Hover inside the 6px right padding where an overlay scrollbar thumb would sit.
-			tt.Move(sideW-5, 300)
+			tt.MoveTo(ui.Point{X: sideW - 5, Y: 300})
 			tt.Frame()
 			imgHover := tt.Image()
 

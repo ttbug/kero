@@ -143,7 +143,7 @@ func TestAtmosphereSettingsCardInteractions(t *testing.T) {
 				if !ok {
 					t.Fatalf("missing mid intensity pill %q", locales.AtmoLevelRainMid())
 				}
-				tt.ClickAt(midRect.X-34, midRect.Y+midRect.H/2)
+				tt.ClickAt(ui.Point{X: midRect.X - 34, Y: midRect.Y + midRect.H/2})
 				tt.Frame()
 				if a.set.AtmosphereIntensity != 0.35 {
 					t.Fatalf("AtmosphereIntensity = %v, want 0.35", a.set.AtmosphereIntensity)

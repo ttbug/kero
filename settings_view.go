@@ -21,6 +21,7 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/plugins/updater"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/actions"
@@ -58,11 +59,14 @@ var settingsPages = []settingsPage{
 // settingsState is what the Settings window keeps besides the settings.
 type settingsState struct {
 	page       string
+	pageSig    *ui.Signal[string]
 	recording  string // the action whose shortcut is being typed
-	recordRef  ui.Handle
+	recordSig  *ui.Signal[string]
+	recordRef  ui.Element
 	filter     string // the keyboard page's search
 	query      string // the sidebar's search, of every page
-	searchRef  ui.Handle
+	querySig   *ui.Signal[string]
+	searchRef  ui.Element
 	revealed   string // the query and page the search last scrolled to
 	draft      map[string]string
 	envDraft   string
@@ -101,13 +105,47 @@ type settingsState struct {
 	previewError error
 }
 
+func (s *settingsState) ensureSignals() {
+	if s.pageSig == nil {
+		s.pageSig = ui.NewSignal(cmp.Or(s.page, "general"))
+	}
+	if s.querySig == nil {
+		s.querySig = ui.NewSignal(s.query)
+	}
+	if s.recordSig == nil {
+		s.recordSig = ui.NewSignal(s.recording)
+	}
+}
+
+func (a *App) setSettingsPage(id string) {
+	a.ss.page = id
+	if a.ss.pageSig != nil {
+		a.ss.pageSig.Set(id)
+	}
+}
+
+func (a *App) commitSettings() {
+	if !reflect.DeepEqual(a.set, a.applied) {
+		if err := a.applySettings(a.set); err != nil {
+			// The Settings window is where the change was made, and
+			// it says so there: the main window's toast is behind it.
+			a.ss.toast = locales.ToastSaveSettingsFailed(err.Error())
+		}
+	}
+	bumpSig(a.signals().settingsRev)
+}
+
+func (a *App) settingToggle(key string, on *bool, pal *palette) ui.Element {
+	return toggle(on, pal).Key(key).OnChange(func() { a.commitSettings() })
+}
+
 // openSettings shows the Settings window, on a page.
 func (a *App) openSettings(page string) {
 	if page != "" {
-		a.ss.page = page
+		a.setSettingsPage(page)
 	}
 	if a.ss.page == "" {
-		a.ss.page = "general"
+		a.setSettingsPage("general")
 	}
 	if a.setWin != nil {
 		if a.setWin.IsMinimized() {
@@ -117,13 +155,12 @@ func (a *App) openSettings(page string) {
 		a.setWin.Focus()
 		return
 	}
+	a.ss.ensureSignals()
 	a.ss.loginOpen = mygo.App.OpenAtLogin()
 	a.refreshUpdates()
 	offUpdates := updater.OnChange(func() {
 		a.refreshUpdates()
-		if a.setWin != nil {
-			a.setWin.Invalidate()
-		}
+		bumpSig(a.signals().settingsRev)
 	})
 	a.ss.draft = map[string]string{}
 	a.refreshAgents()
@@ -144,6 +181,9 @@ func (a *App) openSettings(page string) {
 		a.setWin = nil
 		a.setRecording("") // the menus take their shortcuts back
 		a.ss.query = ""
+		if a.ss.querySig != nil {
+			a.ss.querySig.Set("")
+		}
 	})
 }
 
@@ -175,9 +215,7 @@ func (a *App) refreshService() {
 		line := serviceLine()
 		a.update(func() {
 			a.ss.service = line
-			if a.setWin != nil {
-				a.setWin.Invalidate()
-			}
+			bumpSig(a.signals().settingsRev)
 		})
 	}()
 }
@@ -224,18 +262,59 @@ func durationWords(d time.Duration) string {
 	return locales.DurDays(int(d.Hours() / 24))
 }
 
-func (a *App) settingsView(c *ui.Context) {
+func (a *App) settingsView() {
+	c := ui.Current()
+	a.ss.ensureSignals()
+	sig := a.signals()
 	a.looks()
-	pal := paletteFor(c)
-	c.SetTheme(borderless(c, pal))
-	if a.ss.toast != "" {
-		c.Toast(a.ss.toast)
-		a.ss.toast = ""
+	a.applyThemes()
+	ui.Watch(sig.themeRev.Get, func(uint64, uint64) { a.applyThemes() })
+	ui.Effect(func() {
+		_ = sig.settingsRev.Get()
+		if a.ss.toast != "" {
+			c.Toast(a.ss.toast)
+			a.ss.toast = ""
+		}
+	})
+	var navFound map[string][]string
+	navKey := ui.NewSignal("")
+	pagesKey := func(found map[string][]string) string {
+		if found == nil {
+			return "*"
+		}
+		var b strings.Builder
+		for _, p := range settingsPages {
+			if found[p.id] != nil {
+				b.WriteString(p.id)
+				b.WriteByte(',')
+			}
+		}
+		return b.String()
 	}
-	found := a.searchSettings()
-	c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.ss.searchRef.Focus(c) })
-	row := ui.Row(c).Fill().AlignItems(ui.Stretch)
-	backdrop(c, row)
+	type searchState struct {
+		query, page string
+		rev         uint64
+	}
+	ui.Watch(func() searchState {
+		return searchState{a.ss.querySig.Get(), a.ss.pageSig.Get(), sig.settingsRev.Get()}
+	}, func(_, _ searchState) {
+		a.ss.query = a.ss.querySig.Peek()
+		a.ss.page = a.ss.pageSig.Peek()
+		found := a.searchSettings()
+		if a.ss.page != a.ss.pageSig.Peek() {
+			a.ss.pageSig.Set(a.ss.page)
+		}
+		navFound = found
+		navKey.Set(pagesKey(found))
+		bumpSig(settingsSearchRev)
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
+		if a.ss.searchRef != (ui.Element{}) {
+			a.ss.searchRef.Focus()
+		}
+	})
+	row := ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch))
+	a.backdrop(row)
 	row.Children(func() {
 		// Under the traffic lights on macOS; elsewhere the search starts
 		// the sidebar, centered on barMid as the page's title and the
@@ -244,111 +323,125 @@ func (a *App) settingsView(c *ui.Context) {
 		if ownControls {
 			top = barMid - (controlH+2)/2
 		}
-		ui.Column(c).Width(212).Shrink(0).Padding(top, 10, 12, 10).Gap(2).DragWindow().Children(func() {
-			a.settingsSearch(c, pal)
-			for _, p := range settingsPages {
-				if found == nil || found[p.id] != nil {
-					a.settingsNav(c, pal, p)
-				}
-			}
-			if found != nil && len(found) == 0 {
-				ui.Text(c, locales.CommonNoResults()).FontSize(13).TextColor(pal.textFaint).Padding(8, 10)
-			}
-			ui.Spacer(c)
-			link := ui.ButtonBase(c.Key("open-config")).Padding(6, 10).Gap(6).Radius(7).AlignItems(ui.Center).Label(locales.SettingsOpenConfigLabel())
-			fg := pal.textMuted
-			if link.Hovered() {
-				fg = pal.text
-				link.Background(pal.rowHover)
-			}
-			link.TextColor(fg).Tooltip(proto.ShortDir(settings.Path())).Children(func() {
-				ui.Icon(c, glyph("f7-chevron-left-slash-chevron-right")).Size(13, 13)
-				ui.Text(c, locales.SettingsOpenConfig()).FontSize(12.5).SingleLine()
-			})
-			if link.Clicked() {
-				a.openConfig()
-			}
-		})
-		ui.Column(c).Grow(1).MinWidth(0).Padding(cardGap, cardGap, cardGap, 0).Children(func() {
-			card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(radLG).Background(pal.paneBg), pal).Clip()
-			card.Children(func() {
-				page := settingsPages[0]
+		ui.Column().Style(style.Width(212), style.NoShrink(true), style.Padding(top, 10, 12, 10), style.Gap(2)).DragWindow().Children(func() {
+			a.settingsSearch(a.palette())
+			ui.DynamicOn(func() string {
+				_ = sig.themeRev.Get()
+				return navKey.Get()
+			}, func(string) {
+				curPal := a.palette()
+				found := navFound
 				for _, p := range settingsPages {
-					if p.id == a.ss.page {
-						page = p
+					if found == nil || found[p.id] != nil {
+						a.settingsNav(curPal, p)
 					}
 				}
-				// The page scrolls under its header, which macOS 27's hard
-				// scroll edge frosts it under, as System Settings does.
-				// The edge shows, as AppKit's, once content is under the bar,
-				// or while the pointer is over it.
-				if a.ss.scrolls == nil {
-					a.ss.scrolls = map[string]*ui.ScrollState{}
+				if found != nil && len(found) == 0 {
+					ui.Text(locales.CommonNoResults()).Style(style.FontSize(13), style.TextColor(curPal.textFaint), style.Padding(8, 10))
 				}
-				sc := a.ss.scrolls[page.id]
-				if sc == nil {
-					sc = &ui.ScrollState{}
-					a.ss.scrolls[page.id] = sc
-				}
-				box := ui.Box(c.Key("page")).Grow(1).MinHeight(0)
-				_, py, over := box.PointerPosition()
-				edgeOn := sc.Y > 0.5 || over && py < headerH
-				box.Children(func() {
-					ui.Scroll(c.Key("page-"+page.id)).Fill().Padding(headerH+16, 24, 28, 24).ScrollbarInsets(headerH, 0, 0).TrackScroll(sc).Children(func() {
-						ui.Column(c).Gap(22).MaxWidth(620).Children(func() {
-							switch page.id {
-							case "general":
-								a.generalPage(c, pal)
-							case "appearance":
-								a.appearancePage(c, pal)
-							case "terminal":
-								a.terminalPage(c, pal)
-							case "shell":
-								a.shellPage(c, pal)
-							case "browser":
-								a.browserPage(c, pal)
-							case "notifications":
-								a.notificationsPage(c, pal)
-							case "keyboard":
-								a.keyboardPage(c, pal)
-							case "agents":
-								a.agentsPage(c, pal)
-							case "hosts":
-								a.hostsPage(c, pal)
-							case "advanced":
-								a.advancedPage(c, pal)
-							}
-						})
-					})
-					edge := ui.Box(c.Key("edge")).Absolute().Top(0).Left(0).Right(0).Height(headerH).PassThrough().
-						Material(glass.ScrollEdge{Hard: true, Background: pal.paneBg})
-					edge.Opacity(edge.Animate("on", b2f(edgeOn), 160*time.Millisecond))
-					ui.Row(c).Absolute().Top(0).Left(0).Right(0).Height(headerH).AlignItems(ui.Center).Padding(0, 10, 0, 24).DragWindow().Children(func() {
-						ui.Text(c, page.title()).FontSize(15).FontWeight(650).TextColor(pal.text)
-						if page.experimental {
-							ui.Row(c.Key("experimental")).Height(18).Margin(0, 0, 0, 8).Padding(0, 6).Radius(5).AlignItems(ui.Center).Shrink(0).
-								Background(pal.attention.Alpha(0.14)).Children(func() {
-								ui.Text(c, locales.PageExperimental()).FontSize(11.5).FontWeight(600).TextColor(pal.attention).SingleLine()
-							})
+			})
+			ui.Spacer()
+			ui.Dynamic(func() {
+				_ = sig.themeRev.Get()
+				curPal := a.palette()
+				link := ui.ButtonBase().Key("open-config").Style(
+					style.Padding(6, 10), style.Gap(6), style.Radius(7), style.Align(style.Center),
+					style.Background(style.Transparent), style.TextColor(curPal.textMuted),
+					style.Hover(style.Background(curPal.rowHover), style.TextColor(curPal.text)),
+				).Label(locales.SettingsOpenConfigLabel())
+				link.Tooltip(proto.ShortDir(settings.Path())).Children(func() {
+					ui.Icon(glyph("f7-chevron-left-slash-chevron-right")).Style(style.Width(13), style.Height(13))
+					ui.Text(locales.SettingsOpenConfig()).Style(style.FontSize(12.5), style.SingleLine(true))
+				})
+				link.OnClick(func() {
+					a.openConfig()
+				})
+			})
+		})
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(cardGap, cardGap, cardGap, 0)).Children(func() {
+			ui.DynamicOn(func() string {
+				return a.ss.pageSig.Get() + "|" + strconv.FormatUint(sig.themeRev.Get(), 10)
+			}, func(string) {
+				pal := a.palette()
+				card := paned(ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Radius(radLG), style.Background(pal.paneBg)), pal).Style(style.Overflow(style.Clip))
+				card.Children(func() {
+					page := settingsPages[0]
+					curPage := a.ss.pageSig.Peek()
+					for _, p := range settingsPages {
+						if p.id == curPage {
+							page = p
 						}
-						ui.Spacer(c)
-						windowControls(c, pal, a.setWin)
+					}
+					// The page scrolls under its header, which macOS 27's hard
+					// scroll edge frosts it under, as System Settings does.
+					// The edge shows, as AppKit's, once content is under the bar,
+					// or while the pointer is over it.
+					if a.ss.scrolls == nil {
+						a.ss.scrolls = map[string]*ui.ScrollState{}
+					}
+					sc := a.ss.scrolls[page.id]
+					if sc == nil {
+						sc = ui.NewScrollState()
+						a.ss.scrolls[page.id] = sc
+					}
+					over := ui.NewSignal(false)
+					py := ui.NewSignal[float32](0)
+					box := ui.Box().Key("page").Style(style.Grow(1), style.MinHeight(0))
+					box.OnHover(func(in bool) { over.Set(in) })
+					box.OnPointerMove(func(_, y float32) { py.Set(y) })
+					edgeOn := ui.AnimateTo(func() float32 {
+						return b2f(sc.Y() > 0.5 || (over.Get() && py.Get() < headerH))
+					}, ui.Animation{Duration: 160 * time.Millisecond})
+					box.Children(func() {
+						ui.ScrollView().Key("page-"+page.id).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(headerH+16, 24, 28, 24)).ScrollbarInsets(style.Pad(headerH, 0, 0)).TrackScroll(sc).Children(func() {
+							ui.Column().Style(style.Gap(22), style.MaxWidth(620)).Children(func() {
+								switch page.id {
+								case "general":
+									a.generalPage(pal)
+								case "appearance":
+									a.appearancePage(pal)
+								case "terminal":
+									a.terminalPage(pal)
+								case "shell":
+									a.shellPage(pal)
+								case "browser":
+									a.browserPage(pal)
+								case "notifications":
+									a.notificationsPage(pal)
+								case "keyboard":
+									a.keyboardPage(pal)
+								case "agents":
+									a.agentsPage(pal)
+								case "hosts":
+									a.hostsPage(pal)
+								case "advanced":
+									a.advancedPage(pal)
+								}
+							})
+						})
+						ui.Box().Key("edge").Style(
+							style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(headerH),
+							style.Opacity(edgeOn.Get),
+						).PassThrough(true).Material(glass.ScrollEdge{Hard: true, Background: pal.paneBg})
+						ui.Row().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(headerH), style.Align(style.Center), style.Padding(0, 10, 0, 24)).DragWindow().Children(func() {
+							ui.Text(page.title()).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(pal.text))
+							if page.experimental {
+								ui.Row().Key("experimental").Style(style.Height(18), style.Margin(0, 0, 0, 8), style.Padding(0, 6), style.Radius(5), style.Align(style.Center), style.NoShrink(true), style.Background(pal.attention.Alpha(0.14))).Children(func() {
+									ui.Text(locales.PageExperimental()).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(pal.attention), style.SingleLine(true))
+								})
+							}
+							ui.Spacer()
+							windowControls(pal, a.setWin)
+						})
 					})
 				})
 			})
 		})
 	})
-	if a.ss.confirm != nil {
-		confirmDialog(c, pal, &a.ss.confirm)
-	}
-	// The controls edit a.set: what changed applies, and saves.
-	if !reflect.DeepEqual(a.set, a.applied) {
-		if err := a.applySettings(a.set); err != nil {
-			// The Settings window is where the change was made, and
-			// it says so there: the main window's toast is behind it.
-			a.ss.toast = locales.ToastSaveSettingsFailed(err.Error())
-		}
-	}
+	confirmDialog(sig.ssConfirmOpen, sig.ssConfirmRev, func() *confirmation { return a.ss.confirm }, func() {
+		a.ss.confirm = nil
+		a.syncDialogs()
+	})
 }
 
 // searchSettings applies the sidebar's search: it shows a page with
@@ -386,78 +479,110 @@ func (a *App) searchSettings() map[string][]string {
 // settingsSearch is the sidebar's search field, which finds settings in
 // every page by their labels, their keys in the configuration file, and
 // words for them.
-func (a *App) settingsSearch(c *ui.Context, pal *palette) {
-	var in ui.Element
-	frame := ui.Row(c.Key("search")).Cursor(ui.CursorText).Margin(0, 0, 10, 0)
+func (a *App) settingsSearch(pal *palette) {
+	sig := a.signals()
+	var in *ui.TextInputElement
+	frame := ui.Row().Key("search").Style(style.Cursor(style.CursorText), style.Margin(0, 0, 10, 0))
 	frame.Children(func() {
-		ui.Icon(c, searchIcon).Size(13, 13).TextColor(pal.textFaint).Shrink(0)
-		in = ui.TextInputBase(c.Key("in"), &a.ss.query).Bind(&a.ss.searchRef).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).FontSize(13).
-			Placeholder(locales.CommonSearch()).Label(locales.SettingsSearchLabel())
-		in.OnShortcut(0, ui.KeyEscape, func() { a.ss.query = "" })
-		if a.ss.query != "" {
-			x := ui.ButtonBase(c.Key("clear")).Size(16, 16).Radius(8).Center().Shrink(0).Label(locales.SettingsClearSearch()).
-				Background(pal.textFaint.Alpha(0.55)).TextColor(pal.card)
-			if x.Hovered() {
-				x.Background(pal.textMuted)
-			}
-			x.Children(func() { ui.Icon(c, closeIcon).Size(8, 8) })
-			if x.Clicked() {
+		ui.Icon(searchIcon).Style(style.Width(13), style.Height(13), style.TextColor(func() style.Color {
+			return a.palette().textFaint
+		}), style.NoShrink(true))
+		in = ui.TextInputBase(a.ss.querySig).Placeholder(locales.CommonSearch())
+		in.Key("in").Ref(&a.ss.searchRef).Style(style.Grow(1), style.MinWidth(0), style.AlignSelf(style.Stretch), style.FontSize(13)).
+			Label(locales.SettingsSearchLabel())
+		in.OnShortcut(0, ui.KeyEscape, func() {
+			a.ss.query = ""
+			a.ss.querySig.Set("")
+		})
+		ui.Show(func() bool { return a.ss.querySig.Get() != "" }, func() {
+			x := ui.ButtonBase().Key("clear").Style(
+				style.Width(16), style.Height(16), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+				style.Background(func() style.Color {
+					_ = sig.themeRev.Get()
+					return a.palette().textFaint.Alpha(0.55)
+				}),
+				style.TextColor(func() style.Color {
+					_ = sig.themeRev.Get()
+					return a.palette().card
+				}),
+				style.Hover(style.Background(a.palette().textMuted)),
+			).Label(locales.SettingsClearSearch())
+			x.Children(func() { ui.Icon(closeIcon).Style(style.Width(8), style.Height(8)) })
+			x.OnClick(func() {
 				a.ss.query = ""
-				a.ss.searchRef.Focus(c)
-			}
-		}
+				a.ss.querySig.Set("")
+				if a.ss.searchRef != (ui.Element{}) {
+					a.ss.searchRef.Focus()
+				}
+			})
+		})
 	})
-	field(c, frame, in.Focused(), pal)
+	field(frame, in.Focused, pal)
 }
 
-func (a *App) settingsNav(c *ui.Context, pal *palette, p settingsPage) {
-	sel := a.ss.page == p.id
-	item := ui.Row(c.Key(p.id)).Height(32).Padding(0, 10).Gap(10).AlignItems(ui.Center).Radius(8)
-	bg := ui.Transparent
-	switch {
-	case sel:
-		bg = pal.rowSelected
-		chosen(item, pal)
-	case item.Hovered():
-		bg = pal.rowHover
-	}
-	item.Background(item.AnimateColor("bg", bg, ui.Animation{Duration: 110 * time.Millisecond}))
-	// A quick tap can press and release between frames; keep its click too.
-	if (item.Pressed() || item.Clicked()) && !sel {
-		a.ss.page = p.id
-		a.setRecording("")
-	}
-	item.Children(func() {
-		ic := ui.Icon(c, p.icon).Size(15, 15).TextColor(pal.textMuted)
-		if sel {
-			ic.TextColor(pal.accent)
+func (a *App) settingsNav(pal *palette, p settingsPage) {
+	sel := func() bool { return a.ss.pageSig.Get() == p.id }
+	hovered := ui.NewSignal(false)
+	bg := ui.AnimateColorTo(func() style.Color {
+		curPal := a.palette()
+		switch {
+		case sel():
+			return curPal.rowSelected
+		case hovered.Get():
+			return curPal.rowHover
+		default:
+			return style.Transparent
 		}
-		ui.Text(c, p.title()).FontSize(13.5).TextColor(pal.text).SingleLine()
+	}, ui.Animation{Duration: 110 * time.Millisecond})
+	item := ui.Row().Key(p.id).Style(style.Height(32), style.Padding(0, 10), style.Gap(10), style.Align(style.Center), style.Radius(8), style.Background(bg.Get))
+	item.OnHover(func(in bool) { hovered.Set(in) })
+	chosen(item, pal)
+	switchPage := func() {
+		if !sel() {
+			a.setSettingsPage(p.id)
+			a.setRecording("")
+		}
+	}
+	item.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Button == 0 {
+			switchPage()
+		}
+	})
+	item.OnClick(switchPage)
+	item.Children(func() {
+		ui.Icon(p.icon).Style(style.Width(15), style.Height(15), style.TextColor(func() style.Color {
+			curPal := a.palette()
+			if sel() {
+				return curPal.accent
+			}
+			return curPal.textMuted
+		}))
+		ui.Text(p.title()).Style(style.FontSize(13.5), style.TextColor(pal.text), style.SingleLine(true))
 	})
 }
 
 // groupTitle is a group's title, which the search highlights as it does
 // a setting.
-func groupTitle(c *ui.Context, pal *palette, title string) {
-	row := ui.Row(c.Key("title-"+title)).Padding(0, 4)
+func groupTitle(pal *palette, title string) {
+	row := ui.Row().Key("title-" + title).Style(style.Padding(0, 4))
 	row.Children(func() {
-		searchHighlight(c, row, title, pal, 2, 3)
-		ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(pal.textMuted)
+		searchHighlight(row, title, pal, 2, 3)
+		ui.Text(title).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(pal.textMuted))
 	})
 }
 
 // group is a titled set of settings, on a soft panel.
-func settingsGroup(c *ui.Context, pal *palette, title, note string, fn func()) {
-	ui.Column(c).Gap(8).Children(func() {
+func settingsGroup(pal *palette, title, note string, fn func()) {
+	ui.Column().Style(style.Gap(8)).Children(func() {
 		if title != "" {
-			groupTitle(c, pal, title)
+			groupTitle(pal, title)
 		}
 		if fn != nil { // a group of a note alone has no panel
 			groupRows = 0
-			ui.Column(c).Radius(12).Background(pal.chip).Padding(4, 16).Children(fn)
+			ui.Column().Style(style.Radius(12), style.Background(pal.chip), style.Padding(4, 16)).Children(fn)
 		}
 		if note != "" {
-			ui.Text(c, note).FontSize(12).TextColor(pal.textFaint).LineHeight(1.4).Padding(0, 4)
+			ui.Text(note).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.LineHeight(1.4), style.Padding(0, 4))
 		}
 	})
 }
@@ -467,192 +592,256 @@ func settingsGroup(c *ui.Context, pal *palette, title, note string, fn func()) {
 var groupRows int
 
 // setting is a row of a group: a label, what it does, and its control.
-func settingRow(c *ui.Context, pal *palette, label, detail string, control func()) {
+func settingRow(pal *palette, label, detail string, control func()) {
 	if groupRows++; groupRows > 1 {
-		ui.Box(c).Height(1).Shrink(0).Background(pal.text.Alpha(0.07))
+		ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(pal.text.Alpha(0.07)))
 	}
-	row := ui.Row(c.Key("row-"+label)).Padding(11, 0).Gap(16).AlignItems(ui.Center)
+	row := ui.Row().Key("row-"+label).Style(style.Padding(11, 0), style.Gap(16), style.Align(style.Center))
 	row.Children(func() {
-		searchHighlight(c, row, label, pal, 10, -2)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, label).FontSize(13.5).TextColor(pal.text)
+		searchHighlight(row, label, pal, 10, -2)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Text(label).Style(style.FontSize(13.5), style.TextColor(pal.text))
 			if detail != "" {
-				ui.Text(c, detail).FontSize(12).TextColor(pal.textMuted).LineHeight(1.35)
+				ui.Text(detail).Style(style.FontSize(12), style.TextColor(pal.textMuted), style.LineHeight(1.35))
 			}
 		})
-		ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(control)
+		ui.Row().Style(style.NoShrink(true), style.Gap(8), style.Align(style.Center)).Children(control)
 	})
 }
 
 // segmented chooses one of ids into value, as macOS's segmented control
 // shows it: a soft track, the choice a lighter fill raised a hair, thin
 // separators between the others, and labels of one weight.
-func segmented(c *ui.Context, key string, value *string, ids, labels []string) {
-	segmentedIn(c, key, value, ids, labels, false)
+func segmented(key string, value *string, ids, labels []string) ui.Element {
+	return segmentedIn(key, value, ids, labels, false)
 }
 
 // segmentedIn is segmented, across the width it has when fill is set,
 // its segments sharing it.
-func segmentedIn(c *ui.Context, key string, value *string, ids, labels []string, fill bool) {
-	pal := paletteFor(c)
-	i := max(slices.Index(ids, *value), 0)
-	track, thumb := ui.RGBA(0, 0, 0, 0.06), ui.Hex("#ffffff")
+func segmentedIn(key string, value *string, ids, labels []string, fill bool) ui.Element {
+	pal := paletteFor()
+	sel := ui.NewSignal(max(slices.Index(ids, *value), 0))
+	track, thumb := style.RGBA(0, 0, 0, 0.06), style.Hex("#ffffff")
 	if pal.dark {
-		track, thumb = ui.RGBA(255, 255, 255, 0.07), ui.RGBA(255, 255, 255, 0.2)
+		track, thumb = style.RGBA(255, 255, 255, 0.07), style.RGBA(255, 255, 255, 0.2)
 	}
-	seg := ui.SegmentedBase(c.Key(key), &i, len(labels))
+	seg := ui.SegmentedBase(sel)
+	group := seg.Group.Key(key).Style(style.Align(style.Center), style.Background(track), style.Radius(7), style.Padding(2), style.Height(24))
 	if fill {
-		seg.Track.FillWidth()
+		group.Style(style.Width(style.Fill))
 	}
-	seg.Track.Height(24).Padding(2).Radius(7).Background(track).AlignItems(ui.Center).Children(func() {
+	group.Children(func() {
 		for n, label := range labels {
+			idx := n
 			if n > 0 {
 				// A separator, where neither segment beside it is chosen.
-				sep := ui.Box(c).Width(1).Height(12).Shrink(0)
-				if n != i && n-1 != i {
-					sep.Background(pal.text.Alpha(0.14))
-				}
+				ui.Box().Style(style.Width(1), style.Height(12), style.NoShrink(true), style.Background(func() style.Color {
+					cur := sel.Get()
+					if idx != cur && idx-1 != cur {
+						return pal.text.Alpha(0.14)
+					}
+					return style.Transparent
+				}))
 			}
-			s := seg.Segment(n).FillHeight().Padding(0, 12).Radius(5).Center()
+			item := seg.Segment().Style(
+				style.Height(style.Fill), style.Padding(0, 12), style.Radius(5),
+				style.Align(style.Center), style.Justify(style.Center),
+				style.Dynamic(func() style.Attr {
+					if sel.Get() != idx {
+						return style.Of()
+					}
+					if pal.dark {
+						return style.Of(
+							style.Background(thumb),
+							style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.RGBA(0, 0, 0, 0.25)}),
+						)
+					}
+					return style.Of(
+						style.Background(thumb),
+						style.Shadow(
+							style.BoxShadow{X: 0, Y: 0.5, Blur: 1.5, Spread: 0, Color: style.RGBA(0, 0, 0, 0.16)},
+							style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 0.5, Color: style.RGBA(0, 0, 0, 0.04)},
+						),
+					)
+				}),
+			)
 			if fill {
 				// Each its share of the width as its label's.
-				s.Grow(float32(utf8.RuneCountInString(label))).Basis(0).MinWidth(0).Padding(0, 6)
+				item.Style(style.Grow(float32(utf8.RuneCountInString(label))), style.Basis(0), style.MinWidth(0), style.Padding(0, 6))
 			}
-			if n == i {
-				s.Background(thumb)
-				if pal.dark {
-					s.Shadow(0, 1, 1, 0, ui.RGBA(0, 0, 0, 0.25))
-				} else {
-					s.Shadow(0, 0.5, 1.5, 0, ui.RGBA(0, 0, 0, 0.16)).Shadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.04))
-				}
-			}
-			s.Children(func() {
-				ui.Text(c, label).FontSize(12.5).SingleLine().Ellipsis("…").MinWidth(0).TextColor(pal.text)
+			item.Children(func() {
+				ui.Text(label).Style(style.FontSize(12.5), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.TextColor(pal.text))
 			})
 		}
 	})
 	// The choice lands after this runs: take it then.
-	seg.Track.OnChange(func() { *value = ids[i] })
+	group.OnChange(func() { *value = ids[sel.Peek()] })
+	return group
 }
 
-func (a *App) generalPage(c *ui.Context, pal *palette) {
+func (a *App) generalPage(pal *palette) {
+	sig := a.signals()
 	s := &a.set
-	settingsGroup(c, pal, locales.SetSessions(), locales.SetSessionsDetail(a.tip(strings.TrimSuffix(actionTitle("app.quitAll"), "…"), "app.quitAll")), func() {
-		settingRow(c, pal, locales.SetNewSessionsStartIn(), "", func() {
-			segmented(c, "newdir", &s.NewSessionDir, []string{"current", "project", "home", "custom"},
-				[]string{locales.SetDirCurrent(), locales.SetDirProject(), locales.SetDirHome(), locales.SetDirCustom()})
-		})
-		// Custom, picked with no folder yet, asks for one.
-		if s.NewSessionDir == "custom" && s.NewSessionPath == "" {
-			a.chooseNewSessionDir()
-		}
-		if s.NewSessionDir != "custom" {
-			a.ss.dirBefore = s.NewSessionDir
-		} else {
-			settingRow(c, pal, s.NewSessionPath, locales.SetNewSessionFolderDetail(), func() {
-				if button(c, "newdir-choose", locales.SetChooseFolder(), "", false, pal) {
+	settingsGroup(pal, locales.SetSessions(), locales.SetSessionsDetail(a.tip(strings.TrimSuffix(actionTitle("app.quitAll"), "…"), "app.quitAll")), func() {
+		settingRow(pal, locales.SetNewSessionsStartIn(), "", func() {
+			segmented("newdir", &s.NewSessionDir, []string{"current", "project", "home", "custom"},
+				[]string{locales.SetDirCurrent(), locales.SetDirProject(), locales.SetDirHome(), locales.SetDirCustom()}).OnChange(func() {
+				if s.NewSessionDir == "custom" && s.NewSessionPath == "" {
 					a.chooseNewSessionDir()
 				}
+				if s.NewSessionDir != "custom" {
+					a.ss.dirBefore = s.NewSessionDir
+				}
+				a.commitSettings()
 			})
+		})
+		// Custom, picked with no folder yet, asks for one.
+		if s.NewSessionDir != "custom" {
+			a.ss.dirBefore = s.NewSessionDir
 		}
-		settingRow(c, pal, locales.SetSessionName(), locales.SetSessionNameDetail(), func() {
-			segmented(c, "sessionname", &s.SessionName, []string{proto.NameFocused, proto.NameLead, proto.NameFolder},
-				[]string{locales.SetNameFocused(), locales.SetNameLead(), locales.SetNameFolder()})
-		})
-		settingRow(c, pal, locales.SetSidebarRows(), locales.SetSidebarRowsDetail(), func() {
-			segmented(c, "sidebar-rows", &s.SidebarRows, []string{"detailed", "compact"}, []string{locales.SetRowsDetailed(), locales.SetRowsCompact()})
-		})
-		settingRow(c, pal, locales.SetPromoteActiveProject(), locales.SetPromoteActiveProjectDetail(), func() {
-			toggle(c.Key("promote-active-project"), &s.PromoteActiveProject, pal)
-		})
-		settingRow(c, pal, locales.SetFocusFollowsMouse(), locales.SetFocusFollowsMouseDetail(), func() {
-			toggle(c.Key("focusmouse"), &s.FocusFollowsMouse, pal)
-		})
-		settingRow(c, pal, locales.SetAskBeforeClosing(), locales.SetAskBeforeClosingDetail(), func() {
-			toggle(c.Key("confirm"), &s.ConfirmClose, pal)
-		})
-		settingRow(c, pal, locales.SetQuitEndsSessions(), locales.SetQuitEndsSessionsDetail(), func() {
-			toggle(c.Key("quit-ends"), &s.QuitEndsSessions, pal)
-		})
-		settingRow(c, pal, locales.SetRestoreSessions(), locales.SetRestoreSessionsDetail(), func() {
-			toggle(c.Key("restore"), &s.RestoreSessions, pal)
-		})
-		if s.RestoreSessions {
-			settingRow(c, pal, locales.SetResumeAgents(), locales.SetResumeAgentsDetail(), func() {
-				toggle(c.Key("resume"), &s.ResumeAgents, pal)
+		ui.DynamicOn(func() string {
+			_ = sig.settingsRev.Get()
+			if s.NewSessionDir != "custom" {
+				return ""
+			}
+			return "custom|" + s.NewSessionPath
+		}, func(key string) {
+			if key == "" {
+				return
+			}
+			groupRows = 2 // divider above this conditional row
+			settingRow(pal, s.NewSessionPath, locales.SetNewSessionFolderDetail(), func() {
+				button("newdir-choose", locales.SetChooseFolder(), "", false, pal, func() {
+					a.chooseNewSessionDir()
+				})
 			})
-		}
-		settingRow(c, pal, locales.SetSessionHistory(), locales.SetSessionHistoryDetail(), func() {
-			toggle(c.Key("session-history"), &s.SessionHistory, pal)
+		})
+		settingRow(pal, locales.SetSessionName(), locales.SetSessionNameDetail(), func() {
+			segmented("sessionname", &s.SessionName, []string{proto.NameFocused, proto.NameLead, proto.NameFolder},
+				[]string{locales.SetNameFocused(), locales.SetNameLead(), locales.SetNameFolder()}).OnChange(func() { a.commitSettings() })
+		})
+		settingRow(pal, locales.SetSidebarRows(), locales.SetSidebarRowsDetail(), func() {
+			segmented("sidebar-rows", &s.SidebarRows, []string{"detailed", "compact"}, []string{locales.SetRowsDetailed(), locales.SetRowsCompact()}).OnChange(func() { a.commitSettings() })
+		})
+		settingRow(pal, locales.SetPromoteActiveProject(), locales.SetPromoteActiveProjectDetail(), func() {
+			a.settingToggle("promote-active-project", &s.PromoteActiveProject, pal)
+		})
+		settingRow(pal, locales.SetFocusFollowsMouse(), locales.SetFocusFollowsMouseDetail(), func() {
+			a.settingToggle("focus-follows-mouse", &s.FocusFollowsMouse, pal)
+		})
+		settingRow(pal, locales.SetAskBeforeClosing(), locales.SetAskBeforeClosingDetail(), func() {
+			a.settingToggle("confirm-close", &s.ConfirmClose, pal)
+		})
+		settingRow(pal, locales.SetQuitEndsSessions(), locales.SetQuitEndsSessionsDetail(), func() {
+			a.settingToggle("quit-ends-sessions", &s.QuitEndsSessions, pal)
+		})
+		settingRow(pal, locales.SetRestoreSessions(), locales.SetRestoreSessionsDetail(), func() {
+			a.settingToggle("restore-sessions", &s.RestoreSessions, pal)
+		})
+		ui.Show(func() bool {
+			_ = sig.settingsRev.Get()
+			return s.RestoreSessions
+		}, func() {
+			ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(pal.text.Alpha(0.07)))
+			groupRows = 0
+			settingRow(pal, locales.SetResumeAgents(), locales.SetResumeAgentsDetail(), func() {
+				a.settingToggle("resume-agents", &s.ResumeAgents, pal)
+			})
+		})
+		groupRows = 2 // next row always gets divider
+		settingRow(pal, locales.SetSessionHistory(), locales.SetSessionHistoryDetail(), func() {
+			a.settingToggle("session-history", &s.SessionHistory, pal)
 		})
 	})
-	settingsGroup(c, pal, locales.SetGit(), locales.SetGitDetail(), func() {
-		settingRow(c, pal, locales.SetGitStatus(), locales.SetGitStatusDetail(), func() {
-			toggle(c.Key("git-status"), &s.GitStatus, pal)
+	settingsGroup(pal, locales.SetGit(), locales.SetGitDetail(), func() {
+		settingRow(pal, locales.SetGitStatus(), locales.SetGitStatusDetail(), func() {
+			a.settingToggle("git-status", &s.GitStatus, pal)
 		})
-		settingRow(c, pal, locales.SetDiffLayout(), locales.SetDiffLayoutDetail(), func() {
-			segmented(c, "diff-layout", &s.DiffLayout, []string{"auto", "unified", "split"},
-				[]string{locales.SetDiffAuto(), locales.ChangesUnified(), locales.ChangesSplit()})
+		settingRow(pal, locales.SetDiffLayout(), locales.SetDiffLayoutDetail(), func() {
+			segmented("diff-layout", &s.DiffLayout, []string{"auto", "unified", "split"},
+				[]string{locales.SetDiffAuto(), locales.ChangesUnified(), locales.ChangesSplit()}).OnChange(func() { a.commitSettings() })
 		})
-		settingRow(c, pal, locales.SetWrapLines(), locales.SetWrapLinesDetail(), func() {
-			toggle(c.Key("wrap-lines"), &s.WrapLines, pal)
+		settingRow(pal, locales.SetWrapLines(), locales.SetWrapLinesDetail(), func() {
+			a.settingToggle("wrap-lines", &s.WrapLines, pal)
 		})
 	})
-	settingsGroup(c, pal, "", "", func() {
-		settingRow(c, pal, locales.AwakeTitle(), locales.AwakeDetail(), func() {
-			popup(c, "keep-awake", &s.KeepAwake, settings.KeepAwakeModes, awakeModeName, 200, pal)
+	settingsGroup(pal, "", "", func() {
+		settingRow(pal, locales.AwakeTitle(), locales.AwakeDetail(), func() {
+			popup("keep-awake", &s.KeepAwake, settings.KeepAwakeModes, awakeModeName, 200, pal).OnChange(func() { a.commitSettings() })
 		})
-		if awakeDisplay && s.KeepAwake != awakeOff {
-			settingRow(c, pal, locales.AwakeDisplay(), locales.AwakeDisplayDetail(), func() {
-				toggle(c.Key("keep-display-on"), &s.KeepDisplayOn, pal)
+		ui.Show(func() bool {
+			_ = sig.settingsRev.Get()
+			return awakeDisplay && s.KeepAwake != awakeOff
+		}, func() {
+			ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(pal.text.Alpha(0.07)))
+			groupRows = 0
+			settingRow(pal, locales.AwakeDisplay(), locales.AwakeDisplayDetail(), func() {
+				a.settingToggle("keep-display", &s.KeepDisplayOn, pal)
 			})
-		}
+		})
 	})
 	// Windows and Linux always show the icon, in the notification area.
 	if runtime.GOOS == "darwin" {
-		detail := ""
-		if s.AppIcon != "dock" {
-			detail = locales.SetAppIconDetail()
-		}
-		settingsGroup(c, pal, "", "", func() {
-			settingRow(c, pal, locales.SetAppIcon(), detail, func() {
-				popup(c, "app-icon", &s.AppIcon, settings.AppIcons, appIconName, 180, pal)
+		ui.DynamicOn(func() string {
+			_ = sig.settingsRev.Get()
+			return s.AppIcon
+		}, func(icon string) {
+			detail := ""
+			if icon != "dock" {
+				detail = locales.SetAppIconDetail()
+			}
+			settingsGroup(pal, "", "", func() {
+				settingRow(pal, locales.SetAppIcon(), detail, func() {
+					popup("app-icon", &s.AppIcon, settings.AppIcons, appIconName, 180, pal).OnChange(func() { a.commitSettings() })
+				})
 			})
 		})
 	}
-	settingsGroup(c, pal, locales.SetStartup(), "", func() {
-		settingRow(c, pal, locales.SetOpenAtLogin(), "", func() {
-			toggle(c.Key("login"), &a.ss.loginOpen, pal).OnChange(func() {
+	settingsGroup(pal, locales.SetStartup(), "", func() {
+		settingRow(pal, locales.SetOpenAtLogin(), "", func() {
+			toggle(&a.ss.loginOpen, pal).Key("open-at-login").OnChange(func() {
 				if err := mygo.App.SetOpenAtLogin(a.ss.loginOpen); err != nil {
 					a.ss.loginOpen = !a.ss.loginOpen
 					a.ss.toast = locales.SetLoginFailed(err.Error())
 				}
+				bumpSig(sig.settingsRev)
 			})
 		})
 	})
-	a.updatesGroup(c, pal)
+	a.updatesGroup(pal)
 }
 
 // browserPage is Settings › Browser: what browser panes block.
-func (a *App) browserPage(c *ui.Context, pal *palette) {
+func (a *App) browserPage(pal *palette) {
+	sig := a.signals()
 	s := &a.set
-	lists := ""
-	if s.BlockAds {
-		lists = locales.SetAdListsNote()
-	}
-	settingsGroup(c, pal, locales.SetAdBlocking(), lists, func() {
-		settingRow(c, pal, locales.SetBlockAds(), locales.SetBlockAdsDetail(), func() {
-			toggle(c.Key("browser-block-ads"), &s.BlockAds, pal)
+	ui.Column().Style(style.Gap(8)).Children(func() {
+		groupTitle(pal, locales.SetAdBlocking())
+		ui.Column().Style(style.Radius(12), style.Background(pal.chip), style.Padding(4, 16)).Children(func() {
+			groupRows = 0
+			settingRow(pal, locales.SetBlockAds(), locales.SetBlockAdsDetail(), func() {
+				a.settingToggle("block-ads", &s.BlockAds, pal)
+			})
+			ui.Show(func() bool {
+				_ = sig.settingsRev.Get()
+				return s.BlockAds
+			}, func() {
+				groupRows = 2
+				a.adListRows(pal, s)
+			})
 		})
-		if s.BlockAds {
-			adListRows(c, pal, s)
-		}
+		ui.Show(func() bool {
+			_ = sig.settingsRev.Get()
+			return s.BlockAds
+		}, func() {
+			ui.Text(locales.SetAdListsNote()).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.LineHeight(1.4), style.Padding(0, 4))
+		})
 	})
 }
 
 // adListRows are the filter lists to block with: those Kero offers, and
 // those of other URLs the configuration names.
-func adListRows(c *ui.Context, pal *palette, s *settings.Settings) {
+func (a *App) adListRows(pal *palette, s *settings.Settings) {
 	sources := slices.Clone(adblock.Catalog)
 	for _, id := range s.AdLists {
 		if src, ok := adblock.Find(id); ok && !slices.ContainsFunc(sources, func(c adblock.Source) bool { return c.ID == id }) {
@@ -661,8 +850,8 @@ func adListRows(c *ui.Context, pal *palette, s *settings.Settings) {
 	}
 	for _, src := range sources {
 		on := slices.Contains(s.AdLists, src.ID)
-		settingRow(c, pal, src.Name, adListDetail(src), func() {
-			toggle(c.Key("adlist-"+src.ID), &on, pal).OnChange(func() {
+		settingRow(pal, src.Name, adListDetail(src), func() {
+			toggle(&on, pal).Key("adlist-" + src.ID).OnChange(func() {
 				// In the order of the rows, whatever order the file had.
 				var lists []string
 				for _, other := range sources {
@@ -674,6 +863,7 @@ func adListRows(c *ui.Context, pal *palette, s *settings.Settings) {
 					lists = []string{}
 				}
 				s.AdLists = lists
+				a.commitSettings()
 			})
 		})
 	}
@@ -700,58 +890,70 @@ func adListDetail(src adblock.Source) string {
 	return src.URL
 }
 
-func (a *App) updatesGroup(c *ui.Context, pal *palette) {
+func (a *App) updatesGroup(pal *palette) {
+	sig := a.signals()
 	u := &a.ss.updates
-	version := "Xview " + mygo.App.Version()
-	switch {
-	case !u.enabled:
-		version += locales.SetVersionNoUpdate()
-	case u.lastChecked.IsZero():
-		version += locales.SetVersionNotChecked()
-	default:
-		version += locales.SetVersionLastChecked(durationWords(time.Since(u.lastChecked)))
-	}
-	settingsGroup(c, pal, locales.SetUpdates(), "", func() {
-		settingRow(c, pal, locales.SetVersion(), version, func() {
-			if button(c, "check-updates", locales.SetCheckForUpdates(), "", false, pal) {
-				updater.CheckForUpdates()
+	settingsGroup(pal, locales.SetUpdates(), "", func() {
+		ui.Dynamic(func() {
+			_ = sig.settingsRev.Get()
+			version := "Xview " + mygo.App.Version()
+			switch {
+			case !u.enabled:
+				version += locales.SetVersionNoUpdate()
+			case u.lastChecked.IsZero():
+				version += locales.SetVersionNotChecked()
+			default:
+				version += locales.SetVersionLastChecked(durationWords(time.Since(u.lastChecked)))
 			}
+			groupRows = 0
+			settingRow(pal, locales.SetVersion(), version, func() {
+				button("check-updates", locales.SetCheckForUpdates(), "", false, pal, func() {
+					updater.CheckForUpdates()
+				})
+			})
 		})
-		settingRow(c, pal, locales.SetAutoCheck(), locales.SetAutoCheckDetail(), func() {
-			toggle(c.Key("auto-check"), &u.automatic, pal).OnChange(func() { updater.SetAutomaticChecks(u.automatic) })
+		groupRows = 1
+		settingRow(pal, locales.SetAutoCheck(), locales.SetAutoCheckDetail(), func() {
+			toggle(&u.automatic, pal).Key("auto-check").OnChange(func() {
+				updater.SetAutomaticChecks(u.automatic)
+				bumpSig(sig.settingsRev)
+			})
 		})
-		settingRow(c, pal, locales.SetAutoInstall(), locales.SetAutoInstallDetail(), func() {
-			toggle(c.Key("auto-download"), &u.download, pal).OnChange(func() { updater.SetAutomaticDownloads(u.download) })
+		settingRow(pal, locales.SetAutoInstall(), locales.SetAutoInstallDetail(), func() {
+			toggle(&u.download, pal).Key("auto-install").OnChange(func() {
+				updater.SetAutomaticDownloads(u.download)
+				bumpSig(sig.settingsRev)
+			})
 		})
 	})
 }
 
-func (a *App) appearancePage(c *ui.Context, pal *palette) {
+func (a *App) appearancePage(pal *palette) {
 	s := &a.set
-	settingsGroup(c, pal, "", "", func() {
-		settingRow(c, pal, locales.SetAppearance(), "", func() {
-			segmented(c, "appearance", &s.Appearance, []string{"system", "light", "dark"}, []string{locales.SetThemeSystem(), locales.SetThemeLight(), locales.SetThemeDark()})
+	settingsGroup(pal, "", "", func() {
+		settingRow(pal, locales.SetAppearance(), "", func() {
+			segmented("appearance", &s.Appearance, []string{"system", "light", "dark"}, []string{locales.SetThemeSystem(), locales.SetThemeLight(), locales.SetThemeDark()}).OnChange(func() { a.commitSettings() })
 		})
-		settingRow(c, pal, locales.SetLanguage(), "", func() {
-			popup(c, "language", &s.Language, append([]string{"system"}, settings.Languages...), languageName, 180, pal)
+		settingRow(pal, locales.SetLanguage(), "", func() {
+			popup("language", &s.Language, append([]string{"system"}, settings.Languages...), languageName, 180, pal).OnChange(func() { a.commitSettings() })
 		})
-		settingRow(c, pal, locales.SetTranslucent(), locales.SetTranslucentDetail(), func() {
-			toggle(c.Key("vibrancy"), &s.Vibrancy, pal)
+		settingRow(pal, locales.SetTranslucent(), locales.SetTranslucentDetail(), func() {
+			a.settingToggle("vibrancy", &s.Vibrancy, pal)
 		})
 	})
-	a.atmosphereSettingsCard(c, pal)
-	ui.Column(c).Gap(8).Children(func() {
-		groupTitle(c, pal, locales.SetBackground())
+	a.atmosphereSettingsCard(pal)
+	ui.Column().Style(style.Gap(8)).Children(func() {
+		groupTitle(pal, locales.SetBackground())
 		// A theme for each appearance: the tiles of one show its colors.
 		for _, dark := range []bool{false, true} {
 			label := locales.SetLightWindows()
 			if dark {
 				label = locales.SetDarkWindows()
 			}
-			ui.Text(c, label).FontSize(12).TextColor(pal.textFaint).Padding(4, 4, 0, 4)
-			ui.Row(c).Gap(12).Wrap().Children(func() {
+			ui.Text(label).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.Padding(4, 4, 0, 4))
+			ui.Row().Style(style.Gap(12), style.Wrap(true)).Children(func() {
 				for _, t := range settings.KeroThemes {
-					a.backgroundTile(c, pal, t.ID, backgroundName(t.ID, t.Name), dark)
+					a.backgroundTile(pal, t.ID, backgroundName(t.ID, t.Name), dark)
 				}
 			})
 		}
@@ -763,18 +965,19 @@ func (a *App) appearancePage(c *ui.Context, pal *palette) {
 		if keroID(value) != "" {
 			value = none
 		}
-		a.searchPopup(c, key, value, themes, 240, nil, pal, func(v string) {
+		a.searchPopup(key, value, themes, 240, nil, pal, func(v string) {
 			if v == none {
 				v = settings.Default().LightTheme
 			}
 			choose(v)
+			a.commitSettings()
 		})
 	}
-	settingsGroup(c, pal, locales.SetColors(), locales.SetColorsDetail(themesDir()), func() {
-		settingRow(c, pal, locales.SetLightWindows(), "", func() {
+	settingsGroup(pal, locales.SetColors(), locales.SetColorsDetail(themesDir()), func() {
+		settingRow(pal, locales.SetLightWindows(), "", func() {
 			ghostty("light", s.LightTheme, func(v string) { a.set.LightTheme = v })
 		})
-		settingRow(c, pal, locales.SetDarkWindows(), "", func() {
+		settingRow(pal, locales.SetDarkWindows(), "", func() {
 			ghostty("dark", s.DarkTheme, func(v string) { a.set.DarkTheme = v })
 		})
 	})
@@ -852,264 +1055,348 @@ func backgroundName(id, name string) string {
 	return name
 }
 
-func (a *App) atmosphereSettingsCard(c *ui.Context, pal *palette) {
+func (a *App) atmosphereSettingsCard(pal *palette) {
+	c := ui.Current()
+	sig := a.signals()
 	s := &a.set
-	active := s.Atmosphere != "off" && s.Atmosphere != ""
-	ui.Column(c.Key("atmo-settings-card")).Radius(12).Background(pal.chip).Border(0.5, pal.text.Alpha(0.06)).Padding(16, 18).Children(func() {
-		hdr := ui.Row(c.Key("atmo-hdr")).AlignItems(ui.Center).Padding(0, 0, 14, 0)
+	active := func() bool {
+		_ = sig.settingsRev.Get()
+		return s.Atmosphere != "off" && s.Atmosphere != ""
+	}
+	pureHovered := ui.NewSignal(false)
+	ui.Column().Key("atmo-settings-card").Style(style.Radius(12), style.Background(pal.chip), style.BorderWidth(0.5), style.BorderColor(pal.text.Alpha(0.06)), style.Padding(16, 18)).Children(func() {
+		hdr := ui.Row().Key("atmo-hdr").Style(style.Align(style.Center), style.Padding(0, 0, 14, 0))
 		hdr.Children(func() {
-			searchHighlight(c, hdr, locales.SetAtmosphere(), pal, 8, 4)
-			ui.Text(c, locales.SetAtmosphereGroup()).FontSize(14.5).FontWeight(650).TextColor(pal.text).SingleLine()
-			ui.Spacer(c)
+			searchHighlight(hdr, locales.SetAtmosphere(), pal, 8, 4)
+			ui.Text(locales.SetAtmosphereGroup()).Style(style.FontSize(14.5), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true))
+			ui.Spacer()
 
-			offSelected := !active
-			pure := ui.ButtonBase(c.Key("atmo-pure-bg")).Height(30).Padding(0, 11).Gap(6).Radius(8).AlignItems(ui.Center).
-				Label(locales.AtmoPureBackground())
-			pureBg := ui.Transparent
-			pureBorder := pal.text.Alpha(0.12)
-			pureBorderW := float32(0.5)
-			pureFg := pal.textMuted
-			switch {
-			case offSelected:
-				pureBg = pal.accent.Alpha(0.16)
-				pureBorder = pal.accent
-				pureBorderW = 1.0
-				pureFg = pal.text
-			case pure.Hovered():
-				pureBg = pal.rowHover
-				pureBorder = pal.text.Alpha(0.22)
-				pureFg = pal.text
-			}
-			pure.Background(pureBg).Border(pureBorderW, pureBorder).TextColor(pureFg).Children(func() {
-				ui.Icon(c, terminalIcon).Size(13, 13).Shrink(0)
-				ui.Text(c, locales.AtmoPureBackground()).FontSize(12.5).FontWeight(500).SingleLine()
+			pure := ui.ButtonBase().Key("atmo-pure-bg").Style(
+				style.Height(30), style.Padding(0, 11), style.Gap(6), style.Radius(8), style.Align(style.Center),
+				style.Dynamic(func() style.Attr {
+					offSelected := !active()
+					pureBg := style.Transparent
+					pureBorder := pal.text.Alpha(0.12)
+					pureBorderW := float32(0.5)
+					pureFg := pal.textMuted
+					switch {
+					case offSelected:
+						pureBg = pal.accent.Alpha(0.16)
+						pureBorder = pal.accent
+						pureBorderW = 1.0
+						pureFg = pal.text
+					case pureHovered.Get():
+						pureBg = pal.rowHover
+						pureBorder = pal.text.Alpha(0.22)
+						pureFg = pal.text
+					}
+					return style.Of(style.Background(pureBg), style.BorderWidth(pureBorderW), style.BorderColor(pureBorder), style.TextColor(pureFg))
+				}),
+			).Label(locales.AtmoPureBackground())
+			pure.OnHover(func(in bool) { pureHovered.Set(in) })
+			pure.Children(func() {
+				ui.Icon(terminalIcon).Style(style.Width(13), style.Height(13), style.NoShrink(true))
+				ui.Text(locales.AtmoPureBackground()).Style(style.FontSize(12.5), style.FontWeight(500), style.SingleLine(true))
 			})
-			if pure.Clicked() {
+			pure.OnClick(func() {
 				s.Atmosphere = "off"
-			}
+				a.commitSettings()
+			})
 		})
 
-		ui.Column(c).Gap(10).Children(func() {
+		ui.Column().Style(style.Gap(10)).Children(func() {
 			for _, pair := range [2][2]string{{"rain", "snow"}, {"starfall", "firefly"}} {
-				ui.Row(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
+				ui.Row().Style(style.Gap(10), style.Align(style.Stretch)).Children(func() {
 					for _, id := range pair {
-						a.atmospherePresetCard(c, pal, id)
+						a.atmospherePresetCard(pal, id)
 					}
 				})
 			}
 		})
 
-		if !active {
-			return
+		type atmosphereControls struct {
+			preset string
+			reduce bool
 		}
-
-		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Margin(14, 0, 0, 0).Background(pal.divider)
-
-		// Row 1: Preset-specific 3-level discrete intensity pills.
-		intRow := ui.Row(c.Key("atmo-row-intensity")).Padding(13, 0).Gap(12).AlignItems(ui.Center)
-		intRow.Children(func() {
-			searchHighlight(c, intRow, locales.SetAtmosphereIntensity(), pal, 8, 2)
-			ui.Text(c, atmosphereIntensityTitle(s.Atmosphere)).FontSize(13.5).TextColor(pal.text).Grow(1).SingleLine()
-			levels := atmosphereIntensityLevels(s.Atmosphere)
-			selIdx := atmosphereIntensityLevelIndex(a.atmosphereConfig(c).ClampedIntensity())
-			ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
-				for idx, lbl := range levels {
-					b := ui.ButtonBase(c.Key("atmo-level-"+strconv.Itoa(idx))).Height(30).Padding(0, 13).Radius(8).Center().Label(lbl)
-					selected := idx == selIdx
-					bg := ui.Transparent
-					border := pal.text.Alpha(0.12)
-					borderW := float32(0.5)
-					fg := pal.textMuted
-					weight := 500
-					switch {
-					case selected:
-						bg = pal.accent.Alpha(0.18)
-						border = pal.accent
-						borderW = 1.0
-						fg = pal.text
-						weight = 600
-					case b.Hovered():
-						bg = pal.rowHover
-						border = pal.text.Alpha(0.22)
-						fg = pal.text
-					}
-					b.Background(bg).Border(borderW, border).TextColor(fg).Children(func() {
-						ui.Text(c, lbl).FontSize(12.5).FontWeight(weight).SingleLine()
-					})
-					if b.Clicked() {
-						s.AtmosphereIntensity = atmosphereIntensityLevelValues[idx]
-					}
-				}
-			})
-		})
-
-		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
-
-		// Row 2: Special Effects (periodic auto-effect toggle + manual trigger button).
-		eggRow := ui.Row(c.Key("atmo-row-egg")).Padding(13, 0).Gap(12).AlignItems(ui.Center)
-		eggRow.Children(func() {
-			searchHighlight(c, eggRow, locales.SetAtmosphereInteractive(), pal, 8, 2)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, locales.SetAtmosphereInteractive()).FontSize(13.5).TextColor(pal.text).SingleLine()
-				if c.Preferences().ReduceMotion {
-					ui.Text(c, locales.SetAtmosphereReduceMotion()).FontSize(12).TextColor(pal.textMuted)
-				}
-			})
-			if c.Preferences().ReduceMotion {
-				ui.Text(c, "0 fps").FontSize(12.5).TextColor(pal.textFaint).Shrink(0)
+		ui.DynamicOn(func() atmosphereControls {
+			_ = sig.settingsRev.Get()
+			reduce := c.Preferences().ReduceMotion
+			if s.Atmosphere == "off" || s.Atmosphere == "" {
+				return atmosphereControls{reduce: reduce}
+			}
+			return atmosphereControls{s.Atmosphere, reduce}
+		}, func(state atmosphereControls) {
+			atmo := state.preset
+			if atmo == "" {
 				return
 			}
-			ui.Row(c).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
-				autoLbl := atmosphereAutoEffectLabel(s.Atmosphere)
-				autoBtn := ui.ButtonBase(c.Key("atmo-auto-effect")).Height(30).Padding(0, 13).Radius(8).Center().Label(autoLbl)
-				autoBg := ui.Transparent
-				autoBorder := pal.text.Alpha(0.12)
-				autoBorderW := float32(0.5)
-				autoFg := pal.textMuted
-				autoWeight := 500
-				switch {
-				case s.AtmosphereAutoEffect:
-					autoBg = pal.accent.Alpha(0.18)
-					autoBorder = pal.accent
-					autoBorderW = 1.0
-					autoFg = pal.text
-					autoWeight = 600
-				case autoBtn.Hovered():
-					autoBg = pal.rowHover
-					autoBorder = pal.text.Alpha(0.22)
-					autoFg = pal.text
-				}
-				autoBtn.Background(autoBg).Border(autoBorderW, autoBorder).TextColor(autoFg).Children(func() {
-					ui.Text(c, autoLbl).FontSize(12.5).FontWeight(autoWeight).SingleLine()
+			ui.Column().Children(func() {
+				ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Margin(14, 0, 0, 0), style.Background(pal.divider))
+
+				// Row 1: Preset-specific 3-level discrete intensity pills.
+				intRow := ui.Row().Key("atmo-row-intensity").Style(style.Padding(13, 0), style.Gap(12), style.Align(style.Center))
+				intRow.Children(func() {
+					searchHighlight(intRow, locales.SetAtmosphereIntensity(), pal, 8, 2)
+					ui.Text(atmosphereIntensityTitle(atmo)).Style(style.FontSize(13.5), style.TextColor(pal.text), style.Grow(1), style.SingleLine(true))
+					levels := atmosphereIntensityLevels(atmo)
+					ui.Row().Style(style.Gap(8), style.NoShrink(true), style.Align(style.Center)).Children(func() {
+						for idx, lbl := range levels {
+							i := idx
+							hov := ui.NewSignal(false)
+							b := ui.ButtonBase().Key("atmo-level-"+strconv.Itoa(i)).Style(
+								style.Height(30), style.Padding(0, 13), style.Radius(8), style.Align(style.Center), style.Justify(style.Center),
+								style.Dynamic(func() style.Attr {
+									_ = sig.settingsRev.Get()
+									selIdx := atmosphereIntensityLevelIndex(a.atmosphereConfig().ClampedIntensity())
+									selected := i == selIdx
+									bg := style.Transparent
+									border := pal.text.Alpha(0.12)
+									borderW := float32(0.5)
+									fg := pal.textMuted
+									switch {
+									case selected:
+										bg = pal.accent.Alpha(0.18)
+										border = pal.accent
+										borderW = 1.0
+										fg = pal.text
+									case hov.Get():
+										bg = pal.rowHover
+										border = pal.text.Alpha(0.22)
+										fg = pal.text
+									}
+									return style.Of(style.Background(bg), style.BorderWidth(borderW), style.BorderColor(border), style.TextColor(fg))
+								}),
+							).Label(lbl)
+							b.OnHover(func(in bool) { hov.Set(in) })
+							b.Children(func() {
+								ui.Text(lbl).Style(style.FontSize(12.5), style.FontWeight(func() style.Weight {
+									_ = sig.settingsRev.Get()
+									if i == atmosphereIntensityLevelIndex(a.atmosphereConfig().ClampedIntensity()) {
+										return 600
+									}
+									return 500
+								}), style.SingleLine(true))
+							})
+							b.OnClick(func() {
+								s.AtmosphereIntensity = atmosphereIntensityLevelValues[i]
+								a.commitSettings()
+							})
+						}
+					})
 				})
-				if autoBtn.Clicked() {
-					s.AtmosphereAutoEffect = !s.AtmosphereAutoEffect
-				}
 
-				eggLbl := atmosphereEasterEggLabel(s.Atmosphere)
-				eggBtn := ui.ButtonBase(c.Key("atmo-egg")).Height(30).Padding(0, 13).Gap(6).Radius(8).AlignItems(ui.Center).Label(eggLbl)
-				eggBg := pal.accent.Alpha(0.12)
-				if eggBtn.Pressed() {
-					eggBg = pal.accent.Alpha(0.26)
-				} else if eggBtn.Hovered() {
-					eggBg = pal.accent.Alpha(0.20)
-				}
-				eggFg := pal.accent
-				if pal.dark {
-					eggFg = pal.accent.Mix(ui.RGB(255, 255, 255), 0.30)
-				}
-				eggBtn.Background(eggBg).Border(0.5, pal.accent.Alpha(0.45)).TextColor(eggFg).Children(func() {
-					ui.Icon(c, atmosphereCardIcon(s.Atmosphere)).Size(13, 13).Shrink(0)
-					ui.Text(c, eggLbl).FontSize(12.5).FontWeight(550).SingleLine()
+				ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Background(pal.divider))
+
+				// Row 2: Special Effects (periodic auto-effect toggle + manual trigger button).
+				eggRow := ui.Row().Key("atmo-row-egg").Style(style.Padding(13, 0), style.Gap(12), style.Align(style.Center))
+				eggRow.Children(func() {
+					searchHighlight(eggRow, locales.SetAtmosphereInteractive(), pal, 8, 2)
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+						ui.Text(locales.SetAtmosphereInteractive()).Style(style.FontSize(13.5), style.TextColor(pal.text), style.SingleLine(true))
+						if state.reduce {
+							ui.Text(locales.SetAtmosphereReduceMotion()).Style(style.FontSize(12), style.TextColor(pal.textMuted))
+						}
+					})
+					if state.reduce {
+						ui.Text("0 fps").Style(style.FontSize(12.5), style.TextColor(pal.textFaint), style.NoShrink(true))
+						return
+					}
+					ui.Row().Style(style.Gap(8), style.NoShrink(true), style.Align(style.Center)).Children(func() {
+						autoLbl := atmosphereAutoEffectLabel(atmo)
+						autoHov := ui.NewSignal(false)
+						autoBtn := ui.ButtonBase().Key("atmo-auto-effect").Style(
+							style.Height(30), style.Padding(0, 13), style.Radius(8), style.Align(style.Center), style.Justify(style.Center),
+							style.Dynamic(func() style.Attr {
+								_ = sig.settingsRev.Get()
+								autoBg := style.Transparent
+								autoBorder := pal.text.Alpha(0.12)
+								autoBorderW := float32(0.5)
+								autoFg := pal.textMuted
+								switch {
+								case s.AtmosphereAutoEffect:
+									autoBg = pal.accent.Alpha(0.18)
+									autoBorder = pal.accent
+									autoBorderW = 1.0
+									autoFg = pal.text
+								case autoHov.Get():
+									autoBg = pal.rowHover
+									autoBorder = pal.text.Alpha(0.22)
+									autoFg = pal.text
+								}
+								return style.Of(style.Background(autoBg), style.BorderWidth(autoBorderW), style.BorderColor(autoBorder), style.TextColor(autoFg))
+							}),
+						).Label(autoLbl)
+						autoBtn.OnHover(func(in bool) { autoHov.Set(in) })
+						autoBtn.Children(func() {
+							ui.Text(autoLbl).Style(style.FontSize(12.5), style.FontWeight(func() style.Weight {
+								_ = sig.settingsRev.Get()
+								if s.AtmosphereAutoEffect {
+									return 600
+								}
+								return 500
+							}), style.SingleLine(true))
+						})
+						autoBtn.OnClick(func() {
+							s.AtmosphereAutoEffect = !s.AtmosphereAutoEffect
+							a.commitSettings()
+						})
+
+						eggLbl := atmosphereEasterEggLabel(atmo)
+						eggFg := pal.accent
+						if pal.dark {
+							eggFg = pal.accent.Mix(style.RGB(255, 255, 255), 0.30)
+						}
+						eggBtn := ui.ButtonBase().Key("atmo-egg").Style(
+							style.Height(30), style.Padding(0, 13), style.Gap(6), style.Radius(8), style.Align(style.Center),
+							style.Background(pal.accent.Alpha(0.12)),
+							style.BorderWidth(0.5), style.BorderColor(pal.accent.Alpha(0.45)),
+							style.TextColor(eggFg),
+							style.Hover(style.Background(pal.accent.Alpha(0.20))),
+							style.Pressed(style.Background(pal.accent.Alpha(0.26))),
+						).Label(eggLbl)
+						eggBtn.Children(func() {
+							ui.Icon(atmosphereCardIcon(atmo)).Style(style.Width(13), style.Height(13), style.NoShrink(true))
+							ui.Text(eggLbl).Style(style.FontSize(12.5), style.FontWeight(550), style.SingleLine(true))
+						})
+						eggBtn.OnClick(func() {
+							a.triggerAtmosphereEasterEgg()
+						})
+					})
 				})
-				if eggBtn.Clicked() {
-					a.triggerAtmosphereEasterEgg()
-				}
-			})
-		})
 
-		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
+				ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Background(pal.divider))
 
-		// Row 3: Static Eco (0 fps) toggle.
-		staticRow := ui.Row(c.Key("atmo-row-static")).Padding(13, 0, 2, 0).Gap(16).AlignItems(ui.Center)
-		staticRow.Children(func() {
-			searchHighlight(c, staticRow, locales.SetAtmosphereStatic(), pal, 8, 2)
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, locales.SetAtmosphereStatic()).FontSize(13.5).TextColor(pal.text)
-				ui.Text(c, locales.SetAtmosphereStaticDetail()).FontSize(12).TextColor(pal.textMuted).LineHeight(1.35)
+				// Row 3: Static Eco (0 fps) toggle.
+				staticRow := ui.Row().Key("atmo-row-static").Style(style.Padding(13, 0, 2, 0), style.Gap(16), style.Align(style.Center))
+				staticRow.Children(func() {
+					searchHighlight(staticRow, locales.SetAtmosphereStatic(), pal, 8, 2)
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+						ui.Text(locales.SetAtmosphereStatic()).Style(style.FontSize(13.5), style.TextColor(pal.text))
+						ui.Text(locales.SetAtmosphereStaticDetail()).Style(style.FontSize(12), style.TextColor(pal.textMuted), style.LineHeight(1.35))
+					})
+					a.settingToggle("atmo-static", &s.AtmosphereStatic, pal)
+				})
 			})
-			toggle(c.Key("atmo-static"), &s.AtmosphereStatic, pal)
 		})
 	})
 }
 
-func (a *App) atmospherePresetCard(c *ui.Context, pal *palette, id string) {
-	selected := a.set.Atmosphere == id
+func (a *App) atmospherePresetCard(pal *palette, id string) {
+	sig := a.signals()
+	selected := func() bool {
+		_ = sig.settingsRev.Get()
+		return a.set.Atmosphere == id
+	}
 	title := atmospherePresetName(id)
 	desc := atmospherePresetDesc(id)
 	grad, iconCol := atmosphereCardStyle(id, pal.dark)
+	hovered := ui.NewSignal(false)
 
-	card := ui.ButtonBase(c.Key("atmo-card-"+id)).Column().AlignItems(ui.Stretch).Grow(1).Basis(0).MinWidth(0).
-		Radius(12).Padding(13, 15).Gap(5).Clip().Label(title)
-	borderCol := pal.text.Alpha(0.08)
-	borderW := float32(0.5)
-	if selected {
-		borderCol = pal.accent
-		borderW = 1.0
-	} else if card.Hovered() {
-		borderCol = pal.text.Alpha(0.20)
-	}
-	card.LinearGradient(grad).Border(borderW, borderCol).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Height(20).Children(func() {
-			ui.Icon(c, atmosphereCardIcon(id)).Size(16, 16).TextColor(iconCol).Shrink(0)
-			ui.Spacer(c)
-			if selected {
+	card := ui.ButtonBase().Key("atmo-card-"+id).Style(
+		style.Direction(style.Vertical), style.Align(style.Stretch), style.Grow(1), style.Basis(0), style.MinWidth(0),
+		style.Radius(12), style.Padding(13, 15), style.Gap(5), style.Overflow(style.Clip),
+		ui.GradientFill(grad),
+		style.Dynamic(func() style.Attr {
+			borderCol := pal.text.Alpha(0.08)
+			borderW := float32(0.5)
+			if selected() {
+				borderCol = pal.accent
+				borderW = 1.0
+			} else if hovered.Get() {
+				borderCol = pal.text.Alpha(0.20)
+			}
+			return style.Of(style.BorderWidth(borderW), style.BorderColor(borderCol))
+		}),
+	).Label(title)
+	card.OnHover(func(in bool) { hovered.Set(in) })
+	card.Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Height(20)).Children(func() {
+			ui.Icon(atmosphereCardIcon(id)).Style(style.Width(16), style.Height(16), style.TextColor(iconCol), style.NoShrink(true))
+			ui.Spacer()
+			ui.Show(selected, func() {
 				badgeFg := pal.accent
 				if pal.dark {
-					badgeFg = pal.accent.Mix(ui.RGB(255, 255, 255), 0.35)
+					badgeFg = pal.accent.Mix(style.RGB(255, 255, 255), 0.35)
 				}
-				ui.Row(c.Key("atmo-enabled-"+id)).Padding(2, 9).Radius(10).AlignItems(ui.Center).
-					Background(pal.accent.Alpha(0.22)).Children(func() {
-					ui.Text(c, locales.AtmoEnabledBadge()).FontSize(11).FontWeight(600).TextColor(badgeFg).SingleLine()
+				ui.Row().Key("atmo-enabled-"+id).Style(style.Padding(2, 9), style.Radius(10), style.Align(style.Center), style.Background(pal.accent.Alpha(0.22))).Children(func() {
+					ui.Text(locales.AtmoEnabledBadge()).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(badgeFg), style.SingleLine(true))
 				})
-			}
+			})
 		})
-		ui.Text(c, title).FontSize(14).FontWeight(650).TextColor(pal.text).SingleLine()
-		ui.Text(c, desc).FontSize(11.5).TextColor(pal.textMuted).SingleLine()
+		ui.Text(title).Style(style.FontSize(14), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true))
+		ui.Text(desc).Style(style.FontSize(11.5), style.TextColor(pal.textMuted), style.SingleLine(true))
 	})
-	if card.Clicked() {
+	card.OnClick(func() {
 		a.set.Atmosphere = id
-	}
+		a.commitSettings()
+	})
 }
 
 // backgroundTile previews one of kero's themes as windows of an
 // appearance show it, choosing it for them on a click: a card of its
 // colors on its wash, with text, a prompt, the cursor and the programs'
 // colors.
-func (a *App) backgroundTile(c *ui.Context, pal *palette, id, name string, dark bool) {
+func (a *App) backgroundTile(pal *palette, id, name string, dark bool) {
+	sig := a.signals()
 	slot, key, windows := &a.set.LightTheme, "bg-light-", locales.SetLightWindows()
 	if dark {
 		slot, key, windows = &a.set.DarkTheme, "bg-dark-", locales.SetDarkWindows()
 	}
-	sel := keroID(*slot) == id
-	tile := ui.ButtonBase(c.Key(key + id)).Column().Width(124).Gap(8).AlignItems(ui.Stretch).Label(name + ", " + windows)
-	if tile.Clicked() {
-		*slot = keroName(id)
+	sel := func() bool {
+		_ = sig.settingsRev.Get()
+		return keroID(*slot) == id
 	}
+	tile := ui.ButtonBase().Key(key+id).Style(style.Direction(style.Vertical), style.Width(124), style.Gap(8), style.Align(style.Stretch)).Label(name + ", " + windows)
+	tile.OnClick(func() {
+		*slot = keroName(id)
+		a.commitSettings()
+	})
 	tile.Children(func() {
 		l := keroLook(id, dark)
 		th := l.term
-		ui.Box(c).Children(func() {
-			sw := raised(ui.Box(c).Size(124, 80).Radius(12), pal).Clip()
-			sw.LinearGradient(l.base)
+		ui.Box().Children(func() {
+			sw := raised(ui.Box().Style(style.Width(124), style.Height(80), style.Radius(12), ui.GradientFill(l.base)), pal).Style(style.Overflow(style.Clip))
 			sw.Children(func() {
-				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).LinearGradient(l.glow)
-				ui.Column(c).Absolute().Top(8).Left(8).Right(8).Bottom(8).Radius(8).Background(th.Background).
-					Padding(8, 9).Justify(ui.SpaceBetween).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
-						ui.Text(c, "Aa").FontSize(17).TextColor(th.Foreground).Grow(1)
-						ui.Box(c).Radius(4).Padding(1, 4).Background(th.Selection).Children(func() {
-							ui.Text(c, "~/").Font(a.termFamily()).FontSize(10).TextColor(th.Foreground)
+				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), ui.GradientFill(l.glow))
+				ui.Column().Style(style.Position(style.Absolute), style.Top(8), style.Left(8), style.Right(8), style.Bottom(8), style.Radius(8), style.Background(th.Background), style.Padding(8, 9), style.Justify(style.SpaceBetween)).Children(func() {
+					ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
+						ui.Text("Aa").Style(style.FontSize(17), style.TextColor(th.Foreground), style.Grow(1))
+						ui.Box().Style(style.Radius(4), style.Padding(1, 4), style.Background(th.Selection)).Children(func() {
+							ui.Text("~/").Style(style.Font(func() string {
+								_ = sig.settingsRev.Get()
+								return a.termFamily()
+							}), style.FontSize(10), style.TextColor(th.Foreground))
 						})
-						ui.Box(c).Size(6, 13).Radius(1.5).Background(th.Cursor)
+						ui.Box().Style(style.Width(6), style.Height(13), style.Radius(1.5), style.Background(th.Cursor))
 					})
-					ui.Row(c).Gap(3).Children(func() {
+					ui.Row().Style(style.Gap(3)).Children(func() {
 						for i := range 8 {
-							ui.Box(c).Size(8, 8).Radius(4).Background(th.Palette[i])
+							ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(th.Palette[i]))
 						}
 					})
 				})
 			})
-			if sel {
+			ui.Show(sel, func() {
 				// The ring, a gap off the tile and around it, so that
 				// nothing in the tile moves for it.
-				ui.Box(c).Absolute().Top(-5).Left(-5).Right(-5).Bottom(-5).Radius(17).Border(2, l.pal.accent)
-			}
+				ui.Box().Style(style.Position(style.Absolute), style.Top(-5), style.Left(-5), style.Right(-5), style.Bottom(-5), style.Radius(17), style.BorderWidth(2), style.BorderColor(l.pal.accent))
+			})
 		})
-		lbl := ui.Text(c, name).FontSize(12.5).TextColor(pal.textMuted).TextAlign(ui.Center)
-		if sel {
-			lbl.TextColor(pal.text).FontWeight(600)
-		}
+		ui.Text(name).Style(
+			style.FontSize(12.5), style.TextAlign(style.Center),
+			style.TextColor(func() style.Color {
+				if sel() {
+					return pal.text
+				}
+				return pal.textMuted
+			}),
+			style.FontWeight(func() style.Weight {
+				if sel() {
+					return 600
+				}
+				return 400
+			}),
+		)
 	})
 }
 
@@ -1150,11 +1437,12 @@ var otherFonts = sync.OnceValue(func() []string {
 	return opts
 })
 
-func (a *App) terminalPage(c *ui.Context, pal *palette) {
+func (a *App) terminalPage(pal *palette) {
+	sig := a.signals()
 	s := &a.set
-	a.terminalPreview(c, pal)
-	settingsGroup(c, pal, locales.SetText(), "", func() {
-		settingRow(c, pal, locales.SetFont(), locales.SetFontDetail(), func() {
+	a.terminalPreview(pal)
+	settingsGroup(pal, locales.SetText(), "", func() {
+		settingRow(pal, locales.SetFont(), locales.SetFontDetail(), func() {
 			// The picker's names for the settings' values: "" is kero's
 			// font, "monospace" the system's.
 			family := s.FontFamily
@@ -1168,7 +1456,7 @@ func (a *App) terminalPage(c *ui.Context, pal *palette) {
 			if !slices.Contains(opts, family) {
 				opts = append([]string{family}, opts...)
 			}
-			a.searchPopup(c, "font", family, opts, 240, locales.SetUseFont, pal, func(v string) {
+			a.searchPopup("font", family, opts, 240, locales.SetUseFont, pal, func(v string) {
 				switch v {
 				case "JetBrains Mono Nerd Font":
 					v = ""
@@ -1176,25 +1464,38 @@ func (a *App) terminalPage(c *ui.Context, pal *palette) {
 					v = "monospace"
 				}
 				a.set.FontFamily = v
+				a.commitSettings()
 			})
 		})
-		settingRow(c, pal, locales.SetSize(), locales.SetSizeDetail(a.keys("text.bigger"), a.keys("text.smaller")), func() {
+		settingRow(pal, locales.SetSize(), locales.SetSizeDetail(a.keys("text.bigger"), a.keys("text.smaller")), func() {
 			sizes := []float32{10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28}
 			if !slices.Contains(sizes, s.FontSize) {
 				sizes = append(sizes, s.FontSize)
 				slices.Sort(sizes)
 			}
-			popup(c, "size", &s.FontSize, sizes, func(v float32) string { return strconv.FormatFloat(float64(v), 'f', -1, 32) + " pt" }, 90, pal)
+			popup("size", &s.FontSize, sizes, func(v float32) string { return strconv.FormatFloat(float64(v), 'f', -1, 32) + " pt" }, 90, pal).OnChange(func() { a.commitSettings() })
 		})
-		settingRow(c, pal, locales.SetCellWidth(), locales.SetCellWidthDetail(), func() {
+		settingRow(pal, locales.SetCellWidth(), locales.SetCellWidthDetail(), func() {
 			v := float64(s.CellWidth)
-			slider(c, "cw", &v, 0.8, 2, 160, pal).OnChange(func() { a.set.CellWidth = float32(int(v*100+0.5)) / 100 })
-			ui.Textf(c, "%.2f×", s.CellWidth).FontSize(12.5).TextColor(pal.textMuted).Width(40).FontFeatures("tnum")
+			slider("cw", &v, 0.8, 2, 160, pal).OnChange(func() {
+				a.set.CellWidth = float32(int(v*100+0.5)) / 100
+				a.commitSettings()
+			})
+			ui.Text(func() string {
+				_ = sig.settingsRev.Get()
+				return strconv.FormatFloat(float64(a.set.CellWidth), 'f', 2, 32) + "×"
+			}).Style(style.FontSize(12.5), style.TextColor(pal.textMuted), style.Width(40), style.FontFeatures("tnum"))
 		})
-		settingRow(c, pal, locales.SetLineHeight(), "", func() {
+		settingRow(pal, locales.SetLineHeight(), "", func() {
 			v := float64(s.LineHeight)
-			slider(c, "lh", &v, 1, 2, 160, pal).OnChange(func() { a.set.LineHeight = float32(int(v*100+0.5)) / 100 })
-			ui.Textf(c, "%.2f×", s.LineHeight).FontSize(12.5).TextColor(pal.textMuted).Width(40).FontFeatures("tnum")
+			slider("lh", &v, 1, 2, 160, pal).OnChange(func() {
+				a.set.LineHeight = float32(int(v*100+0.5)) / 100
+				a.commitSettings()
+			})
+			ui.Text(func() string {
+				_ = sig.settingsRev.Get()
+				return strconv.FormatFloat(float64(a.set.LineHeight), 'f', 2, 32) + "×"
+			}).Style(style.FontSize(12.5), style.TextColor(pal.textMuted), style.Width(40), style.FontFeatures("tnum"))
 		})
 		weights := []int{300, 400, 500, 600}
 		if !slices.Contains(weights, s.FontWeight) {
@@ -1207,112 +1508,162 @@ func (a *App) terminalPage(c *ui.Context, pal *palette) {
 			300: locales.SetWeightLight(), 400: locales.SetWeightRegular(),
 			500: locales.SetWeightMedium(), 600: locales.SetWeightSemibold(),
 		}
-		settingRow(c, pal, locales.SetWeight(), "", func() {
-			popup(c, "weight", &s.FontWeight, weights, func(w int) string {
+		settingRow(pal, locales.SetWeight(), "", func() {
+			popup("weight", &s.FontWeight, weights, func(w int) string {
 				if name, ok := weightNames[w]; ok {
 					return name
 				}
 				return strconv.Itoa(w)
-			}, 140, pal)
+			}, 140, pal).OnChange(func() { a.commitSettings() })
 		})
-		settingRow(c, pal, locales.SetLigatures(), locales.SetLigaturesDetail(), func() {
-			toggle(c.Key("liga"), &s.Ligatures, pal)
+		settingRow(pal, locales.SetLigatures(), locales.SetLigaturesDetail(), func() {
+			a.settingToggle("ligatures", &s.Ligatures, pal)
 		})
-		settingRow(c, pal, locales.SetFontFeatures(), locales.SetFontFeaturesDetail(), func() {
-			a.fontFeaturesField(c, pal)
+		settingRow(pal, locales.SetFontFeatures(), locales.SetFontFeaturesDetail(), func() {
+			a.fontFeaturesField(pal)
 		})
-		settingRow(c, pal, locales.SetThicken(), locales.SetThickenDetail(), func() {
-			toggle(c.Key("thicken"), &s.Thicken, pal)
-		})
-	})
-	settingsGroup(c, pal, "", "", func() {
-		settingRow(c, pal, locales.SetDimUnfocused(), locales.SetDimUnfocusedDetail(), func() {
-			toggle(c.Key("dim-unfocused"), &s.DimUnfocused, pal)
+		settingRow(pal, locales.SetThicken(), locales.SetThickenDetail(), func() {
+			a.settingToggle("thicken", &s.Thicken, pal)
 		})
 	})
-	settingsGroup(c, pal, locales.SetCursor(), "", func() {
-		settingRow(c, pal, locales.SetShape(), locales.SetShapeDetail(), func() {
-			segmented(c, "cursor", &s.Cursor, []string{"block", "bar", "underline"}, []string{locales.SetCursorBlock(), locales.SetCursorBar(), locales.SetCursorUnderline()})
+	settingsGroup(pal, "", "", func() {
+		settingRow(pal, locales.SetDimUnfocused(), locales.SetDimUnfocusedDetail(), func() {
+			a.settingToggle("dim-unfocused", &s.DimUnfocused, pal)
 		})
-		settingRow(c, pal, locales.SetBlink(), "", func() { toggle(c.Key("blink"), &s.CursorBlink, pal) })
 	})
-	settingsGroup(c, pal, locales.SetInput(), "", func() {
-		settingRow(c, pal, locales.SetOptionMeta(), locales.SetOptionMetaDetail(), func() {
-			toggle(c.Key("optalt"), &s.OptionAsAlt, pal)
+	settingsGroup(pal, locales.SetCursor(), "", func() {
+		settingRow(pal, locales.SetShape(), locales.SetShapeDetail(), func() {
+			segmented("cursor", &s.Cursor, []string{"block", "bar", "underline"}, []string{locales.SetCursorBlock(), locales.SetCursorBar(), locales.SetCursorUnderline()}).OnChange(func() { a.commitSettings() })
 		})
-		settingRow(c, pal, locales.SetCopyOnSelect(), locales.SetCopyOnSelectDetail(), func() {
-			toggle(c.Key("cos"), &s.CopyOnSelect, pal)
+		settingRow(pal, locales.SetBlink(), "", func() {
+			a.settingToggle("cursor-blink", &s.CursorBlink, pal)
 		})
-		settingRow(c, pal, locales.SetRightClick(), "", func() {
-			popup(c, "rc", &s.RightClick, []string{"menu", "paste", "copyOrPaste"}, func(id string) string {
+	})
+	settingsGroup(pal, locales.SetInput(), "", func() {
+		settingRow(pal, locales.SetOptionMeta(), locales.SetOptionMetaDetail(), func() {
+			a.settingToggle("option-as-alt", &s.OptionAsAlt, pal)
+		})
+		settingRow(pal, locales.SetCopyOnSelect(), locales.SetCopyOnSelectDetail(), func() {
+			a.settingToggle("copy-on-select", &s.CopyOnSelect, pal)
+		})
+		settingRow(pal, locales.SetRightClick(), "", func() {
+			popup("rc", &s.RightClick, []string{"menu", "paste", "copyOrPaste"}, func(id string) string {
 				return map[string]string{"menu": locales.SetRightClickMenu(), "paste": locales.SetRightClickPaste(), "copyOrPaste": locales.SetRightClickCopyOrPaste()}[id]
-			}, 170, pal)
+			}, 170, pal).OnChange(func() { a.commitSettings() })
 		})
-		settingRow(c, pal, locales.SetClipboardRead(), locales.SetClipboardReadDetail(), func() {
-			segmented(c, "clip", &s.Clipboard, []string{"ask", "allow", "deny"}, []string{locales.SetAsk(), locales.SetAllow(), locales.SetDeny()})
+		settingRow(pal, locales.SetClipboardRead(), locales.SetClipboardReadDetail(), func() {
+			segmented("clip", &s.Clipboard, []string{"ask", "allow", "deny"}, []string{locales.SetAsk(), locales.SetAllow(), locales.SetDeny()}).OnChange(func() { a.commitSettings() })
 		})
 	})
 	// mouse-scroll-multiplier's discrete: and precision:.
-	settingsGroup(c, pal, locales.SetScrolling(), "", func() {
-		settingRow(c, pal, locales.SetWheelScroll(), locales.SetWheelScrollDetail(), func() {
+	settingsGroup(pal, locales.SetScrolling(), "", func() {
+		settingRow(pal, locales.SetWheelScroll(), locales.SetWheelScrollDetail(), func() {
 			rows := []float32{1, 2, 3, 4, 5, 6, 8, 10}
 			if !slices.Contains(rows, s.ScrollDiscrete) {
 				rows = append(rows, s.ScrollDiscrete)
 				slices.Sort(rows)
 			}
-			popup(c, "wheel", &s.ScrollDiscrete, rows, func(n float32) string {
+			popup("wheel", &s.ScrollDiscrete, rows, func(n float32) string {
 				if n == float32(int(n)) {
 					return locales.SetScrollRows(int(n))
 				}
 				return strconv.FormatFloat(float64(n), 'f', -1, 32)
-			}, 110, pal)
+			}, 110, pal).OnChange(func() { a.commitSettings() })
 		})
-		settingRow(c, pal, locales.SetTrackpadScroll(), locales.SetTrackpadScrollDetail(), func() {
+		settingRow(pal, locales.SetTrackpadScroll(), locales.SetTrackpadScrollDetail(), func() {
 			v := float64(s.ScrollPrecision)
-			slider(c, "trackpad", &v, 0.25, 3, 160, pal).OnChange(func() { a.set.ScrollPrecision = float32(int(v*20+0.5)) / 20 })
-			ui.Textf(c, "%.2f×", s.ScrollPrecision).FontSize(12.5).TextColor(pal.textMuted).Width(40).FontFeatures("tnum")
+			slider("trackpad", &v, 0.25, 3, 160, pal).OnChange(func() {
+				a.set.ScrollPrecision = float32(int(v*20+0.5)) / 20
+				a.commitSettings()
+			})
+			ui.Text(func() string {
+				_ = sig.settingsRev.Get()
+				return strconv.FormatFloat(float64(a.set.ScrollPrecision), 'f', 2, 32) + "×"
+			}).Style(style.FontSize(12.5), style.TextColor(pal.textMuted), style.Width(40), style.FontFeatures("tnum"))
 		})
 	})
 }
 
 // terminalPreview uses the terminals' renderer for the font, cell geometry,
 // and colors of the window's appearance.
-func (a *App) terminalPreview(c *ui.Context, pal *palette) {
-	light, dark := a.termThemes()
-	th := light
-	if pal.dark {
-		th = dark
+func (a *App) terminalPreview(pal *palette) {
+	sig := a.signals()
+	curLook := func() (terminal.Font, *terminal.Theme) {
+		light, dark := a.termThemes()
+		th := light
+		if pal.dark {
+			th = dark
+		}
+		return a.termFont(), th
 	}
-	font := a.termFont()
+	font0, th0 := curLook()
 	if a.ss.preview == nil && a.ss.previewError == nil {
-		a.makePreview(c, font, th)
+		a.makePreview(font0, th0)
 	}
-	if a.ss.preview != nil {
-		if !reflect.DeepEqual(font, a.ss.previewFont) {
-			a.ss.preview.SetFont(font)
-			a.ss.previewFont = font
+	ui.Effect(func() {
+		_ = sig.settingsRev.Get()
+		_ = sig.themeRev.Get()
+		font, th := curLook()
+		if a.ss.preview == nil && a.ss.previewError == nil {
+			a.makePreview(font, th)
 		}
-		if *th != a.ss.previewTheme {
-			a.ss.preview.SetTheme(th, th)
-			a.ss.previewTheme = *th
+		if a.ss.preview != nil {
+			if !reflect.DeepEqual(font, a.ss.previewFont) {
+				a.ss.preview.SetFont(font)
+				a.ss.previewFont = font
+			}
+			if *th != a.ss.previewTheme {
+				a.ss.preview.SetTheme(th, th)
+				a.ss.previewTheme = *th
+			}
 		}
-	}
-	box := raised(ui.Column(c).Radius(12).Padding(16, 18).Gap(0).Background(th.Background), pal)
+	})
+	box := raised(ui.Column().Style(
+		style.Radius(12), style.Padding(16, 18), style.Gap(0),
+		style.Background(func() style.Color {
+			_ = sig.settingsRev.Get()
+			_ = sig.themeRev.Get()
+			_, th := curLook()
+			return th.Background
+		}),
+	), pal)
 	box.Children(func() {
-		metrics := (ui.Font{Family: font.Family, Size: font.Size, Weight: font.Weight, Thicken: font.Thicken}).Metrics()
-		rowHeight := float32(math.Ceil(float64((metrics.Ascent + metrics.Descent + metrics.LineGap) * font.LineHeight)))
-		switch {
-		case a.ss.previewError != nil:
-			ui.Text(c, a.ss.previewError.Error()).TextColor(pal.textMuted)
-		case a.ss.preview != nil:
-			terminal.View(c.Key("terminal-preview"), a.ss.preview).Height(3 * rowHeight).Shrink(0).IgnoreInput(true).
-				Role(ui.RoleText).Label(a.ss.previewText)
-		default: // libghostty-vt is loading
-			ui.Box(c).Height(3 * rowHeight).Shrink(0)
+		rowHeight := func() float32 {
+			_ = sig.settingsRev.Get()
+			font, _ := curLook()
+			metrics := (ui.Font{Family: font.Family, Size: font.Size, Weight: font.Weight, Thicken: font.Thicken}).Metrics()
+			return float32(math.Ceil(float64((metrics.Ascent + metrics.Descent + metrics.LineGap) * font.LineHeight)))
 		}
-		ui.Row(c).Gap(4).Margin(10, 0, 0, 0).Children(func() {
+		ui.DynamicOn(func() string {
+			_ = sig.settingsRev.Get()
+			switch {
+			case a.ss.previewError != nil:
+				return "err|" + a.ss.previewError.Error()
+			case a.ss.preview != nil:
+				return "ready"
+			default:
+				return "loading"
+			}
+		}, func(mode string) {
+			switch {
+			case strings.HasPrefix(mode, "err|"):
+				ui.Text(a.ss.previewError.Error()).Style(style.TextColor(pal.textMuted))
+			case mode == "ready":
+				terminal.View(a.ss.preview).Key("terminal-preview").Style(style.Height(func() float32 { return 3 * rowHeight() }), style.NoShrink(true)).IgnoreInput(true).
+					Role(ui.RoleText).Label(a.ss.previewText)
+			default: // libghostty-vt is loading
+				ui.Box().Style(style.Height(func() float32 { return 3 * rowHeight() }), style.NoShrink(true))
+			}
+		})
+		ui.Row().Style(style.Gap(4), style.Margin(10, 0, 0, 0)).Children(func() {
 			for i := range 16 {
-				ui.Box(c).Size(16, 10).Radius(3).Background(th.Palette[i])
+				idx := i
+				ui.Box().Style(style.Width(16), style.Height(10), style.Radius(3), style.Background(func() style.Color {
+					_ = sig.settingsRev.Get()
+					_ = sig.themeRev.Get()
+					_, th := curLook()
+					return th.Palette[idx]
+				}))
 			}
 		})
 	})
@@ -1321,14 +1672,14 @@ func (a *App) terminalPreview(c *ui.Context, pal *palette) {
 // makePreview makes the Terminal page's sample terminal once terminal.Load
 // returns, which it waits for off the main thread: a development build
 // downloads libghostty-vt the first time.
-func (a *App) makePreview(c *ui.Context, font terminal.Font, th *terminal.Theme) {
+func (a *App) makePreview(font terminal.Font, th *terminal.Theme) {
+	c := ui.Current()
 	if a.ss.previewLoad == nil {
 		loaded := make(chan error, 1)
 		a.ss.previewLoad = loaded
-		services := c.Services()
 		go func() {
 			loaded <- terminal.Load()
-			services.Invalidate()
+			c.Post(func() { bumpSig(a.signals().settingsRev) })
 		}()
 	}
 	var err error
@@ -1389,265 +1740,337 @@ func (p *previewConn) Resize(cols, rows int) error { return nil }
 // fontFeaturesField edits font-feature as a comma-separated list. What
 // it can read applies as it is submitted or loses the focus; a tag it
 // can't is left in the field, marked, for the user to fix.
-func (a *App) fontFeaturesField(c *ui.Context, pal *palette) {
+func (a *App) fontFeaturesField(pal *palette) {
 	if !a.ss.featuresEditing {
 		a.ss.featuresDraft = strings.Join(a.set.FontFeatures, ", ")
 	}
-	in := textField(c, "features", &a.ss.featuresDraft, "ss01, cv05=2, -calt", 200, pal).Font("monospace")
-	a.ss.featuresEditing = in.Focused()
-	_, err := settings.ParseFontFeatures(a.ss.featuresDraft)
-	if err != nil {
-		in.TextColor(pal.danger)
-	}
+	_, err0 := settings.ParseFontFeatures(a.ss.featuresDraft)
+	invalid := ui.NewSignal(err0 != nil)
+	in := textField("features", &a.ss.featuresDraft, "ss01, cv05=2, -calt", 200, pal)
 	keep := func() {
-		if fs, err := settings.ParseFontFeatures(a.ss.featuresDraft); err == nil && !slices.Equal(fs, a.set.FontFeatures) {
-			a.set.FontFeatures = fs
+		if fs, err := settings.ParseFontFeatures(a.ss.featuresDraft); err == nil {
+			invalid.Set(false)
+			if !slices.Equal(fs, a.set.FontFeatures) {
+				a.set.FontFeatures = fs
+				a.commitSettings()
+			}
+		} else {
+			invalid.Set(true)
 		}
 	}
 	in.OnSubmit(keep)
-	if !a.ss.featuresEditing {
-		keep()
-	}
+	in.OnChange(func() {
+		_, err := settings.ParseFontFeatures(a.ss.featuresDraft)
+		invalid.Set(err != nil)
+	})
+	in.OnFocus(func(focused bool) {
+		a.ss.featuresEditing = focused
+		if !focused {
+			keep()
+		}
+	})
+	in.Style(style.Font("monospace"), style.TextColor(func() style.Color {
+		if invalid.Get() {
+			return pal.danger
+		}
+		return pal.text
+	}))
 }
 
-func (a *App) shellPage(c *ui.Context, pal *palette) {
+func (a *App) shellPage(pal *palette) {
+	sig := a.signals()
 	s := &a.set
 	login := shell.Login()
 	note := locales.SetShellGroupDetail()
 	if len(a.hosts) > 1 {
 		note += " " + locales.SetShellThisComputer()
 	}
-	settingsGroup(c, pal, locales.SetShellGroup(), note, func() {
-		settingRow(c, pal, locales.SetShell(), locales.SetShellDetail(proto.ShortDir(login)), func() {
+	settingsGroup(pal, locales.SetShellGroup(), note, func() {
+		settingRow(pal, locales.SetShell(), locales.SetShellDetail(proto.ShortDir(login)), func() {
 			if !a.ss.shellEditing {
 				a.ss.shellDraft = s.Shell
 			}
-			in := textField(c, "shell", &a.ss.shellDraft, proto.ShortDir(login), 220, pal)
-			a.ss.shellEditing = in.Focused()
-			// Kept as it is submitted, or as the field loses the focus.
-			in.OnSubmit(func() { a.set.Shell = strings.TrimSpace(a.ss.shellDraft) })
-			if !a.ss.shellEditing && strings.TrimSpace(a.ss.shellDraft) != s.Shell {
-				a.set.Shell = strings.TrimSpace(a.ss.shellDraft)
+			in := textField("shell", &a.ss.shellDraft, proto.ShortDir(login), 220, pal)
+			commit := func() {
+				if v := strings.TrimSpace(a.ss.shellDraft); v != a.set.Shell {
+					a.set.Shell = v
+					a.commitSettings()
+				}
 			}
+			// Kept as it is submitted, or as the field loses the focus.
+			in.OnSubmit(commit)
+			in.OnFocus(func(focused bool) {
+				a.ss.shellEditing = focused
+				if !focused {
+					commit()
+				}
+			})
 		})
-		settingRow(c, pal, locales.SetScrollback(), locales.SetScrollbackDetail(), func() {
+		settingRow(pal, locales.SetScrollback(), locales.SetScrollbackDetail(), func() {
 			sizes := []int{0, 1, 4, 16, 64}
 			if !slices.Contains(sizes, s.Scrollback) {
 				sizes = append(sizes, s.Scrollback)
 			}
-			popup(c, "sb", &s.Scrollback, sizes, func(mb int) string {
+			popup("sb", &s.Scrollback, sizes, func(mb int) string {
 				if mb == 0 {
 					return locales.CommonNone()
 				}
 				return strconv.Itoa(mb) + " MB"
-			}, 130, pal)
+			}, 130, pal).OnChange(func() { a.commitSettings() })
 		})
-		settingRow(c, pal, locales.SetImageLimit(), locales.SetImageLimitDetail(), func() {
+		settingRow(pal, locales.SetImageLimit(), locales.SetImageLimitDetail(), func() {
 			sizes := []int{0, 64, 256, 1024}
 			if !slices.Contains(sizes, s.ImageLimit) {
 				sizes = append(sizes, s.ImageLimit)
 			}
-			popup(c, "il", &s.ImageLimit, sizes, func(mb int) string {
+			popup("il", &s.ImageLimit, sizes, func(mb int) string {
 				if mb == 0 {
 					return locales.CommonUnlimited()
 				}
 				return strconv.Itoa(mb) + " MB"
-			}, 130, pal)
+			}, 130, pal).OnChange(func() { a.commitSettings() })
 		})
 	})
-	settingsGroup(c, pal, locales.SetEnvironment(), locales.SetEnvironmentDetail(), func() {
-		for i, kv := range s.Env {
-			k, v, _ := strings.Cut(kv, "=")
-			ui.Row(c.Key("env"+strconv.Itoa(i))).Padding(8, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, k).Font("monospace").FontSize(12.5).FontWeight(600).TextColor(pal.text)
-				ui.Text(c, v).Font("monospace").FontSize(12.5).TextColor(pal.textMuted).Grow(1).SingleLine().Ellipsis("…").MinWidth(0)
-				idx := i
-				iconButton(c, "rm", closeIcon, locales.CommonRemove(), pal, func() {
-					a.set.Env = slices.Delete(slices.Clone(a.set.Env), idx, idx+1)
-				})
-			})
-		}
-		ui.Row(c).Padding(8, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-			addEnv := func() {
-				if kv := strings.TrimSpace(a.ss.envDraft); strings.Contains(kv, "=") {
-					a.set.Env = append(slices.Clone(a.set.Env), kv)
-					a.ss.envDraft = ""
+	settingsGroup(pal, locales.SetEnvironment(), locales.SetEnvironmentDetail(), func() {
+		ui.DynamicOn(func() string {
+			_ = sig.settingsRev.Get()
+			return strings.Join(s.Env, "\x00")
+		}, func(string) {
+			ui.Column().Children(func() {
+				for i, kv := range s.Env {
+					k, v, _ := strings.Cut(kv, "=")
+					ui.Row().Key("env"+strconv.Itoa(i)).Style(style.Padding(8, 0), style.Gap(10), style.Align(style.Center)).Children(func() {
+						ui.Text(k).Style(style.Font("monospace"), style.FontSize(12.5), style.FontWeight(600), style.TextColor(pal.text))
+						ui.Text(v).Style(style.Font("monospace"), style.FontSize(12.5), style.TextColor(pal.textMuted), style.Grow(1), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+						idx := i
+						iconButton("rm", closeIcon, locales.CommonRemove(), pal, func() {
+							a.set.Env = slices.Delete(slices.Clone(a.set.Env), idx, idx+1)
+							a.commitSettings()
+						})
+					})
 				}
-			}
-			textField(c, "env-new", &a.ss.envDraft, "NAME=value", 0, pal).Font("monospace").OnSubmit(addEnv)
-			if fieldButton(c, "env-add", locales.CommonAdd(), false, pal) {
-				addEnv()
-			}
+			})
+		})
+		ui.DynamicOn(func() int {
+			_ = sig.settingsRev.Get()
+			return len(s.Env)
+		}, func(int) {
+			ui.Row().Style(style.Padding(8, 0), style.Gap(8), style.Align(style.Center)).Children(func() {
+				addEnv := func() {
+					if kv := strings.TrimSpace(a.ss.envDraft); strings.Contains(kv, "=") {
+						a.set.Env = append(slices.Clone(a.set.Env), kv)
+						a.ss.envDraft = ""
+						a.commitSettings()
+					}
+				}
+				envIn := textField("env-new", &a.ss.envDraft, "NAME=value", 0, pal)
+				envIn.OnSubmit(addEnv)
+				envIn.Style(style.Font("monospace"))
+				fieldButton("env-add", locales.CommonAdd(), false, pal, addEnv)
+			})
 		})
 	})
 }
 
-func (a *App) notificationsPage(c *ui.Context, pal *palette) {
+func (a *App) notificationsPage(pal *palette) {
+	sig := a.signals()
 	s := &a.set
 	note := ""
 	if !mygo.NotificationsSupported() {
 		note = locales.SetNotifyUnpackaged()
 	}
-	settingsGroup(c, pal, locales.SetNotifyWhen(), note, func() {
-		settingRow(c, pal, locales.SetNotifyWaiting(), locales.SetNotifyWaitingDetail(), func() {
-			toggle(c.Key("nw"), &s.NotifyWaiting, pal)
+	settingsGroup(pal, locales.SetNotifyWhen(), note, func() {
+		settingRow(pal, locales.SetNotifyWaiting(), locales.SetNotifyWaitingDetail(), func() {
+			a.settingToggle("notify-waiting", &s.NotifyWaiting, pal)
 		})
-		settingRow(c, pal, locales.SetNotifyDone(), locales.SetNotifyDoneDetail(), func() {
-			toggle(c.Key("nd"), &s.NotifyDone, pal)
+		settingRow(pal, locales.SetNotifyDone(), locales.SetNotifyDoneDetail(), func() {
+			a.settingToggle("notify-done", &s.NotifyDone, pal)
 		})
-		settingRow(c, pal, locales.SetNotifyFailed(), locales.SetNotifyFailedDetail(), func() {
-			toggle(c.Key("nf"), &s.NotifyFailed, pal)
+		settingRow(pal, locales.SetNotifyFailed(), locales.SetNotifyFailedDetail(), func() {
+			a.settingToggle("notify-failed", &s.NotifyFailed, pal)
 		})
 	})
-	settingsGroup(c, pal, locales.SetHow(), "", func() {
-		settingRow(c, pal, locales.SetPlaySound(), "", func() { toggle(c.Key("ns"), &s.NotifySound, pal) })
-		settingRow(c, pal, locales.SetDockBadge(), locales.SetDockBadgeDetail(), func() { popup(c, "dock-badge", &s.DockBadge, settings.DockBadgeModes, dockBadgeName, 180, pal) })
-		settingRow(c, pal, locales.SetDockBounce(), locales.SetDockBounceDetail(), func() { toggle(c.Key("nbo"), &s.BounceDock, pal) })
+	settingsGroup(pal, locales.SetHow(), "", func() {
+		settingRow(pal, locales.SetPlaySound(), "", func() {
+			a.settingToggle("notify-sound", &s.NotifySound, pal)
+		})
+		settingRow(pal, locales.SetDockBadge(), locales.SetDockBadgeDetail(), func() {
+			popup("dock-badge", &s.DockBadge, settings.DockBadgeModes, dockBadgeName, 180, pal).OnChange(func() { a.commitSettings() })
+		})
+		settingRow(pal, locales.SetDockBounce(), locales.SetDockBounceDetail(), func() {
+			a.settingToggle("dock-bounce", &s.BounceDock, pal)
+		})
 	})
-	if button(c, "test-notif", locales.SetTestNotification(), "", false, pal) {
+	button("test-notif", locales.SetTestNotification(), "", false, pal, func() {
 		n := mygo.NewNotification(mygo.NotificationOptions{Title: "Xview", Body: locales.SetTestNotificationBody(), Silent: !s.NotifySound})
 		go func() {
 			if err := n.Show(); err != nil {
 				a.update(func() {
 					a.ss.toast = locales.SetNotifyError(err.Error())
-					if a.setWin != nil {
-						a.setWin.Invalidate()
-					}
+					bumpSig(sig.settingsRev)
 				})
 			}
 		}()
-	}
+	})
 }
 
-func (a *App) agentsPage(c *ui.Context, pal *palette) {
+func (a *App) agentsPage(pal *palette) {
+	sig := a.signals()
 	s := &a.set
-	settingsGroup(c, pal, locales.SetRemoteControl(), "", func() {
-		settingRow(c, pal, locales.SetRemoteControlRow(), locales.SetRemoteControlDetail(), func() {
-			toggle(c.Key("remote"), &s.RemoteControl, pal)
+	settingsGroup(pal, locales.SetRemoteControl(), "", func() {
+		settingRow(pal, locales.SetRemoteControlRow(), locales.SetRemoteControlDetail(), func() {
+			a.settingToggle("remote-control", &s.RemoteControl, pal)
 		})
 	})
-	codeBlock(c, pal, "kero do pane.split.down\nkero do session.attention\nkero actions        # what kero do runs")
-	settingsGroup(c, pal, locales.SetCli(), locales.SetCliDetail(), func() {
-		detail := locales.SetCliNotInstalled()
-		if a.ss.cliPath != "" {
-			detail = a.ss.cliPath
-		}
-		settingRow(c, pal, locales.SetCliRow(), detail, func() {
-			label := locales.CommonInstall()
+	codeBlock(pal, "kero do pane.split.down\nkero do session.attention\nkero actions        # what kero do runs")
+	settingsGroup(pal, locales.SetCli(), locales.SetCliDetail(), func() {
+		ui.Dynamic(func() {
+			_ = sig.settingsRev.Get()
+			groupRows = 0
+			detail := locales.SetCliNotInstalled()
 			if a.ss.cliPath != "" {
-				label = locales.CommonReinstall()
+				detail = a.ss.cliPath
 			}
-			if button(c, "cli", label, "", a.ss.cliPath == "", pal) {
-				a.installCLI(true)
+			settingRow(pal, locales.SetCliRow(), detail, func() {
+				label := locales.CommonInstall()
+				if a.ss.cliPath != "" {
+					label = locales.CommonReinstall()
+				}
+				button("cli", label, "", a.ss.cliPath == "", pal, func() {
+					a.installCLI(true)
+					a.refreshAgents()
+					bumpSig(sig.settingsRev)
+				})
+			})
+		})
+	})
+	settingsGroup(pal, locales.SetSkills(), locales.SetSkillsDetail(), func() {
+		ui.Dynamic(func() {
+			_ = sig.settingsRev.Get()
+			groupRows = 0
+			for _, st := range cli.SkillStates() {
+				name := map[string]string{"claude": "Claude Code", "codebuddy": "CodeBuddy Code", "agents": "Codex, OpenCode, Pi, Antigravity"}[st.Agent]
+				detail := map[string]string{"current": locales.SetSkillInstalled(), "outdated": locales.SetSkillOutdated(), "missing": locales.SetSkillMissing(), "unreadable": locales.SetSkillUnreadable()}[st.State] + " · " + proto.ShortDir(st.Dir)
+				settingRow(pal, name, detail, func() {
+					agent := st.Agent
+					if st.State != "missing" {
+						button("rm-"+agent, locales.CommonRemove(), "", false, pal, func() {
+							if err := cli.RemoveSkill(agent); err != nil {
+								a.toastIn(err.Error())
+							}
+							bumpSig(sig.settingsRev)
+						})
+					}
+					if st.State != "current" {
+						label := locales.CommonInstall()
+						if st.State == "outdated" {
+							label = locales.CommonUpdate()
+						}
+						button("in-"+agent, label, "", true, pal, func() {
+							if err := cli.InstallSkill(agent); err != nil {
+								a.toastIn(err.Error())
+							}
+							bumpSig(sig.settingsRev)
+						})
+					}
+				})
 			}
 		})
 	})
-	settingsGroup(c, pal, locales.SetSkills(), locales.SetSkillsDetail(), func() {
-		for _, st := range cli.SkillStates() {
-			name := map[string]string{"claude": "Claude Code", "codebuddy": "CodeBuddy Code", "agents": "Codex, OpenCode, Pi, Antigravity"}[st.Agent]
-			detail := map[string]string{"current": locales.SetSkillInstalled(), "outdated": locales.SetSkillOutdated(), "missing": locales.SetSkillMissing(), "unreadable": locales.SetSkillUnreadable()}[st.State] + " · " + proto.ShortDir(st.Dir)
-			settingRow(c, pal, name, detail, func() {
-				agent := st.Agent
-				if st.State != "missing" && button(c, "rm-"+agent, locales.CommonRemove(), "", false, pal) {
-					if err := cli.RemoveSkill(agent); err != nil {
-						a.toastIn(c, err.Error())
-					}
-				}
-				if st.State != "current" {
-					label := locales.CommonInstall()
-					if st.State == "outdated" {
-						label = locales.CommonUpdate()
-					}
-					if button(c, "in-"+agent, label, "", true, pal) {
-						if err := cli.InstallSkill(agent); err != nil {
-							a.toastIn(c, err.Error())
-						}
-					}
-				}
-			})
-		}
-	})
-	settingsGroup(c, pal, locales.SetProgramStatus(), locales.SetProgramStatusDetail(), nil)
-	codeBlock(c, pal, "kero report working \"Deploying\" --progress 40\nkero report blocked \"Approve the migration?\" --kind permission\nkero report done \"Deployed\"")
+	settingsGroup(pal, locales.SetProgramStatus(), locales.SetProgramStatusDetail(), nil)
+	codeBlock(pal, "kero report working \"Deploying\" --progress 40\nkero report blocked \"Approve the migration?\" --kind permission\nkero report done \"Deployed\"")
 }
 
 // docLink opens a page of Kero's documentation in the browser: the
 // accent's words and an arrow, under the group it tells more of.
-func docLink(c *ui.Context, pal *palette, key, label, url string) {
-	b := ui.ButtonBase(c.Key(key)).AlignSelf(ui.Start).Padding(2, 4).Gap(3).Radius(5).AlignItems(ui.Center).Label(label).Tooltip(url)
+func docLink(pal *palette, key, label, url string) {
 	col := pal.accent
-	if b.Hovered() {
-		col = col.Mix(pal.text, 0.25)
-	}
-	b.TextColor(col).Children(func() {
-		ui.Text(c, label).FontSize(12.5).FontWeight(500)
-		ui.Icon(c, linkIcon).Size(11, 11)
+	b := ui.ButtonBase().Key(key).Style(
+		style.AlignSelf(style.Start), style.Padding(2, 4), style.Gap(3), style.Radius(5), style.Align(style.Center),
+		style.TextColor(col),
+		style.Hover(style.TextColor(col.Mix(pal.text, 0.25))),
+	).Label(label).Tooltip(url)
+	b.Children(func() {
+		ui.Text(label).Style(style.FontSize(12.5), style.FontWeight(500))
+		ui.Icon(linkIcon).Style(style.Width(11), style.Height(11))
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		mygo.Shell.OpenExternal(url)
-	}
+	})
 }
 
-func codeBlock(c *ui.Context, pal *palette, code string) {
-	ui.Text(c, code).Font("monospace").FontSize(12).LineHeight(1.55).TextColor(pal.text).
-		Padding(12, 16).Radius(10).Background(pal.chip).Selectable()
+func codeBlock(pal *palette, code string) {
+	ui.Text(code).Style(style.Font("monospace"), style.FontSize(12), style.LineHeight(1.55), style.TextColor(pal.text), style.Padding(12, 16), style.Radius(10), style.Background(pal.chip)).Selectable()
 }
 
-func (a *App) advancedPage(c *ui.Context, pal *palette) {
-	settingsGroup(c, pal, locales.SetConfiguration(), locales.SetConfigurationDetail(), func() {
-		settingRow(c, pal, locales.SetConfigFile(), proto.ShortDir(settings.Path()), func() {
-			if button(c, "reveal-config", locales.CommonShowIn(fileManager()), "", false, pal) {
+func (a *App) advancedPage(pal *palette) {
+	sig := a.signals()
+	settingsGroup(pal, locales.SetConfiguration(), locales.SetConfigurationDetail(), func() {
+		settingRow(pal, locales.SetConfigFile(), proto.ShortDir(settings.Path()), func() {
+			button("reveal-config", locales.CommonShowIn(fileManager()), "", false, pal, func() {
 				if err := a.ensureConfig(); err != nil {
 					a.ss.toast = locales.ToastSaveSettingsFailed(err.Error())
+					bumpSig(sig.settingsRev)
 				} else {
 					revealPath(settings.Path())
 				}
-			}
-			if button(c, "edit-config", locales.CommonOpen(), "", true, pal) {
-				a.openConfig()
-			}
-		})
-		for i, p := range a.ss.problems {
-			ui.Row(c.Key("problem"+strconv.Itoa(i))).Padding(0, 0, 8, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(6, 6).Radius(3).Background(pal.attention).Shrink(0)
-				ui.Text(c, p).FontSize(12.5).TextColor(pal.attention).Grow(1).MinWidth(0)
 			})
-		}
-	})
-	settingsGroup(c, pal, locales.SetBackgroundService(), locales.SetBackgroundServiceDetail(), func() {
-		settingRow(c, pal, "kerod", a.ss.service, func() {
-			if button(c, "svc-restart", locales.CommonRestart(), "", false, pal) {
-				a.ss.confirm = &confirmation{
-					open: true, title: locales.ConfirmRestartServiceTitle(),
-					detail: locales.RestartServiceDetail(),
-					action: locales.CommonRestart(), destroy: true,
-					run: func() { a.restartDaemon(); time.AfterFunc(2*time.Second, func() { a.update(a.refreshService) }) },
-				}
+			button("edit-config", locales.CommonOpen(), "", true, pal, func() {
+				a.openConfig()
+			})
+		})
+		ui.Dynamic(func() {
+			_ = sig.settingsRev.Get()
+			for i, p := range a.ss.problems {
+				ui.Row().Key("problem"+strconv.Itoa(i)).Style(style.Padding(0, 0, 8, 0), style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(pal.attention), style.NoShrink(true))
+					ui.Text(p).Style(style.FontSize(12.5), style.TextColor(pal.attention), style.Grow(1), style.MinWidth(0))
+				})
 			}
 		})
-		settingRow(c, pal, locales.SetLog(), proto.ShortDir(filepath.Join(proto.Dir(), "kerod.log")), func() {
-			if button(c, "log", locales.CommonShow(), "", false, pal) {
+	})
+	settingsGroup(pal, locales.SetBackgroundService(), locales.SetBackgroundServiceDetail(), func() {
+		ui.Dynamic(func() {
+			_ = sig.settingsRev.Get()
+			groupRows = 0
+			settingRow(pal, "kerod", a.ss.service, func() {
+				button("svc-restart", locales.CommonRestart(), "", false, pal, func() {
+					a.ss.confirm = &confirmation{
+						open: true, title: locales.ConfirmRestartServiceTitle(),
+						detail: locales.RestartServiceDetail(),
+						action: locales.CommonRestart(), destroy: true,
+						run: func() { a.restartDaemon(); time.AfterFunc(2*time.Second, func() { a.update(a.refreshService) }) },
+					}
+					a.syncDialogs()
+				})
+			})
+		})
+		groupRows = 1
+		settingRow(pal, locales.SetLog(), proto.ShortDir(filepath.Join(proto.Dir(), "kerod.log")), func() {
+			button("log", locales.CommonShow(), "", false, pal, func() {
 				revealPath(filepath.Join(proto.Dir(), "kerod.log"))
-			}
+			})
 		})
 	})
-	settingsGroup(c, pal, locales.SetData(), locales.SetDataDetail(), func() {
-		settingRow(c, pal, locales.SetFolder(), proto.ShortDir(proto.Dir()), func() {
-			if button(c, "reveal", locales.CommonShowIn(fileManager()), "", false, pal) {
+	settingsGroup(pal, locales.SetData(), locales.SetDataDetail(), func() {
+		settingRow(pal, locales.SetFolder(), proto.ShortDir(proto.Dir()), func() {
+			button("reveal", locales.CommonShowIn(fileManager()), "", false, pal, func() {
 				openPath(proto.Dir())
-			}
+			})
 		})
-		settingRow(c, pal, locales.SetReset(), locales.SetResetDetail(), func() {
-			if button(c, "reset", locales.SetResetButton(), "", false, pal) {
+		settingRow(pal, locales.SetReset(), locales.SetResetDetail(), func() {
+			button("reset", locales.SetResetButton(), "", false, pal, func() {
 				a.ss.confirm = &confirmation{
 					open: true, title: locales.SetResetTitle(), detail: locales.SetResetConfirmDetail(), action: locales.SetResetAction(), destroy: true,
 					run: func() {
 						if err := a.applySettings(settings.Default()); err != nil {
 							a.ss.toast = locales.ToastSaveSettingsFailed(err.Error())
 						}
+						bumpSig(sig.settingsRev)
 					},
 				}
-			}
+				a.syncDialogs()
+			})
 		})
 	})
 }
@@ -1676,8 +2099,10 @@ func (a *App) chooseNewSessionDir() {
 			switch {
 			case err == nil && len(paths) > 0:
 				a.set.NewSessionDir, a.set.NewSessionPath = "custom", proto.ShortDir(paths[0])
+				a.commitSettings()
 			case a.set.NewSessionPath == "":
 				a.set.NewSessionDir = cmp.Or(a.ss.dirBefore, "current")
+				a.commitSettings()
 			}
 		})
 	}()
@@ -1701,114 +2126,174 @@ func (a *App) ensureConfig() error {
 func (a *App) openConfig() {
 	if err := a.ensureConfig(); err != nil {
 		a.ss.toast = locales.ToastSaveSettingsFailed(err.Error())
+		bumpSig(a.signals().settingsRev)
 		return
 	}
 	if err := openTextFile(settings.Path()); err != nil {
 		a.ss.toast = locales.ToastOpenConfigFailed(err.Error())
+		bumpSig(a.signals().settingsRev)
 	}
 }
 
 // toastIn shows a short message in the window c is of.
-func (a *App) toastIn(c *ui.Context, msg string) { c.Toast(msg) }
+func (a *App) toastIn(msg string) { c := ui.Current(); c.Toast(msg) }
 
 // --- keyboard ---
 
-func (a *App) keyboardPage(c *ui.Context, pal *palette) {
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		textField(c, "kb-search", &a.ss.filter, locales.SetKeyboardSearch(), 0, pal)
-		if len(a.set.Shortcuts) > 0 && button(c, "kb-reset", locales.SetRestoreDefaults(), "", false, pal) {
-			a.set.Shortcuts = nil
-			a.ss.notice = ""
+func (a *App) keyboardPage(pal *palette) {
+	sig := a.signals()
+	filterSig := ui.NewSignal(a.ss.filter)
+	ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+		in := textField("kb-search", &a.ss.filter, locales.SetKeyboardSearch(), 0, pal)
+		in.OnChange(func() { filterSig.Set(a.ss.filter) })
+		ui.Show(func() bool {
+			_ = sig.settingsRev.Get()
+			return len(a.set.Shortcuts) > 0
+		}, func() {
+			button("kb-reset", locales.SetRestoreDefaults(), "", false, pal, func() {
+				a.set.Shortcuts = nil
+				a.ss.notice = ""
+				a.commitSettings()
+			})
+		})
+	})
+	ui.Dynamic(func() {
+		_ = sig.settingsRev.Get()
+		if a.ss.notice != "" {
+			ui.Text(a.ss.notice).Style(style.FontSize(12), style.TextColor(pal.attention), style.Padding(0, 4))
 		}
 	})
-	if a.ss.notice != "" {
-		ui.Text(c, a.ss.notice).FontSize(12).TextColor(pal.attention).Padding(0, 4)
-	}
-	q := strings.ToLower(strings.TrimSpace(a.ss.filter))
-	menus := []string{"Kero", "Session", "Edit", "Pane", "View"}
-	for _, menu := range menus {
-		var acts []actions.Action
-		for _, act := range actions.All {
-			keys := actions.Glyphs(actions.Keys(act, a.set.Shortcuts))
-			found := q == "" || strings.Contains(strings.ToLower(actionTitle(act.ID)), q) || strings.Contains(strings.ToLower(act.Title), q) || strings.Contains(strings.ToLower(keys), q) || strings.Contains(act.ID, q)
-			if searchHits != nil {
-				found = found && searchHits[strings.TrimSuffix(actionTitle(act.ID), "…")]
+	ui.DynamicOn(filterSig.Get, func(raw string) {
+		q := strings.ToLower(strings.TrimSpace(raw))
+		menus := []string{"Kero", "Session", "Edit", "Pane", "View"}
+		for _, menu := range menus {
+			var acts []actions.Action
+			for _, act := range actions.All {
+				keys := actions.Glyphs(actions.Keys(act, a.set.Shortcuts))
+				found := q == "" || strings.Contains(strings.ToLower(actionTitle(act.ID)), q) || strings.Contains(strings.ToLower(act.Title), q) || strings.Contains(strings.ToLower(keys), q) || strings.Contains(act.ID, q)
+				if searchHits != nil {
+					found = found && searchHits[strings.TrimSuffix(actionTitle(act.ID), "…")]
+				}
+				if act.Menu == menu && found {
+					acts = append(acts, act)
+				}
 			}
-			if act.Menu == menu && found {
-				acts = append(acts, act)
+			if len(acts) == 0 {
+				continue
 			}
+			title := map[string]func() string{"Kero": locales.MenuApp, "Session": locales.MenuSession, "Edit": locales.MenuEdit, "Pane": locales.MenuPane, "View": locales.MenuView}[menu]()
+			settingsGroup(pal, title, "", func() {
+				for _, act := range acts {
+					a.shortcutRow(pal, act)
+				}
+			})
 		}
-		if len(acts) == 0 {
-			continue
-		}
-		title := map[string]func() string{"Kero": locales.MenuApp, "Session": locales.MenuSession, "Edit": locales.MenuEdit, "Pane": locales.MenuPane, "View": locales.MenuView}[menu]()
-		settingsGroup(c, pal, title, "", func() {
-			for _, act := range acts {
-				a.shortcutRow(c, pal, act)
-			}
-		})
-	}
-	ui.Text(c, locales.SetKeyboardHelp()).FontSize(12).TextColor(pal.textFaint).Padding(0, 4)
+	})
+	ui.Text(locales.SetKeyboardHelp()).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.Padding(0, 4))
 }
 
-func (a *App) shortcutRow(c *ui.Context, pal *palette, act actions.Action) {
-	keys := actions.Keys(act, a.set.Shortcuts)
-	_, custom := a.set.Shortcuts[act.ID]
-	ui.Row(c.Key(act.ID)).Padding(7, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			ui.Text(c, strings.TrimSuffix(actionTitle(act.ID), "…")).FontSize(13.5).TextColor(pal.text).SingleLine()
+func (a *App) shortcutRow(pal *palette, act actions.Action) {
+	c := ui.Current()
+	sig := a.signals()
+	keys := func() string {
+		_ = sig.settingsRev.Get()
+		return actions.Keys(act, a.set.Shortcuts)
+	}
+	isCustom := func() bool {
+		_ = sig.settingsRev.Get()
+		_, custom := a.set.Shortcuts[act.ID]
+		return custom && keys() != act.Keys
+	}
+	recording := func() bool { return a.ss.recordSig.Get() == act.ID }
+	ui.Row().Key(act.ID).Style(style.Padding(7, 0), style.Gap(10), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
+			ui.Text(strings.TrimSuffix(actionTitle(act.ID), "…")).Style(style.FontSize(13.5), style.TextColor(pal.text), style.SingleLine(true))
 			if act.Global {
-				ui.Text(c, locales.SetShortcutGlobal()).FontSize(11.5).TextColor(pal.textFaint).SingleLine()
+				ui.Text(locales.SetShortcutGlobal()).Style(style.FontSize(11.5), style.TextColor(pal.textFaint), style.SingleLine(true))
 			}
 		})
-		if custom && keys != act.Keys {
-			b := ui.ButtonBase(c.Key("undo")).Size(22, 22).Radius(6).Center().TextColor(pal.textFaint).Label(locales.SetUseDefault(actions.Glyphs(act.Keys))).Tooltip(locales.SetDefaultKeys(actions.Glyphs(act.Keys)))
-			if b.Hovered() {
-				b.Background(pal.rowHover).TextColor(pal.text)
-			}
-			b.Children(func() { ui.Icon(c, returnIcon).Size(12, 12) })
-			if b.Clicked() {
+		ui.Show(isCustom, func() {
+			b := ui.ButtonBase().Key("undo").Style(
+				style.Width(22), style.Height(22), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+				style.TextColor(pal.textFaint),
+				style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
+			).Label(locales.SetUseDefault(actions.Glyphs(act.Keys))).Tooltip(locales.SetDefaultKeys(actions.Glyphs(act.Keys)))
+			b.Children(func() { ui.Icon(returnIcon).Style(style.Width(12), style.Height(12)) })
+			b.OnClick(func() {
 				delete(a.set.Shortcuts, act.ID)
 				if len(a.set.Shortcuts) == 0 {
 					a.set.Shortcuts = nil
 				}
-			}
-		}
-		recording := a.ss.recording == act.ID
-		chip := ui.ButtonBase(c.Key("keys")).Height(26).MinWidth(84).Padding(0, 10).Radius(7).Center().Label(locales.SetShortcutFor(strings.TrimSuffix(actionTitle(act.ID), "…")))
-		bg := pal.control
-		switch {
-		case recording:
-			bg = pal.accent.Alpha(0.18)
-		case chip.Hovered():
-			bg = pal.controlHover
-		}
-		face(chip, pal, bg, !recording)
-		if chip.Clicked() && !recording {
-			a.setRecording(act.ID)
-			a.ss.recordRef.Focus()
-		}
-		if recording {
-			chip.Bind(&a.ss.recordRef).HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind != ui.InputKeyDown {
-					return ev.Kind == ui.InputText
-				}
-				return a.recordKey(act, ev.Mods, ev.Key)
+				a.commitSettings()
 			})
-			if !a.ss.recordRef.Focused(c) && !chip.Pressed() {
-				// Focus went elsewhere: the shortcut stays.
-				c.After(200 * time.Millisecond)
+		})
+		hovered := ui.NewSignal(false)
+		var chipEl ui.Element
+		chip := ui.ButtonBase().Key("keys").Ref(&chipEl).Style(
+			style.Height(26), style.MinWidth(84), style.Padding(0, 10), style.Radius(7), style.Align(style.Center), style.Justify(style.Center),
+			style.Dynamic(func() style.Attr {
+				rec := recording()
+				bg := pal.control
+				switch {
+				case rec:
+					bg = pal.accent.Alpha(0.18)
+				case hovered.Get():
+					bg = pal.controlHover
+				}
+				if rec {
+					return style.Background(bg)
+				}
+				if pal.dark {
+					return style.Of(style.Background(bg), style.BorderWidth(0.5), style.BorderColor(pal.text.Alpha(0.08)))
+				}
+				return style.Of(style.Background(bg), style.BorderWidth(0.5), style.BorderColor(style.RGBA(20, 24, 40, 0.08)))
+			}),
+		).Label(locales.SetShortcutFor(strings.TrimSuffix(actionTitle(act.ID), "…")))
+		chip.OnHover(func(in bool) { hovered.Set(in) })
+		chip.OnClick(func() {
+			if !recording() {
+				a.ss.recordRef = chipEl
+				a.setRecording(act.ID)
+				chipEl.Focus()
 			}
-		}
+		})
+		chip.OnKey(func(ev ui.KeyEvent) bool {
+			if !recording() {
+				return false
+			}
+			return a.recordKey(act, ev.Mods, ev.Key)
+		})
+		chip.OnFocus(func(focused bool) {
+			if !focused && a.ss.recording == act.ID {
+				c.After(200*time.Millisecond, func() {
+					if a.ss.recording == act.ID && (chipEl == (ui.Element{}) || !chipEl.Focused()) {
+						a.setRecording("")
+					}
+				})
+			}
+		})
 		chip.Children(func() {
-			switch {
-			case recording:
-				ui.Text(c, locales.SetTypeShortcut()).FontSize(12.5).TextColor(pal.accent).SingleLine()
-			case keys == "":
-				ui.Text(c, locales.CommonNone()).FontSize(12.5).TextColor(pal.textFaint).SingleLine()
-			default:
-				ui.Text(c, actions.Glyphs(keys)).FontSize(13).TextColor(pal.text).SingleLine().FontFeatures("tnum")
-			}
+			ui.Text(func() string {
+				if recording() {
+					return locales.SetTypeShortcut()
+				}
+				k := keys()
+				if k == "" {
+					return locales.CommonNone()
+				}
+				return actions.Glyphs(k)
+			}).Style(
+				style.SingleLine(true),
+				style.Dynamic(func() style.Attr {
+					if recording() {
+						return style.Of(style.FontSize(12.5), style.TextColor(pal.accent))
+					}
+					if keys() == "" {
+						return style.Of(style.FontSize(12.5), style.TextColor(pal.textFaint))
+					}
+					return style.Of(style.FontSize(13), style.TextColor(pal.text), style.FontFeatures("tnum"))
+				}),
+			)
 		})
 	})
 }
@@ -1822,6 +2307,9 @@ func (a *App) setRecording(id string) {
 	}
 	was := a.ss.recording != ""
 	a.ss.recording = id
+	if a.ss.recordSig != nil {
+		a.ss.recordSig.Set(id)
+	}
 	if was != (id != "") && a.win != nil {
 		mygo.App.SetMenu(a.menu())
 		a.applyGlobalShortcuts()
@@ -1856,6 +2344,7 @@ func (a *App) recordKey(act actions.Action, mods ui.Modifiers, key ui.Key) bool 
 	// keypress everywhere, as a menu's accelerator does.
 	if mods&(ui.Super|ui.Ctrl|ui.Alt) == 0 && (key < ui.KeyF1 || key > ui.KeyF12) {
 		a.ss.notice = shortcutNeeds()
+		bumpSig(a.signals().settingsRev)
 		return true
 	}
 	var parts []string
@@ -1917,6 +2406,7 @@ func (a *App) setShortcut(id, accel string) {
 			a.ss.notice = locales.SetShortcutTaken(actions.Glyphs(accel), strings.TrimSuffix(actionTitle(other.ID), "…"))
 		}
 	}
+	a.commitSettings()
 }
 
 // keyNames are the keys a shortcut takes, by their accelerator names.

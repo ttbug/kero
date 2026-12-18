@@ -3,6 +3,7 @@ package atmosphere
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -102,7 +103,7 @@ func Smoothstep(edge0, edge1, x float32) float32 {
 
 // FillCircle paints an anti-aliased solid circle via GPU SDF fill without
 // allocating any MaskAtlas glyphs or transient path masks.
-func FillCircle(p *ui.Painter, cx, cy, r float32, col ui.Color) {
+func FillCircle(p *ui.Painter, cx, cy, r float32, col s.Color) {
 	if r <= 0 || col.A == 0 {
 		return
 	}

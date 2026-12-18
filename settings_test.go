@@ -34,6 +34,7 @@ func TestSettingsPages(t *testing.T) {
 			continue // asks the system whether it can notify: needs the app
 		}
 		a.ss.page = p.id
+		a.ss.pageSig.Set(p.id)
 		tt.Frame()
 		if !tt.HasText(want[p.id]) {
 			t.Errorf("page %s: no %q; texts %q", p.id, want[p.id], tt.Texts())
@@ -311,7 +312,7 @@ func TestSlider(t *testing.T) {
 			t.Fatalf("no line height; texts %q", tt.Texts())
 		}
 		// The slider ends 8 DIPs left of its label: near its end, 2×.
-		tt.ClickAt(label.X-16, label.Y+label.H/2)
+		tt.ClickAt(ui.Point{X: label.X - 16, Y: label.Y + label.H/2})
 		tt.Frame()
 		tt.Frame()
 		if a.set.LineHeight < 1.85 {
@@ -320,12 +321,12 @@ func TestSlider(t *testing.T) {
 		// Held, the knob is a lens of glass. (The taller lines moved
 		// the slider down.)
 		label, _ = tt.Find("2.00×")
-		tt.Press(label.X-16, label.Y+label.H/2)
+		tt.Press(ui.Point{X: label.X - 16, Y: label.Y + label.H/2}, 0)
 		tt.Frame()
 		tt.Advance(400 * time.Millisecond)
 		tt.Frame()
 		shot(t, tt, "slider-held-"+map[bool]string{false: "light", true: "dark"}[dark])
-		tt.Release(label.X-16, label.Y+label.H/2)
+		tt.Release(ui.Point{X: label.X - 16, Y: label.Y + label.H/2})
 		tt.Frame()
 	}
 }
@@ -376,7 +377,7 @@ func TestScrollEdgeShots(t *testing.T) {
 		if top != [3]uint8{card.R, card.G, card.B} {
 			t.Errorf("dark %v: a hairline at the top of the page: %v over a card of %v", dark, top, card)
 		}
-		tt.Scroll(500, 300, 0, 130)
+		tt.Scroll(ui.Point{X: 500, Y: 300}, 0, 130)
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -416,12 +417,14 @@ func TestSettingsSearch(t *testing.T) {
 	// Not the notifications page: it asks the system, which needs the app.
 	for q, page := range map[string]string{"vibrancy": "appearance", "osc 52": "terminal", "split right": "keyboard", "kerod": "advanced", "remote-control": "agents", "fish": "shell"} {
 		a.ss.query = q
+		a.ss.querySig.Set(a.ss.query)
 		tt.Frame()
 		if a.ss.page != page {
 			t.Errorf("%q: page %s, want %s", q, a.ss.page, page)
 		}
 	}
 	a.ss.query = "split right"
+	a.ss.querySig.Set(a.ss.query)
 	tt.Frame()
 	if !tt.HasText("Split Right") || tt.HasText("Split Down") {
 		t.Errorf("keyboard page unfiltered; texts %q", tt.Texts())
@@ -429,6 +432,7 @@ func TestSettingsSearch(t *testing.T) {
 	shot(t, tt, "settings-search-keyboard")
 
 	a.ss.query = "zzzz"
+	a.ss.querySig.Set(a.ss.query)
 	tt.Frame()
 	if !tt.HasText("No Results") {
 		t.Errorf("no word of no results; texts %q", tt.Texts())
@@ -456,11 +460,11 @@ func TestPopupButtons(t *testing.T) {
 		if !ok {
 			t.Fatalf("no weight button; texts %q", tt.Texts())
 		}
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Advance(time.Second)
 		tt.Frame()
 		shot(t, tt, "popup-hover-"+name)
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -482,7 +486,8 @@ func TestPopupButtons(t *testing.T) {
 		// The theme picker, under Appearance: typing filters, Return
 		// chooses.
 		a.ss.page = "appearance"
-		tt.SetSize(820, 1400) // under both rows of themes
+		tt.Resize(float32(820), float32(1400)) // under both rows of themes
+		a.ss.pageSig.Set(a.ss.page)
 		tt.Frame()
 		if err := tt.Click("None"); err != nil {
 			t.Fatal(err)
@@ -498,13 +503,14 @@ func TestPopupButtons(t *testing.T) {
 		if a.set.LightTheme != "Catppuccin Mocha" {
 			t.Errorf("light theme %q, want Catppuccin Mocha", a.set.LightTheme)
 		}
-		if a.ss.menus["light"].open {
+		if a.ss.menus["light"].open.Peek() {
 			t.Error("the theme menu stayed open")
 		}
 
 		// The font picker takes a font it does not list.
 		a.ss.page = "terminal"
-		tt.SetSize(820, 900)
+		tt.Resize(float32(820), float32(900))
+		a.ss.pageSig.Set(a.ss.page)
 		tt.Frame()
 		if err := tt.Click("JetBrains Mono Nerd Font"); err != nil {
 			t.Fatal(err)
@@ -531,13 +537,13 @@ func TestPopupMenuStaysInWindow(t *testing.T) {
 		a := testApp(t)
 		a.ss.page = "terminal"
 		a.set.FontSize = 15
-		tt := ui.NewTester(a.settingsView, 820, h)
+		tt := ui.NewTester(a.settingsView, 820, float32(h))
 		tt.Frame()
 		r, ok := tt.Find("15 pt")
 		if !ok {
 			t.Fatalf("h %d: no size button; texts %q", h, tt.Texts())
 		}
-		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -610,7 +616,7 @@ func TestSearchMenuStaysInWindow(t *testing.T) {
 	for _, h := range []int{900, 420} {
 		a := testApp(t)
 		a.ss.page = "terminal"
-		tt := ui.NewTester(a.settingsView, 820, h)
+		tt := ui.NewTester(a.settingsView, 820, float32(h))
 		tt.Frame()
 		if err := tt.Click("JetBrains Mono Nerd Font"); err != nil {
 			t.Fatal(err)
@@ -628,8 +634,8 @@ func TestSearchMenuStaysInWindow(t *testing.T) {
 		// The menu's bottom: the last item shown is inside the window.
 		var low float32
 		for _, f := range fontChoices {
-			if r, ok := tt.Find(f); ok && r.Y > low {
-				low = r.Y + r.H
+			if item, ok := tt.AccessNamed(f); ok && !item.Offscreen && item.Bounds.Y > low {
+				low = item.Bounds.Y + item.Bounds.H
 			}
 		}
 		if low > float32(h) {
@@ -643,7 +649,11 @@ func TestSearchMenuStaysInWindow(t *testing.T) {
 func TestSearchMenuOneHighlight(t *testing.T) {
 	a := testApp(t)
 	a.ss.page = "terminal"
-	tt := ui.NewTester(a.settingsView, 820, 900)
+	accent := lightPalette.accent
+	tt := ui.NewTester(func() {
+		a.settingsView()
+		accent = paletteFor().accent
+	}, 820, 900)
 	tt.Frame()
 	if err := tt.Click("JetBrains Mono Nerd Font"); err != nil {
 		t.Fatal(err)
@@ -658,11 +668,11 @@ func TestSearchMenuOneHighlight(t *testing.T) {
 		}
 		// On the line between f and the item above it, which both rows
 		// take for theirs.
-		tt.Move(r.X+r.W/2, r.Y-(menuItemH-r.H)/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y - (menuItemH-r.H)/2})
 		for range 3 {
 			tt.Frame()
 		}
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Errorf("pointer by %s: the menu keeps building", f)
 		}
 		// One accent row: count the accent's pixels down the menu's left.
@@ -671,7 +681,7 @@ func TestSearchMenuOneHighlight(t *testing.T) {
 		x := int(r.X) - 8
 		for y := 0; y < img.Bounds().Dy(); y++ {
 			cr, cg, cb, _ := img.At(x, y).RGBA()
-			acc := cb>>8 > 200 && cr>>8 < 140 && cg>>8 < 160
+			acc := abs32(float32(cr>>8)-float32(accent.R)) < 8 && abs32(float32(cg>>8)-float32(accent.G)) < 8 && abs32(float32(cb>>8)-float32(accent.B)) < 8
 			if acc && !in {
 				lit++
 			}
@@ -698,40 +708,40 @@ func TestSearchMenuIsModal(t *testing.T) {
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
-		if !a.ss.menus["font"].open {
+		if !a.ss.menus["font"].open.Peek() {
 			t.Fatal("the font menu did not open")
 		}
 	}
 	open()
-	tt.Scroll(400, 500, 0, 120)
+	tt.Scroll(ui.Point{X: 400, Y: 500}, 0, 120)
 	tt.Frame()
-	if y := a.ss.scrolls["terminal"].Y; y != 0 {
+	if y := a.ss.scrolls["terminal"].Y(); y != 0 {
 		t.Errorf("the page scrolled %g under the menu", y)
 	}
-	if !a.ss.menus["font"].open {
+	if !a.ss.menus["font"].open.Peek() {
 		t.Error("the wheel closed the menu")
 	}
 	// The menu's own list still scrolls.
 	before, _ := tt.Find("System")
-	tt.Scroll(before.X+20, before.Y, 0, 120)
+	tt.Scroll(ui.Point{X: before.X + 20, Y: before.Y}, 0, 120)
 	tt.Frame()
 	if after, ok := tt.Find("System"); ok && after.Y == before.Y {
 		t.Error("the menu's list does not scroll")
 	}
 	// A press on the sidebar's General: the menu closes, the page stays.
 	r, _ := tt.Find("General")
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
-	if a.ss.menus["font"].open {
+	if a.ss.menus["font"].open.Peek() {
 		t.Error("a press outside left the menu open")
 	}
 	if a.ss.page != "terminal" {
 		t.Errorf("the press outside the menu went on: page %s", a.ss.page)
 	}
 	// Closed, the page scrolls again.
-	tt.Scroll(400, 500, 0, 120)
+	tt.Scroll(ui.Point{X: 400, Y: 500}, 0, 120)
 	tt.Frame()
-	if a.ss.scrolls["terminal"].Y == 0 {
+	if a.ss.scrolls["terminal"].Y() == 0 {
 		t.Error("the page does not scroll once the menu closed")
 	}
 }
@@ -780,7 +790,7 @@ func TestAdListToggles(t *testing.T) {
 		if !ok {
 			t.Fatalf("no row %q", label)
 		}
-		tt.ClickAt(752, r.Y+r.H/2) // its switch, at the row's end
+		tt.ClickAt(ui.Point{X: 752, Y: r.Y + r.H/2}) // its switch, at the row's end
 		tt.Frame()
 		tt.Frame()
 	}
@@ -795,6 +805,7 @@ func TestAdListToggles(t *testing.T) {
 		t.Fatalf("no lists saved as %q", got)
 	}
 	a.set.BlockAds = false
+	a.syncUI()
 	tt.Frame()
 	if tt.HasText("EasyPrivacy") {
 		t.Error("the lists show while Block ads is off")
@@ -848,6 +859,7 @@ func TestNewSessionFolderRow(t *testing.T) {
 	}
 	shot(t, tt, "settings-new-session-custom")
 	a.set.NewSessionDir = "home"
+	a.syncUI()
 	tt.Frame()
 	if tt.HasText("Choose…") {
 		t.Error("the folder row shows with home")
@@ -917,6 +929,7 @@ func TestSettingsSaveFailureIsSaidInTheSettingsWindow(t *testing.T) {
 	// changed applies and saves.
 	a.set.Scrollback = 8
 	tt := ui.NewTester(a.settingsView, 820, 900)
+	a.commitSettings()
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("save the settings") {
@@ -953,7 +966,7 @@ func TestPromoteActiveProjectSetting(t *testing.T) {
 	if !ok {
 		t.Fatalf("no row %q", locales.SetPromoteActiveProject())
 	}
-	tt.ClickAt(752, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: 752, Y: r.Y + r.H/2})
 	tt.Frame()
 	tt.Frame()
 	if a.set.PromoteActiveProject {
@@ -961,6 +974,7 @@ func TestPromoteActiveProjectSetting(t *testing.T) {
 	}
 
 	a.ss.query = "promote-active-project"
+	a.ss.querySig.Set(a.ss.query)
 	tt.Frame()
 	if a.ss.page != "general" || !searchHits[locales.SetPromoteActiveProject()] {
 		t.Errorf("search promote-active-project: page=%s hits=%v", a.ss.page, searchHits)

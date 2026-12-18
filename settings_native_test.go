@@ -11,7 +11,7 @@ import (
 
 	"github.com/ebitengine/purego/objc"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/plugins/updater/native"
+	"github.com/egoist/mygo/plugins/updater"
 
 	"kero/internal/proto"
 )
@@ -20,7 +20,7 @@ import (
 // This creates real windows and temporarily enters a full-screen Space.
 func TestMain(m *testing.M) {
 	mygo.App.SetName("Kero Settings Native Test")
-	mygo.Use(native.Plugin)
+	mygo.Use(updater.Plugin)
 	mygo.App.OnWindowAllClosed(func() {})
 	code := 1
 	mygo.App.WhenReady(func() {

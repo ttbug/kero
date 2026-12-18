@@ -221,13 +221,16 @@ func TestSessionMenuHandoff(t *testing.T) {
 	if err := tt.Click(locales.HandoffGoalPlaceholder()); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("补齐回归测试")
+	tt.Type("补齐")
+	a.syncUI()
+	tt.Frame()
+	tt.Type("回归测试")
 	tt.Frame()
 	okBtn, ok := tt.AccessByRole(ui.RoleButton, locales.HandoffConfirm())
 	if !ok {
 		t.Fatalf("missing confirm button %q", locales.HandoffConfirm())
 	}
-	tt.ClickAt(okBtn.Bounds.X+okBtn.Bounds.W/2, okBtn.Bounds.Y+okBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: okBtn.Bounds.X + okBtn.Bounds.W/2, Y: okBtn.Bounds.Y + okBtn.Bounds.H/2})
 	tt.Frame()
 	select {
 	case got := <-called:
@@ -266,7 +269,7 @@ func TestSessionMenuHandoff(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing dark confirm button %q", locales.HandoffConfirm())
 	}
-	tt.ClickAt(okBtn.Bounds.X+okBtn.Bounds.W/2, okBtn.Bounds.Y+okBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: okBtn.Bounds.X + okBtn.Bounds.W/2, Y: okBtn.Bounds.Y + okBtn.Bounds.H/2})
 	tt.Frame()
 	select {
 	case got := <-called:

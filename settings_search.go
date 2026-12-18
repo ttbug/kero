@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/actions"
@@ -223,20 +224,31 @@ func searchResults(query string, shortcuts map[string]string) map[string][]strin
 // Settings window is the only view that builds them, and sets these
 // before it does.
 var (
-	searchHits   map[string]bool
-	searchReveal string // the find to scroll to, in this build only
+	searchHits        map[string]bool
+	searchReveal      string // the find to scroll to, in this build only
+	settingsSearchRev = ui.NewSignal[uint64](0)
 )
 
 // searchHighlight marks a find of the search behind el, a row or a
 // title, as a tint wider than it by dx on each side, and taller by dy.
-func searchHighlight(c *ui.Context, el ui.Element, label string, pal *palette, dx, dy float32) {
-	hit := searchHits[label]
-	t := el.Animate("hit", b2f(hit), 180*time.Millisecond)
-	if label == searchReveal {
-		el.ScrollIntoView()
-	}
-	if t > 0 {
-		ui.Box(c.Key("hit")).Absolute().Top(-dy).Bottom(-dy).Left(-dx).Right(-dx).Radius(8).PassThrough().
-			Background(pal.accent.Alpha(0.13*t)).InsetShadow(0, 0, 0, 1, pal.accent.Alpha(0.28*t))
-	}
+func searchHighlight(el ui.Element, label string, pal *palette, dx, dy float32) {
+	t := ui.AnimateTo(func() float32 {
+		_ = settingsSearchRev.Get()
+		return b2f(searchHits[label])
+	}, ui.Animation{Duration: 180 * time.Millisecond})
+	ui.Effect(func() {
+		_ = settingsSearchRev.Get()
+		if label == searchReveal {
+			el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	})
+	ui.Show(func() bool { return t.Get() > 0 }, func() {
+		ui.Box().Key("hit").Style(
+			s.Position(s.Absolute), s.Top(-dy), s.Bottom(-dy), s.Left(-dx), s.Right(-dx), s.Radius(8),
+			s.Background(func() s.Color { return paletteFor().accent.Alpha(0.13 * t.Get()) }),
+			s.Shadow(func() s.BoxShadow {
+				return s.BoxShadow{Spread: 1, Color: paletteFor().accent.Alpha(0.28 * t.Get()), Inset: true}
+			}),
+		).PassThrough(true)
+	})
 }

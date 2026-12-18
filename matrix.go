@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -67,6 +68,7 @@ func (a *App) setMatrixLayout(layout string) {
 		return
 	}
 	a.matrix.layout = validMatrixLayout(layout)
+	a.syncMatrix()
 }
 
 func (a *App) groupByKey(key string) (group, bool) {
@@ -180,6 +182,7 @@ func (a *App) stepMatrixFont(steps int, reset bool) {
 			e.matrixFont = a.matrix.fontSize
 		}
 	}
+	a.syncMatrix()
 }
 
 func (a *App) restoreMatrixFonts() {
@@ -255,6 +258,7 @@ func (a *App) openMatrix(g group) {
 	a.focusTerminal()
 	a.reportView()
 	a.updateTitle()
+	a.syncUI()
 }
 
 func (a *App) closeMatrixOnly() bool {
@@ -280,6 +284,7 @@ func (a *App) closeMatrix() {
 	a.focusTerminal()
 	a.reportView()
 	a.updateTitle()
+	a.syncUI()
 }
 
 func (a *App) toggleMatrixFor(g group) {
@@ -332,6 +337,7 @@ func (a *App) selectMatrixSession(id string) {
 	if changed {
 		a.savePrefs()
 	}
+	a.syncMatrix()
 }
 
 func (a *App) reconcileMatrix() {
@@ -389,208 +395,293 @@ func (a *App) reconcileMatrix() {
 		a.reportView()
 		a.updateTitle()
 	}
+	a.syncMatrix()
 }
 
-func (a *App) matrixView(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
+func (a *App) matrixView() {
 	if !a.matrix.open {
 		return
 	}
-	g, ok := a.matrixGroup()
-	if !ok {
-		a.defer_(func() { a.closeMatrix() })
+	if _, ok := a.matrixGroup(); !ok || len(a.matrixVisibleSessions()) == 0 {
+		ui.Current().After(0, a.closeMatrix)
 		return
 	}
-	sessions := a.matrixVisibleSessionsIn(g)
-	if len(sessions) == 0 {
-		a.defer_(func() { a.closeMatrix() })
-		return
-	}
-	layout := a.matrixLayoutFor(len(sessions))
 
-	root := ui.Column(c.Key("matrix")).Grow(1).MinWidth(0).MinHeight(0).Gap(paneGap)
+	root := ui.Column().Key("matrix").Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap))
 	root.Children(func() {
-		a.matrixToolbar(c, pal, bar, shown, g, len(sessions), len(g.sessions), layout)
-		a.matrixGrid(c, pal, sessions, layout)
+		a.matrixToolbar()
+		ui.DynamicOn(a.signals().matrixStructKey.Get, func(_ string) {
+			if !a.matrix.open {
+				return
+			}
+			sessions := a.matrixVisibleSessions()
+			if len(sessions) == 0 {
+				return
+			}
+			layout := a.matrixLayoutFor(len(sessions))
+			a.matrixGrid(sessions, layout)
+		})
 	})
 }
 
-func (a *App) matrixToolbar(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, g group, shownCount, totalCount int, layout string) {
-	leftPad := float32(12)
-	if shown < 0.5 {
-		leftPad = a.chrome.headerPad
-	}
-	hdr := paned(ui.Row(c.Key("matrix-toolbar")).Height(headerH).Shrink(0).AlignItems(ui.Center).
-		Padding(0, 10, 0, leftPad).Gap(8).Radius(radLG).Background(pal.paneBg), pal)
+func (a *App) matrixToolbar() {
+	hdr := ui.Row().Key("matrix-toolbar").Style(
+		style.Height(headerH), style.NoShrink(true), style.Align(style.Center), style.Gap(8), style.Radius(radLG),
+		style.Background(func() style.Color { return a.palette().paneBg }),
+		style.Dynamic(func() style.Attr {
+			ch := a.liveChrome()
+			leftPad := float32(12)
+			if ch.shown < 0.5 {
+				leftPad = ch.headerPad
+			}
+			return style.Padding(0, 10, 0, leftPad)
+		}),
+		style.BorderWidth(0.5),
+		style.BorderColor(func() style.Color {
+			pal := a.palette()
+			if pal.dark {
+				return pal.text.Alpha(0.06)
+			}
+			return style.RGBA(20, 24, 40, 0.06)
+		}),
+	)
 	hdr.Children(func() {
-		if shown < 0.5 {
-			a.sidebarButtons(c, pal, bar, shown)
-		}
-		ui.Icon(c, folderIcon).Size(14, 14).TextColor(pal.textMuted).Shrink(0)
-		ui.Text(c, g.project.Name).FontSize(13.5).FontWeight(650).TextColor(pal.text).
-			SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-		if g.host.remote() {
-			a.hostTag(c, pal, g.host)
-		}
-		if totalCount > shownCount {
-			ui.Text(c, locales.MatrixSlotCount(shownCount, totalCount)).FontSize(11).FontWeight(550).FontFeatures("tnum").
-				TextColor(pal.textMuted).Padding(2, 7).Radius(radSM).Background(pal.chip).SingleLine().Shrink(0)
-		}
-		ui.Box(c.Key("matrix-drag")).Grow(1).AlignSelf(ui.Stretch).DragWindow()
+		ui.Show(func() bool { return a.liveChrome().shown < 0.5 }, a.sidebarButtons)
+		ui.Icon(folderIcon).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return a.palette().textMuted }), style.NoShrink(true))
+		ui.Dynamic(func() {
+			_ = a.signals().matrixRev.Get()
+			_ = a.signals().themeRev.Get()
+			pal := a.palette()
+			g, ok := a.matrixGroup()
+			if !ok {
+				return
+			}
+			sessions := a.matrixVisibleSessionsIn(g)
+			shownCount, totalCount := len(sessions), len(g.sessions)
+			ui.Text(g.project.Name).Style(style.FontSize(13.5), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+			if g.host.remote() {
+				a.hostTag(pal, g.host)
+			}
+			if totalCount > shownCount {
+				ui.Text(locales.MatrixSlotCount(shownCount, totalCount)).Style(style.FontSize(11), style.FontWeight(550), style.FontFeatures("tnum"), style.TextColor(pal.textMuted), style.Padding(2, 7), style.Radius(radSM), style.Background(pal.chip), style.SingleLine(true), style.NoShrink(true))
+			}
+		})
+		ui.Box().Key("matrix-drag").Style(style.Grow(1), style.AlignSelf(style.Stretch)).DragWindow()
 
 		// Temporary matrix font zoom controls (A- / <size> / A+).
-		ui.Row(c.Key("matrix-font")).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
-			a.matrixTextBtn(c, "matrix-font-dec", "A-", locales.MatrixFontSmaller(), pal, func() {
-				a.defer_(func() { a.stepMatrixFont(-1, false) })
+		ui.Row().Key("matrix-font").Style(style.Gap(2), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+			a.matrixTextBtn("matrix-font-dec", "A-", locales.MatrixFontSmaller(), func() {
+				a.stepMatrixFont(-1, false)
 			})
-			sizeText := itoa(int(math.Round(float64(a.matrixDisplayFontSize()))))
-			sizeBtn := ui.ButtonBase(c.Key("matrix-font-size")).Height(24).Padding(0, 6).Radius(radSM).Center().
-				Label(locales.MatrixFontReset()).Tooltip(locales.MatrixFontReset())
-			if sizeBtn.Hovered() {
-				sizeBtn.Background(pal.rowHover)
-			}
-			sizeFg := pal.textMuted
-			if a.matrix.fontSize > 0 {
-				sizeFg = pal.accent
-			}
+			sizeBtn := ui.ButtonBase().Key("matrix-font-size").Style(
+				style.Height(24), style.Padding(0, 6), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
+				style.Hover(style.Background(a.palette().rowHover)),
+			).Label(locales.MatrixFontReset()).Tooltip(locales.MatrixFontReset())
 			sizeBtn.Children(func() {
-				ui.Text(c, sizeText).FontSize(12).FontWeight(600).FontFeatures("tnum").TextColor(sizeFg).SingleLine()
+				ui.Text(func() string {
+					_ = a.signals().matrixRev.Get()
+					return itoa(int(math.Round(float64(a.matrixDisplayFontSize()))))
+				}).Style(
+					style.FontSize(12), style.FontWeight(600), style.FontFeatures("tnum"),
+					style.TextColor(func() style.Color {
+						_ = a.signals().matrixRev.Get()
+						pal := a.palette()
+						if a.matrix.fontSize > 0 {
+							return pal.accent
+						}
+						return pal.textMuted
+					}),
+					style.SingleLine(true),
+				)
 			})
-			if sizeBtn.Clicked() {
-				a.defer_(func() { a.stepMatrixFont(0, true) })
-			}
-			a.matrixTextBtn(c, "matrix-font-inc", "A+", locales.MatrixFontLarger(), pal, func() {
-				a.defer_(func() { a.stepMatrixFont(1, false) })
+			sizeBtn.OnClick(func() {
+				a.stepMatrixFont(0, true)
+			})
+			a.matrixTextBtn("matrix-font-inc", "A+", locales.MatrixFontLarger(), func() {
+				a.stepMatrixFont(1, false)
 			})
 		})
 
 		// Layout switcher (Grid / Focus / Columns).
-		singleTile := shownCount <= 1
-		ui.Row(c.Key("matrix-layouts")).Padding(2).Gap(2).Radius(radSM).Background(pal.chip).AlignItems(ui.Center).Shrink(0).Children(func() {
-			a.matrixLayoutBtn(c, pal, matrixLayoutGrid, matrixGridIcon, locales.MatrixLayoutGrid(), layout == matrixLayoutGrid, singleTile)
-			a.matrixLayoutBtn(c, pal, matrixLayoutFocus, matrixFocusIcon, locales.MatrixLayoutFocus(), layout == matrixLayoutFocus, singleTile)
-			a.matrixLayoutBtn(c, pal, matrixLayoutColumns, matrixColsIcon, locales.MatrixLayoutColumns(), layout == matrixLayoutColumns, singleTile)
+		ui.Row().Key("matrix-layouts").Style(
+			style.Padding(2), style.Gap(2), style.Radius(radSM),
+			style.Background(func() style.Color { return a.palette().chip }),
+			style.Align(style.Center), style.NoShrink(true),
+		).Children(func() {
+			a.matrixLayoutBtn(matrixLayoutGrid, matrixGridIcon, locales.MatrixLayoutGrid())
+			a.matrixLayoutBtn(matrixLayoutFocus, matrixFocusIcon, locales.MatrixLayoutFocus())
+			a.matrixLayoutBtn(matrixLayoutColumns, matrixColsIcon, locales.MatrixLayoutColumns())
 		})
 
 		// Exit Matrix button.
-		exit := ui.ButtonBase(c.Key("matrix-exit")).Height(26).Padding(0, 9).Gap(6).Radius(radSM).
-			AlignItems(ui.Center).Shrink(0).Background(pal.chip).Label(locales.MatrixExit())
-		if exit.Pressed() {
-			exit.Opacity(0.85)
-		} else if exit.Hovered() {
-			exit.Background(pal.rowHover)
-		}
+		exit := ui.ButtonBase().Key("matrix-exit").Style(
+			style.Height(26), style.Padding(0, 9), style.Gap(6), style.Radius(radSM), style.Align(style.Center), style.NoShrink(true),
+			style.Background(func() style.Color { return a.palette().chip }),
+			style.Hover(style.Background(a.palette().rowHover)),
+			style.Pressed(style.Opacity(0.85)),
+		).Label(locales.MatrixExit())
 		exit.Children(func() {
-			ui.Text(c, locales.MatrixExit()).FontSize(12).FontWeight(500).TextColor(pal.text).SingleLine()
-			if keys := a.keys("matrix.toggle"); keys != "" {
-				kbd(c, pal, keys)
-			}
+			ui.Text(locales.MatrixExit()).Style(style.FontSize(12), style.FontWeight(500), style.TextColor(func() style.Color { return a.palette().text }), style.SingleLine(true))
+			ui.Dynamic(func() {
+				_ = a.signals().matrixRev.Get()
+				_ = a.signals().themeRev.Get()
+				if keys := a.keys("matrix.toggle"); keys != "" {
+					kbd(a.palette(), keys)
+				}
+			})
 		})
-		if exit.Clicked() {
-			a.defer_(func() { a.closeMatrix() })
+		exit.OnClick(func() {
+			a.closeMatrix()
+		})
+		a.controlsRoom(0)
+	})
+}
+
+func (a *App) matrixTextBtn(key, label, tip string, fn func()) {
+	b := ui.ButtonBase().Key(key).Style(
+		style.Height(24), style.Padding(0, 6), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
+		style.TextColor(func() style.Color { return a.palette().textMuted }),
+		style.Hover(
+			style.Background(a.palette().rowHover),
+			style.TextColor(a.palette().text),
+		),
+		style.Pressed(style.Background(a.palette().rowHover.Alpha(0.12))),
+	).Label(tip).Tooltip(tip)
+	b.Children(func() {
+		ui.Text(label).Style(style.FontSize(12), style.FontWeight(550), style.SingleLine(true))
+	})
+	b.OnClick(fn)
+}
+
+func (a *App) matrixLayoutBtn(mode string, svg *ui.SVG, tip string) {
+	active := func() bool {
+		_ = a.signals().matrixRev.Get()
+		sessions := a.matrixVisibleSessions()
+		return len(sessions) > 1 && a.matrixLayoutFor(len(sessions)) == mode
+	}
+	disabled := func() bool {
+		_ = a.signals().matrixRev.Get()
+		return len(a.matrixVisibleSessions()) <= 1
+	}
+	b := ui.ButtonBase().Key("matrix-layout-"+mode).Style(
+		style.Width(24), style.Height(22), style.Radius(radXS), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(func() style.Color {
+			if !disabled() && active() {
+				return a.palette().accent.Alpha(0.22)
+			}
+			return style.Transparent
+		}),
+		style.TextColor(func() style.Color {
+			pal := a.palette()
+			if disabled() {
+				return pal.textFaint.Alpha(0.45)
+			}
+			if active() {
+				return pal.accent
+			}
+			return pal.textMuted
+		}),
+		style.Dynamic(func() style.Attr {
+			return style.Hover(
+				style.Background((func() style.Color {
+					if disabled() {
+						return style.Transparent
+					}
+					if active() {
+						return a.palette().accent.Alpha(0.22)
+					}
+					return a.palette().rowHover
+				})()),
+				style.TextColor((func() style.Color {
+					pal := a.palette()
+					if disabled() {
+						return pal.textFaint.Alpha(0.45)
+					}
+					if active() {
+						return pal.accent
+					}
+					return pal.text
+				})()),
+			)
+		}),
+		style.Dynamic(func() style.Attr {
+			return style.Pressed(style.Background((func() style.Color {
+				if disabled() || active() {
+					return style.Transparent
+				}
+				return a.palette().rowHover.Alpha(0.14)
+			})()))
+		}),
+	).Disabled(disabled).Label(tip).Tooltip(tip)
+	b.Children(func() {
+		ui.Icon(svg).Style(style.Width(13), style.Height(13))
+	})
+	b.OnClick(func() {
+		if !disabled() {
+			a.setMatrixLayout(mode)
 		}
-		a.controlsRoom(c, 0)
 	})
 }
 
-func (a *App) matrixTextBtn(c *ui.Context, key, label, tip string, pal *palette, fn func()) {
-	b := ui.ButtonBase(c.Key(key)).Height(24).Padding(0, 6).Radius(radSM).Center().
-		TextColor(pal.textMuted).Label(tip).Tooltip(tip)
-	if b.Pressed() {
-		b.Background(pal.rowHover.Alpha(0.12))
-	} else if b.Hovered() {
-		b.Background(pal.rowHover).TextColor(pal.text)
-	}
-	b.Children(func() {
-		ui.Text(c, label).FontSize(12).FontWeight(550).SingleLine()
-	})
-	if b.Clicked() {
-		fn()
-	}
-}
-
-func (a *App) matrixLayoutBtn(c *ui.Context, pal *palette, mode string, svg *ui.SVG, tip string, active, disabled bool) {
-	b := ui.ButtonBase(c.Key("matrix-layout-"+mode)).Size(24, 22).Radius(radXS).Center().
-		Disabled(disabled).Label(tip).Tooltip(tip)
-	switch {
-	case disabled:
-		b.TextColor(pal.textFaint.Alpha(0.45))
-	case active:
-		b.Background(pal.accent.Alpha(0.22)).TextColor(pal.accent)
-	case b.Pressed():
-		b.Background(pal.rowHover.Alpha(0.14)).TextColor(pal.text)
-	case b.Hovered():
-		b.Background(pal.rowHover).TextColor(pal.text)
-	default:
-		b.TextColor(pal.textMuted)
-	}
-	b.Children(func() {
-		ui.Icon(c, svg).Size(13, 13)
-	})
-	if b.Clicked() {
-		m := mode
-		a.defer_(func() { a.setMatrixLayout(m) })
-	}
-}
-
-func (a *App) matrixGrid(c *ui.Context, pal *palette, sessions []*proto.Session, layout string) {
+func (a *App) matrixGrid(sessions []*proto.Session, layout string) {
 	if len(sessions) == 1 {
-		ui.Column(c.Key("matrix-body-single")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			a.matrixCard(c, pal, sessions[0], 0)
+		ui.Column().Key("matrix-body-single").Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+			a.matrixCard(sessions[0], 0)
 		})
 		return
 	}
-	body := ui.Column(c.Key("matrix-body-" + layout)).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+	body := ui.Column().Key("matrix-body-"+layout).Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Align(style.Stretch))
 	body.Children(func() {
 		switch layout {
 		case matrixLayoutColumns:
-			ui.Row(c.Key("matrix-cols")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Gap(paneGap).AlignItems(ui.Stretch).Children(func() {
+			ui.Row().Key("matrix-cols").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap), style.Align(style.Stretch)).Children(func() {
 				for i, s := range sessions {
-					a.matrixCard(c, pal, s, i)
+					a.matrixCard(s, i)
 				}
 			})
 		case matrixLayoutGrid:
 			switch len(sessions) {
 			case 1:
-				a.matrixCard(c, pal, sessions[0], 0)
+				a.matrixCard(sessions[0], 0)
 			case 2:
-				ui.Row(c.Key("matrix-grid-row")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Gap(paneGap).AlignItems(ui.Stretch).Children(func() {
-					a.matrixCard(c, pal, sessions[0], 0)
-					a.matrixCard(c, pal, sessions[1], 1)
+				ui.Row().Key("matrix-grid-row").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap), style.Align(style.Stretch)).Children(func() {
+					a.matrixCard(sessions[0], 0)
+					a.matrixCard(sessions[1], 1)
 				})
 			case 3:
-				ui.Column(c.Key("matrix-grid-3")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Gap(paneGap).AlignItems(ui.Stretch).Children(func() {
-					ui.Row(c.Key("matrix-grid-top")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Gap(paneGap).AlignItems(ui.Stretch).Children(func() {
-						a.matrixCard(c, pal, sessions[0], 0)
-						a.matrixCard(c, pal, sessions[1], 1)
+				ui.Column().Key("matrix-grid-3").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap), style.Align(style.Stretch)).Children(func() {
+					ui.Row().Key("matrix-grid-top").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap), style.Align(style.Stretch)).Children(func() {
+						a.matrixCard(sessions[0], 0)
+						a.matrixCard(sessions[1], 1)
 					})
-					ui.Row(c.Key("matrix-grid-bot")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-						a.matrixCard(c, pal, sessions[2], 2)
+					ui.Row().Key("matrix-grid-bot").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+						a.matrixCard(sessions[2], 2)
 					})
 				})
 			default:
-				ui.Column(c.Key("matrix-grid-4")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Gap(paneGap).AlignItems(ui.Stretch).Children(func() {
-					ui.Row(c.Key("matrix-grid-top")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Gap(paneGap).AlignItems(ui.Stretch).Children(func() {
-						a.matrixCard(c, pal, sessions[0], 0)
-						a.matrixCard(c, pal, sessions[1], 1)
+				ui.Column().Key("matrix-grid-4").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap), style.Align(style.Stretch)).Children(func() {
+					ui.Row().Key("matrix-grid-top").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap), style.Align(style.Stretch)).Children(func() {
+						a.matrixCard(sessions[0], 0)
+						a.matrixCard(sessions[1], 1)
 					})
-					ui.Row(c.Key("matrix-grid-bot")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Gap(paneGap).AlignItems(ui.Stretch).Children(func() {
-						a.matrixCard(c, pal, sessions[2], 2)
-						a.matrixCard(c, pal, sessions[3], 3)
+					ui.Row().Key("matrix-grid-bot").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap), style.Align(style.Stretch)).Children(func() {
+						a.matrixCard(sessions[2], 2)
+						a.matrixCard(sessions[3], 3)
 					})
 				})
 			}
 		default: // matrixLayoutFocus
 			if len(sessions) == 1 {
-				a.matrixCard(c, pal, sessions[0], 0)
+				a.matrixCard(sessions[0], 0)
 				return
 			}
-			ui.Row(c.Key("matrix-focus")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Gap(paneGap).AlignItems(ui.Stretch).Children(func() {
-				ui.Column(c.Key("matrix-focus-main")).Grow(1.35).Basis(0).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-					a.matrixCard(c, pal, sessions[0], 0)
+			ui.Row().Key("matrix-focus").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap), style.Align(style.Stretch)).Children(func() {
+				ui.Column().Key("matrix-focus-main").Style(style.Grow(1.35), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+					a.matrixCard(sessions[0], 0)
 				})
-				ui.Column(c.Key("matrix-focus-side")).Grow(1).Basis(0).MinWidth(0).MinHeight(0).Gap(paneGap).AlignItems(ui.Stretch).Children(func() {
+				ui.Column().Key("matrix-focus-side").Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Gap(paneGap), style.Align(style.Stretch)).Children(func() {
 					for i := 1; i < len(sessions); i++ {
-						a.matrixCard(c, pal, sessions[i], i)
+						a.matrixCard(sessions[i], i)
 					}
 				})
 			})
@@ -607,7 +698,7 @@ func matrixCardTitle(s *proto.Session, p *proto.Pane, mode string) string {
 	return prog + " · " + name
 }
 
-func (a *App) matrixCard(c *ui.Context, pal *palette, s *proto.Session, idx int) {
+func (a *App) matrixPane(s *proto.Session) *proto.Pane {
 	p := s.PaneByID(a.focusOf(s))
 	if p == nil {
 		p = s.FocusPane()
@@ -615,31 +706,68 @@ func (a *App) matrixCard(c *ui.Context, pal *palette, s *proto.Session, idx int)
 	if p == nil {
 		p = &s.Pane
 	}
-	focused := s.ID == a.selected
-	bg := pal.paneBg
-	if p.Browser() {
-		bg = pal.card
-	} else if !focused && a.set.DimUnfocused {
-		bg = pal.cardDim
-	}
+	return p
+}
 
-	card := ui.Column(c.Key("matrix-card-" + s.ID)).Grow(1).Basis(0).MinWidth(0).MinHeight(0).
-		Radius(radLG).Clip().Bind(a.paneRef("matrix-card-" + s.ID))
-	card.Background(card.AnimateColor("bg", bg, ui.Animation{Duration: 140 * time.Millisecond}))
-	if focused {
-		card.Border(1.5, pal.accent.Alpha(0.85))
-	} else {
-		panedAt(card, pal, false, true).Padding(1)
+func (a *App) matrixCard(s *proto.Session, idx int) {
+	sid := s.ID
+	p := a.matrixPane(s)
+	focused := func() bool {
+		return a.signals().selected.Get() == sid
 	}
+	bgColor := ui.AnimateColorTo(func() style.Color {
+		_ = a.signals().matrixRev.Get()
+		pal := a.palette()
+		if p.Browser() {
+			return pal.card
+		}
+		if !focused() && a.set.DimUnfocused {
+			return pal.cardDim
+		}
+		return pal.paneBg
+	}, ui.Animation{Duration: 140 * time.Millisecond})
 
-	if card.Pressed() && !focused {
-		sid := s.ID
-		a.defer_(func() { a.selectMatrixSession(sid) })
-	}
+	card := a.bindRef("matrix-card-"+sid, ui.Column().Key("matrix-card-"+sid).Style(
+		style.Grow(1), style.Basis(0), style.MinWidth(0), style.MinHeight(0), style.Radius(radLG), style.Overflow(style.Clip),
+		style.Background(bgColor.Get),
+		style.BorderWidth(func() float32 {
+			if focused() {
+				return 1.5
+			}
+			return 0.5
+		}),
+		style.BorderColor(func() style.Color {
+			pal := a.palette()
+			if focused() {
+				return pal.accent.Alpha(0.85)
+			}
+			if pal.dark {
+				return pal.text.Alpha(0.035)
+			}
+			return style.RGBA(20, 24, 40, 0.035)
+		}),
+		style.Padding(func() float32 {
+			if focused() {
+				return 0
+			}
+			return 1
+		}),
+	))
+
+	card.OnHover(a.followMouseInto(card, func() {
+		if a.selected != sid {
+			a.selectMatrixSession(sid)
+		}
+	}))
+	card.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Button == 0 && a.selected != sid {
+			a.selectMatrixSession(sid)
+		}
+	})
 
 	card.Children(func() {
-		a.matrixCardHeader(c, pal, s, p, idx, focused)
-		ui.Box(c).AlignSelf(ui.Stretch).Height(0.5).Background(pal.divider)
+		a.matrixCardHeader(s, p, idx)
+		ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Background(func() style.Color { return a.palette().divider }))
 		if p.Browser() {
 			label := p.Title
 			if label == "" {
@@ -648,78 +776,134 @@ func (a *App) matrixCard(c *ui.Context, pal *palette, s *proto.Session, idx int)
 			if label == "" {
 				label = "Browser"
 			}
-			ui.Column(c.Key("matrix-browser-" + s.ID)).Grow(1).MinHeight(0).Center().Gap(10).Padding(18).Children(func() {
-				ui.Icon(c, globeIcon).Size(24, 24).TextColor(pal.textMuted)
-				ui.Text(c, label).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine().Ellipsis("…").MaxWidth(280)
-				ui.Text(c, locales.MatrixBrowserPlaceholder()).FontSize(12).TextColor(pal.textFaint).TextAlign(ui.Center)
-				if button(c, "matrix-open-single-"+s.ID, locales.MatrixOpenSingle(), "", false, pal) {
-					sid := s.ID
-					a.defer_(func() { a.selectSession(sid) })
-				}
+			pal := a.palette()
+			ui.Column().Key("matrix-browser-"+sid).Style(style.Grow(1), style.MinHeight(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(10), style.Padding(18)).Children(func() {
+				ui.Icon(globeIcon).Style(style.Width(24), style.Height(24), style.TextColor(func() style.Color { return a.palette().textMuted }))
+				ui.Text(label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(func() style.Color { return a.palette().text }), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(280))
+				ui.Text(locales.MatrixBrowserPlaceholder()).Style(style.FontSize(12), style.TextColor(func() style.Color { return a.palette().textFaint }), style.TextAlign(style.Center))
+				button("matrix-open-single-"+sid, locales.MatrixOpenSingle(), "", false, pal, func() {
+					a.selectSession(sid)
+					a.syncUI()
+				})
 			})
 		} else {
-			a.paneContextBanner(c, pal, s, p)
-			a.paneHandoffBanner(c, pal, s, p, true)
-			a.paneReviewBanner(c, pal, s, p, true)
-			a.paneTerminal(c, pal, s, p)
+			pal := a.palette()
+			a.paneContextBanner(pal, s, p)
+			a.paneHandoffBanner(pal, s, p, true)
+			a.paneReviewBanner(pal, s, p, true)
+			a.paneTerminal(pal, s, p)
 		}
-		if !p.Browser() && a.set.DimUnfocused {
-			v := ui.Box(c.Key("veil")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Background(pal.veil)
-			v.Opacity(v.Animate("on", b2f(!focused), 160*time.Millisecond))
-		}
+		ui.Show(func() bool {
+			_ = a.signals().matrixRev.Get()
+			return !p.Browser() && a.set.DimUnfocused
+		}, func() {
+			veilOpacity := ui.AnimateTo(func() float32 { return b2f(!focused()) }, ui.Animation{Duration: 160 * time.Millisecond})
+			ui.Box().Key("veil").Style(
+				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+				style.Background(func() style.Color { return a.palette().veil }),
+				style.Opacity(veilOpacity.Get),
+			).PassThrough(true)
+		})
 	})
 }
 
-func (a *App) matrixCardHeader(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, idx int, focused bool) {
-	hdr := ui.Row(c.Key("hdr")).Height(34).Shrink(0).AlignItems(ui.Center).Padding(0, 8, 0, 10).Gap(6)
+func (a *App) matrixCardHeader(s *proto.Session, p *proto.Pane, idx int) {
+	sid, pid := s.ID, p.ID
+	focused := func() bool {
+		return a.signals().selected.Get() == sid
+	}
+	hdr := ui.Row().Key("hdr").Style(style.Height(34), style.NoShrink(true), style.Align(style.Center), style.Padding(0, 8, 0, 10), style.Gap(6))
 	hdr.Children(func() {
-		badgeBg, badgeFg, badgeBorder := pal.chip, pal.textMuted, pal.divider
-		if focused {
-			badgeBg = pal.accent.Alpha(0.18)
-			badgeFg = pal.accent
-			badgeBorder = pal.accent.Alpha(0.45)
-		}
-		ui.Box(c).Height(18).MinWidth(18).Padding(0, 5).Radius(radXS).Center().Shrink(0).
-			Background(badgeBg).Border(0.5, badgeBorder).Children(func() {
-			ui.Text(c, itoa(idx+1)).FontSize(11).FontWeight(650).FontFeatures("tnum").TextColor(badgeFg).SingleLine()
+		ui.Box().Style(
+			style.Height(18), style.MinWidth(18), style.Padding(0, 5), style.Radius(radXS), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+			style.Background(func() style.Color {
+				pal := a.palette()
+				if focused() {
+					return pal.accent.Alpha(0.18)
+				}
+				return pal.chip
+			}),
+			style.BorderWidth(0.5),
+			style.BorderColor(func() style.Color {
+				pal := a.palette()
+				if focused() {
+					return pal.accent.Alpha(0.45)
+				}
+				return pal.divider
+			}),
+		).Children(func() {
+			ui.Text(itoa(idx+1)).Style(
+				style.FontSize(11), style.FontWeight(650), style.FontFeatures("tnum"),
+				style.TextColor(func() style.Color {
+					pal := a.palette()
+					if focused() {
+						return pal.accent
+					}
+					return pal.textMuted
+				}),
+				style.SingleLine(true),
+			)
 		})
 
-		if p.Status != proto.Idle || p.Unread {
-			statusIconP(c, pal, p.Status, p.Unread, p.Progress, 13)
-		} else {
-			col := programColor(pal, p)
-			if p.Process == "" && !p.Browser() && p.Status != proto.Exited {
-				col = pal.accent
+		ui.Dynamic(func() {
+			_ = a.signals().matrixRev.Get()
+			_ = a.signals().paneMetaRev.Get()
+			_ = a.signals().themeRev.Get()
+			pal := a.palette()
+			cur := a.session(sid)
+			if cur == nil {
+				cur = s
 			}
-			renderProgramIcon(c, p, 13, col, !focused)
-		}
-
-		titleCol := pal.textMuted
-		if focused {
-			titleCol = pal.text
-		}
-		ui.Text(c, matrixCardTitle(s, p, a.set.SessionName)).FontSize(12.5).FontWeight(600).
-			TextColor(titleCol).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-		ui.Spacer(c)
-
-		gi := p.Git
-		if gi == nil {
-			gi = sessionGit(s)
-		}
-		room := a.paneRef("matrix-card-" + s.ID).Bounds(c).W
-		if gi != nil && (room == 0 || room >= 260) {
-			b := ui.ButtonBase(c.Key("matrix-git-"+s.ID)).Height(22).Padding(0, 7).Gap(4).Radius(radSM).
-				AlignItems(ui.Center).Shrink(0).Background(pal.chip).Label(branchName(gi)).Tooltip(gitSummary(gi))
-			if b.Hovered() {
-				b.Background(pal.rowHover)
+			cp := cur.PaneByID(pid)
+			if cp == nil {
+				cp = p
 			}
-			b.Children(func() {
-				ui.Icon(c, branchIcon).Size(11, 11).TextColor(pal.textFaint).Shrink(0)
-				ui.Text(c, branchName(gi)).FontSize(11.5).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MaxWidth(140)
-			})
-			if b.Clicked() {
-				sid, pid := s.ID, p.ID
-				a.defer_(func() {
+			if cp.Status != proto.Idle || cp.Unread {
+				statusIconP(pal, cp.Status, cp.Unread, cp.Progress, 13)
+			} else {
+				col := programColor(pal, cp)
+				if cp.Process == "" && !cp.Browser() && cp.Status != proto.Exited {
+					col = pal.accent
+				}
+				renderProgramIcon(cp, 13, col, !focused())
+			}
+			titleCol := pal.textMuted
+			if focused() {
+				titleCol = pal.text
+			}
+			ui.Text(matrixCardTitle(cur, cp, a.set.SessionName)).Style(style.FontSize(12.5), style.FontWeight(600), style.TextColor(titleCol), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+		})
+		ui.Spacer()
+
+		ui.Dynamic(func() {
+			_ = a.signals().matrixRev.Get()
+			_ = a.signals().paneMetaRev.Get()
+			_ = a.signals().paneLayoutRev.Get()
+			_ = a.signals().themeRev.Get()
+			cur := a.session(sid)
+			if cur == nil {
+				cur = s
+			}
+			cp := cur.PaneByID(pid)
+			if cp == nil {
+				cp = p
+			}
+			gi := cp.Git
+			if gi == nil {
+				gi = sessionGit(cur)
+			}
+			room := a.elRef("matrix-card-" + sid).Bounds().W
+			if gi != nil && (room == 0 || room >= 260) {
+				b := ui.ButtonBase().Key("matrix-git-"+sid).Style(
+					style.Height(22), style.Padding(0, 7), style.Gap(4), style.Radius(radSM), style.Align(style.Center), style.NoShrink(true),
+					style.Background(func() style.Color { return a.palette().chip }),
+					style.Hover(style.Background(a.palette().rowHover)),
+				).Label(branchName(gi)).Tooltip(gitSummary(gi))
+				b.Children(func() {
+					ui.Icon(branchIcon).Style(style.Width(11), style.Height(11), style.TextColor(func() style.Color { return a.palette().textFaint }), style.NoShrink(true))
+					ui.Text(branchName(gi)).Style(style.FontSize(11.5), style.TextColor(func() style.Color { return a.palette().textMuted }), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(140))
+				})
+				b.OnClick(func() {
 					cur := a.session(sid)
 					if cur == nil {
 						return
@@ -733,33 +917,39 @@ func (a *App) matrixCardHeader(c *ui.Context, pal *palette, s *proto.Session, p 
 						a.setFocus(cur, pid)
 					}
 					a.openFilesWorkspace(cur, sideChanges)
+					a.syncUI()
 				})
 			}
-		}
+		})
 
-		sid := s.ID
-		maxBtn := ui.ButtonBase(c.Key("matrix-max-"+s.ID)).Size(22, 22).Radius(radSM).Center().
-			TextColor(pal.textMuted).Label(locales.MatrixFocusSingle()).Tooltip(locales.MatrixFocusSingle())
-		if maxBtn.Pressed() {
-			maxBtn.Background(pal.rowHover.Alpha(0.12))
-		} else if maxBtn.Hovered() {
-			maxBtn.Background(pal.rowHover).TextColor(pal.text)
-		}
-		maxBtn.Children(func() { ui.Icon(c, zoomIcon).Size(12, 12) })
-		if maxBtn.Clicked() {
-			a.defer_(func() { a.selectSession(sid) })
-		}
+		maxBtn := ui.ButtonBase().Key("matrix-max-"+sid).Style(
+			style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
+			style.TextColor(func() style.Color { return a.palette().textMuted }),
+			style.Hover(
+				style.Background(a.palette().rowHover),
+				style.TextColor(a.palette().text),
+			),
+			style.Pressed(style.Background(a.palette().rowHover.Alpha(0.12))),
+		).Label(locales.MatrixFocusSingle()).Tooltip(locales.MatrixFocusSingle())
+		maxBtn.Children(func() { ui.Icon(zoomIcon).Style(style.Width(12), style.Height(12)) })
+		maxBtn.OnClick(func() {
+			a.selectSession(sid)
+			a.syncUI()
+		})
 
-		clBtn := ui.ButtonBase(c.Key("matrix-close-"+s.ID)).Size(22, 22).Radius(radSM).Center().
-			TextColor(pal.textMuted).Label(locales.ActionCloseSession()).Tooltip(locales.ActionCloseSession())
-		if clBtn.Pressed() {
-			clBtn.Background(pal.rowHover.Alpha(0.12))
-		} else if clBtn.Hovered() {
-			clBtn.Background(pal.rowHover).TextColor(pal.text)
-		}
-		clBtn.Children(func() { ui.Icon(c, closeIcon).Size(11, 11) })
-		if clBtn.Clicked() {
-			a.defer_(func() { a.closeSession(sid, true) })
-		}
+		clBtn := ui.ButtonBase().Key("matrix-close-"+sid).Style(
+			style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
+			style.TextColor(func() style.Color { return a.palette().textMuted }),
+			style.Hover(
+				style.Background(a.palette().rowHover),
+				style.TextColor(a.palette().text),
+			),
+			style.Pressed(style.Background(a.palette().rowHover.Alpha(0.12))),
+		).Label(locales.ActionCloseSession()).Tooltip(locales.ActionCloseSession())
+		clBtn.Children(func() { ui.Icon(closeIcon).Style(style.Width(11), style.Height(11)) })
+		clBtn.OnClick(func() {
+			a.closeSession(sid, true)
+			a.syncUI()
+		})
 	})
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 
@@ -542,7 +543,7 @@ func TestViewerEdits(t *testing.T) {
 		t.Error("the viewer doesn't say it has unsaved changes")
 	}
 	shot(t, tt, "viewer-unsaved")
-	a.paneRef("side-card").Focus() // as the user typing there has it
+	a.elRef("side-card").Focus() // as the user typing there has it
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyS)
 	p, ok := written()
@@ -580,6 +581,7 @@ func TestViewerEdits(t *testing.T) {
 	ch.base, ch.scope, ch.stamp = git.BaseHead, scope, gitStamp(g)
 	ch.res = &proto.GitChanges{Root: "/tmp/demo", Files: []proto.GitFile{{Path: "pkg/a.go", Status: "modified", Added: 1}}}
 	ch.fetched = time.Now()
+	a.syncSide()
 	tt.Frame()
 	sf := ch.files[scope+"|pkg/a.go"]
 	if sf == nil {
@@ -593,7 +595,7 @@ func TestViewerEdits(t *testing.T) {
 	a.local().cl = cl
 	sf.d.New.Edit(editor.Edit{Start: 0, End: 0, Text: "// A.\n"})
 	ch.focus = sf
-	a.paneRef("side-card").Focus()
+	a.elRef("side-card").Focus()
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyS)
 	p, ok = written()
@@ -848,6 +850,7 @@ func TestRightSidebarOpensShown(t *testing.T) {
 		t.Fatalf("the sidebar shows with no session, %v wide", a.side.barW)
 	}
 	a.loaded = true
+	a.syncUI()
 	tt.Frame()
 	if a.side.barW != a.rightWidth() {
 		t.Errorf("as the state came, the sidebar was %v wide, not at once %v", a.side.barW, a.rightWidth())
@@ -876,16 +879,16 @@ func TestRightSidebarEdge(t *testing.T) {
 	tt.Frame()
 	edge := 1280 - a.side.barW
 	for dx := float32(-4); dx <= 4; dx++ {
-		tt.Move(edge+dx, 400)
+		tt.MoveTo(ui.Point{X: edge + dx, Y: 400})
 		tt.Frame()
-		if c := tt.Cursor(); c != ui.CursorResizeColumn {
+		if c := tt.Cursor(); c != style.CursorResizeColumn {
 			t.Errorf("%v from the edge, the cursor is %v", dx, c)
 		}
 	}
 	w := a.rightWidth()
-	tt.Press(edge, 400)
-	tt.Move(edge-40, 400)
-	tt.Release(edge-40, 400)
+	tt.Press(ui.Point{X: edge, Y: 400}, 0)
+	tt.MoveTo(ui.Point{X: edge - 40, Y: 400})
+	tt.Release(ui.Point{X: edge - 40, Y: 400})
 	tt.Frame()
 	if got := a.rightWidth(); got != w+40 {
 		t.Errorf("dragging the edge 40 left made the sidebar %v wide, want %v", got, w+40)
@@ -904,9 +907,9 @@ func TestNarrowWindowKeepsViewerBesideSidebar(t *testing.T) {
 	a.showFile(fv, []byte("package main\n"))
 	a.openView(s, sideFiles, fv)
 	var card, row ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.view(c)
-		card, row = a.paneRef("side-card").Bounds(c), a.paneRef("with-side").Bounds(c)
+	tt := ui.NewTester(func() {
+		a.view()
+		ui.AfterFrame(func() { card, row = a.elRef("side-card").Bounds(), a.elRef("with-side").Bounds() })
 	}, 560, 600)
 	tt.Frame()
 	a.toggleRight() // shown anyway, as the window crowds it
@@ -945,7 +948,7 @@ func TestRightSidebarMakesRoom(t *testing.T) {
 	}
 	show := a.tip("Show Right Sidebar", "rightSidebar.toggle")
 
-	tt.SetSize(640, 720)
+	tt.Resize(float32(640), float32(720))
 	settle()
 	if a.side.barW != 0 || a.prefs.Side != sideFiles {
 		t.Fatalf("a narrow window left the sidebar %v wide, shown %q", a.side.barW, a.prefs.Side)
@@ -954,13 +957,13 @@ func TestRightSidebarMakesRoom(t *testing.T) {
 	if !ok {
 		t.Fatal("missing sidebar button")
 	}
-	tt.Move(before.X+before.W/2, before.Y+before.H/2)
+	tt.MoveTo(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2})
 	tt.Frame()
 	after, ok := tt.Find(show)
 	if !ok || before != after || after.W != 28 {
 		t.Fatalf("hover moved or clipped the sidebar button: before=%+v after=%+v", before, after)
 	}
-	tt.Move(0, 700)
+	tt.MoveTo(ui.Point{X: 0, Y: 700})
 	tt.Frame()
 	if err := tt.Click(show); err != nil {
 		t.Fatal(err)
@@ -973,14 +976,14 @@ func TestRightSidebarMakesRoom(t *testing.T) {
 		t.Error("the button stayed with the sidebar shown")
 	}
 
-	tt.SetSize(1280, 720)
+	tt.Resize(float32(1280), float32(720))
 	settle()
-	tt.SetSize(640, 720)
+	tt.Resize(float32(640), float32(720))
 	settle()
 	if a.side.barW != 0 {
 		t.Error("narrowing the window again didn't hide the sidebar")
 	}
-	tt.SetSize(1280, 720)
+	tt.Resize(float32(1280), float32(720))
 	settle()
 	if a.side.barW != a.rightWidth() {
 		t.Error("widening the window didn't show the sidebar again")
@@ -994,7 +997,7 @@ func TestPaneHeaderSidebarButtonHover(t *testing.T) {
 			t.Run(fmt.Sprintf("%s-%d", mode, width), func(t *testing.T) {
 				a := testApp(t)
 				a.prefs.Side = ""
-				tt := ui.NewTester(a.view, width, 720)
+				tt := ui.NewTester(a.view, float32(width), 720)
 				tt.SetDark(dark)
 				tt.Frame()
 				tt.Advance(time.Second)
@@ -1005,11 +1008,12 @@ func TestPaneHeaderSidebarButtonHover(t *testing.T) {
 					t.Fatalf("sidebar button missing or clipped: %+v", before)
 				}
 				shot(t, tt, fmt.Sprintf("pane-header-%s-%d-idle", mode, width))
-				tt.Move(before.X+before.W/2, before.Y+before.H/2)
+				tt.MoveTo(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2})
 				tt.Frame()
 				tt.Advance(time.Second)
 				tt.Frame()
-				after, ok := tt.Find(show)
+				control, ok := tt.AccessByRole(ui.RoleButton, show)
+				after := control.Bounds
 				if !ok || before != after {
 					t.Fatalf("hover moved sidebar button: before=%+v after=%+v", before, after)
 				}
@@ -1038,16 +1042,16 @@ func TestViewerFollowsResize(t *testing.T) {
 	a.showFile(fv, []byte("package main\n"))
 	a.openView(s, sideFiles, fv)
 	var card, row ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.view(c)
-		card, row = a.paneRef("side-card").Bounds(c), a.paneRef("with-side").Bounds(c)
+	tt := ui.NewTester(func() {
+		a.view()
+		ui.AfterFrame(func() { card, row = a.elRef("side-card").Bounds(), a.elRef("with-side").Bounds() })
 	}, 1300, 720)
 	for range 3 {
 		tt.Frame()
 		tt.Advance(time.Second)
 	}
 	for _, w := range []int{1320, 1340, 1310, 1290, 1330} {
-		tt.SetSize(w, 720)
+		tt.Resize(float32(w), float32(720))
 		tt.Frame()
 		if want := row.W - minPanes; math.Abs(float64(card.W-want)) > 0.5 {
 			t.Errorf("at %d wide the viewer is %v wide, want %v as the row is %v", w, card.W, want, row.W)
@@ -1085,15 +1089,15 @@ func TestDragFileIntoPane(t *testing.T) {
 	// Pane b is the right one of the two, left of the Files tab.
 	x, y := row.X+row.W/2, row.Y+row.H/2
 	tx, ty := row.X-220, float32(400)
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 12; i++ {
 		f := float32(i) / 12
-		tt.Move(x+(tx-x)*f, y+(ty-y)*f)
+		tt.MoveTo(ui.Point{X: x + (tx-x)*f, Y: y + (ty-y)*f})
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
 	}
 	shot(t, tt, "drag-file-into-pane")
-	tt.Release(tx, ty)
+	tt.Release(ui.Point{X: tx, Y: ty})
 	tt.Frame()
 	tt.Frame()
 	if got := sinkB.written(t); got != "'/tmp/demo/my notes.md'" {

@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -14,9 +15,9 @@ import (
 // a click opens the project's three-column Changes workspace (uncommitted).
 // In a narrow pane, whose header the title and its controls fill, it shows
 // its counts alone, or nothing.
-func (a *App) gitChip(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane) {
+func (a *App) gitChip(pal *palette, s *proto.Session, p *proto.Pane) {
 	g := p.Git
-	room := a.paneRef("card-" + p.ID).Bounds(c).W
+	room := a.elRef("card-" + p.ID).Bounds().W
 	if room > 0 && room < 320 {
 		return
 	}
@@ -24,39 +25,43 @@ func (a *App) gitChip(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	summary := gitSummary(g)
 	// It gives up its room before the title does: its branch shrinks
 	// first, down to its counts.
-	b := ui.ButtonBase(c.Key("git")).Height(24).Padding(0, 8).Gap(5).Radius(7).AlignItems(ui.Center).Shrink(8).
-		Label(summary).Tooltip(summary + "\n" + a.tip(locales.GitShowChanges(), "changes.toggle"))
-	if b.Hovered() || a.prefs.Side == sideChanges {
-		b.Background(pal.rowHover)
-	}
+	b := ui.ButtonBase().Key("git").Style(
+		style.Height(24), style.Padding(0, 8), style.Gap(5), style.Radius(7), style.Align(style.Center), style.Shrink(8),
+		style.Background(func() style.Color {
+			if a.prefs.Side == sideChanges {
+				return a.palette().rowHover
+			}
+			return style.Transparent
+		}),
+		style.Hover(style.Background(a.palette().rowHover)),
+	).Label(summary).Tooltip(summary + "\n" + a.tip(locales.GitShowChanges(), "changes.toggle"))
 	b.Children(func() {
-		ui.Icon(c, branchIcon).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
+		ui.Icon(branchIcon).Style(style.Width(12), style.Height(12), style.TextColor(func() style.Color { return a.palette().textFaint }), style.NoShrink(true))
 		if compact && g.Files > 0 {
-			a.lineCounts(c, pal, g.Added, g.Removed, 12)
+			a.lineCounts(pal, g.Added, g.Removed, 12)
 			return
 		}
-		ui.Text(c, branchName(g)).FontSize(12.5).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).MaxWidth(180)
+		ui.Text(branchName(g)).Style(style.FontSize(12.5), style.TextColor(func() style.Color { return a.palette().textMuted }), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(180))
 		if st := gitState(g.State); st != "" {
-			ui.Text(c, st).FontSize(12).TextColor(pal.attention).SingleLine().Shrink(0)
+			ui.Text(st).Style(style.FontSize(12), style.TextColor(func() style.Color { return a.palette().attention }), style.SingleLine(true), style.NoShrink(true))
 		}
-		a.lineCounts(c, pal, g.Added, g.Removed, 12)
+		a.lineCounts(pal, g.Added, g.Removed, 12)
 	})
-	if b.Clicked() {
-		sid, pid := s.ID, p.ID
-		a.defer_(func() {
-			cur := a.session(sid)
-			if cur == nil {
-				return
-			}
-			if a.selected != cur.ID {
-				a.selectSession(cur.ID)
-			}
-			if a.focusOf(cur) != pid && cur.PaneByID(pid) != nil {
-				a.setFocus(cur, pid)
-			}
-			a.openFilesWorkspace(cur, sideChanges)
-		})
-	}
+	sid, pid := s.ID, p.ID
+	b.OnClick(func() {
+		cur := a.session(sid)
+		if cur == nil {
+			return
+		}
+		if a.selected != cur.ID {
+			a.selectSession(cur.ID)
+		}
+		if a.focusOf(cur) != pid && cur.PaneByID(pid) != nil {
+			a.setFocus(cur, pid)
+		}
+		a.openFilesWorkspace(cur, sideChanges)
+		a.syncUI()
+	})
 }
 
 // branchName is a worktree's branch, or its commit while detached.

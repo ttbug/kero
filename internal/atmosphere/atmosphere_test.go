@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/atmosphere"
@@ -29,17 +30,27 @@ func TestControllerStaticReduceMotionAndDeltaClamp(t *testing.T) {
 			}
 
 			var boxW, boxH float32 = 320, 200
-			tt := ui.NewTester(func(c *ui.Context) {
-				ctrl.Configure(cfg, boxW, boxH)
-				ctrl.Advance(c.Now())
-				row := ui.Row(c).Fill()
-				row.Draw(ctrl.PaintBack)
+			cfgSig := ui.NewSignalFunc(cfg, nil)
+			var row ui.Element
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				row = ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill))
+				row.Draw(func(p *ui.Painter, r ui.Rect) {
+					ctrl.Configure(cfgSig.Peek(), boxW, boxH)
+					ctrl.Advance(p.Now())
+					ctrl.PaintBack(p, r)
+				})
 				row.DrawOver(ctrl.PaintOver)
-			}, int(boxW), int(boxH))
+				ui.Effect(func() {
+					cfgSig.Get()
+					c.Preferences()
+					row.Repaint()
+				})
+			}, boxW, boxH)
 
 			tt.Frame()
-			if !tt.FramePending() {
-				t.Fatalf("%s: expected FramePending=true in dynamic mode", preset)
+			if !(tt.Timers() > 0 || tt.FrameRequested()) {
+				t.Fatalf("%s: expected animation timer or FrameRequested in dynamic mode", preset)
 			}
 			img1 := clonePix(tt.Image())
 
@@ -52,31 +63,33 @@ func TestControllerStaticReduceMotionAndDeltaClamp(t *testing.T) {
 
 			// Sleep/occlusion clamp: advancing 30 minutes should clamp dt to <= MaxDT.
 			before := ctrl.Elapsed()
-			ctrl.Advance(tt.Now().Add(30 * time.Minute))
+			now := time.Unix(1_000_000, 0).Add(30 * time.Minute)
+			ctrl.Advance(now)
 			delta := ctrl.Elapsed() - before
 			if delta > atmosphere.MaxDT+1e-5 {
 				t.Fatalf("%s: elapsed jumped by %v, want <= %v", preset, delta, atmosphere.MaxDT)
 			}
 
 			// Same-timestamp Advance must be idempotent.
-			sameNow := tt.Now().Add(30 * time.Minute)
 			beforeSame := ctrl.Elapsed()
-			ctrl.Advance(sameNow)
+			ctrl.Advance(now)
 			if ctrl.Elapsed() != beforeSame {
 				t.Fatalf("%s: same-timestamp Advance mutated elapsed %v -> %v", preset, beforeSame, ctrl.Elapsed())
 			}
 
 			// StaticEco mode freezes at 0 fps with zero pixel drift across time.
 			cfg.StaticEco = true
+			cfgSig.Set(cfg)
+			tt.Advance(40 * time.Millisecond)
 			tt.Frame()
-			if tt.FramePending() {
-				t.Fatalf("%s: expected FramePending=false in StaticEco mode", preset)
+			if tt.Timers() > 0 || tt.FrameRequested() {
+				t.Fatalf("%s: expected 0 fps (no timers/FrameRequested) in StaticEco mode", preset)
 			}
 			static1 := clonePix(tt.Image())
 			tt.Advance(500 * time.Millisecond)
 			tt.Frame()
-			if tt.FramePending() {
-				t.Fatalf("%s: expected FramePending=false after advance in StaticEco mode", preset)
+			if tt.Timers() > 0 || tt.FrameRequested() {
+				t.Fatalf("%s: expected 0 fps after advance in StaticEco mode", preset)
 			}
 			static2 := clonePix(tt.Image())
 			if !bytes.Equal(static1, static2) {
@@ -86,17 +99,19 @@ func TestControllerStaticReduceMotionAndDeltaClamp(t *testing.T) {
 			// ReduceMotion always forces 0 fps even when StaticEco is false and EasterEgg is triggered.
 			cfg.StaticEco = false
 			cfg.ReduceMotion = true
+			cfgSig.Set(cfg)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.Advance(40 * time.Millisecond)
 			tt.Frame()
-			if tt.FramePending() {
-				t.Fatalf("%s: expected FramePending=false under ReduceMotion", preset)
+			if tt.Timers() > 0 || tt.FrameRequested() {
+				t.Fatalf("%s: expected 0 fps under ReduceMotion", preset)
 			}
 			if ctrl.TriggerEasterEgg() {
 				t.Fatalf("%s: TriggerEasterEgg should return false under ReduceMotion", preset)
 			}
 			tt.Frame()
-			if tt.FramePending() {
-				t.Fatalf("%s: expected FramePending=false after rejected EasterEgg under ReduceMotion", preset)
+			if tt.Timers() > 0 || tt.FrameRequested() {
+				t.Fatalf("%s: expected 0 fps after rejected EasterEgg under ReduceMotion", preset)
 			}
 		})
 	}
@@ -104,15 +119,17 @@ func TestControllerStaticReduceMotionAndDeltaClamp(t *testing.T) {
 
 func TestPresetOffProducesNoAnimation(t *testing.T) {
 	ctrl := atmosphere.NewController(scenes.New)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ctrl.Configure(atmosphere.Config{Preset: atmosphere.PresetOff}, 200, 140)
-		ctrl.Advance(c.Now())
-		row := ui.Row(c).Fill()
-		row.Draw(ctrl.PaintBack)
+	tt := ui.NewTester(func() {
+		row := ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill))
+		row.Draw(func(p *ui.Painter, r ui.Rect) {
+			ctrl.Configure(atmosphere.Config{Preset: atmosphere.PresetOff}, 200, 140)
+			ctrl.Advance(p.Now())
+			ctrl.PaintBack(p, r)
+		})
 		row.DrawOver(ctrl.PaintOver)
 	}, 200, 140)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.Timers() > 0 || tt.FrameRequested() {
 		t.Fatal("PresetOff should not keep frames pending")
 	}
 }
@@ -139,23 +156,27 @@ func TestEasterEggsCompleteAndReturnToStaticZeroFPS(t *testing.T) {
 				StaticEco: true,
 				Dark:      true,
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ctrl.Configure(cfg, 360, 220)
-				ctrl.Advance(c.Now())
-				row := ui.Row(c).Fill()
-				row.Draw(ctrl.PaintBack)
+			var row ui.Element
+			tt := ui.NewTester(func() {
+				row = ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill))
+				row.Draw(func(p *ui.Painter, r ui.Rect) {
+					ctrl.Configure(cfg, 360, 220)
+					ctrl.Advance(p.Now())
+					ctrl.PaintBack(p, r)
+				})
 				row.DrawOver(ctrl.PaintOver)
 			}, 360, 220)
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.Timers() > 0 || tt.FrameRequested() {
 				t.Fatalf("%s: StaticEco should start idle", preset)
 			}
 
 			if !ctrl.TriggerEasterEgg() {
 				t.Fatalf("%s: TriggerEasterEgg returned false", preset)
 			}
+			row.Repaint()
 			tt.Frame()
-			if !tt.FramePending() {
+			if !(tt.Timers() > 0 || tt.FrameRequested()) {
 				t.Fatalf("%s: expected Easter egg animation to request frames", preset)
 			}
 
@@ -164,7 +185,7 @@ func TestEasterEggsCompleteAndReturnToStaticZeroFPS(t *testing.T) {
 			for range 200 {
 				tt.Advance(33 * time.Millisecond)
 				tt.Frame()
-				if !tt.FramePending() {
+				if tt.Timers() == 0 && !tt.FrameRequested() {
 					settled = true
 					break
 				}
@@ -181,13 +202,16 @@ func TestStarfallCanvasReusedAcrossFrames(t *testing.T) {
 	sc.Resize(320, 200)
 	cfg := atmosphere.Config{Preset: atmosphere.PresetStarfall, Intensity: 0.75, Dark: true}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+	var box ui.Element
+	tt := ui.NewTester(func() {
+		box = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.RepaintNext()
 			sc.Update(0.033, cfg)
 			sc.PaintBack(p, r.W, r.H, cfg)
 			sc.PaintOver(p, r.W, r.H, cfg)
 		})
 	}, 320, 200)
+	_ = box
 
 	tt.Frame()
 	p1 := clonePix(tt.Image())
@@ -209,18 +233,22 @@ func TestRetinaNoMaskAtlasOverflowOrTextFlicker(t *testing.T) {
 				Dark:      true,
 			}
 
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				w, h := c.Size()
-				ctrl.Configure(cfg, w, h)
-				ctrl.Advance(c.Now())
-				row := ui.Row(c).Fill()
-				row.Draw(ctrl.PaintBack)
+			tt := ui.NewTesterWith(func() {
+				c := ui.Current()
+				size := c.Size()
+				row := ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill))
+				row.Draw(func(p *ui.Painter, r ui.Rect) {
+					sz := size.Peek()
+					ctrl.Configure(cfg, sz.Width, sz.Height)
+					ctrl.Advance(p.Now())
+					ctrl.PaintBack(p, r)
+				})
 				row.DrawOver(ctrl.PaintOver)
 				row.Children(func() {
-					ui.Column(c).Width(240).Padding(16).Gap(8).Children(func() {
-						ui.Column(c.Key("card")).Padding(12).Radius(8).Background(ui.RGB(28, 30, 38)).Children(func() {
-							ui.Text(c, "xview").FontSize(18).FontWeight(700).TextColor(ui.RGB(236, 236, 240))
-							ui.Text(c, "当前项目 1").FontSize(13).TextColor(ui.RGB(180, 184, 196))
+					ui.Column().Style(s.Width(240), s.Padding(16), s.Gap(8)).Children(func() {
+						ui.Column().Key("card").Style(s.Padding(12), s.Radius(8), s.Background(s.RGB(28, 30, 38))).Children(func() {
+							ui.Text("xview").Style(s.FontSize(18), s.FontWeight(700), s.TextColor(s.RGB(236, 236, 240)))
+							ui.Text("当前项目 1").Style(s.FontSize(13), s.TextColor(s.RGB(180, 184, 196)))
 						})
 					})
 				})
@@ -241,6 +269,9 @@ func TestRetinaNoMaskAtlasOverflowOrTextFlicker(t *testing.T) {
 			// glyph stability across 30 frames with zero MaskAtlas eviction flicker.
 			if preset == atmosphere.PresetRain {
 				tt.Advance(1400 * time.Millisecond)
+				tt.Frame()
+			} else if preset == atmosphere.PresetStarfall {
+				tt.Advance(2800 * time.Millisecond)
 				tt.Frame()
 			}
 			baseline := cropRGBA(tt.Image(), int(cardRect.X*2), int(cardRect.Y*2), int(cardRect.W*2), int(cardRect.H*2))
@@ -275,8 +306,9 @@ func TestRainBottomRipplesVisible(t *testing.T) {
 	sc.Resize(640, 360)
 	cfg := atmosphere.Config{Preset: atmosphere.PresetRain, Intensity: 0.9, Dark: true}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.RepaintNext()
 			sc.Update(0.033, cfg)
 			sc.PaintBack(p, r.W, r.H, cfg)
 			sc.PaintOver(p, r.W, r.H, cfg)
@@ -316,15 +348,17 @@ func TestRainLightningBoltNoFullScreenFlash(t *testing.T) {
 	sc.TriggerEasterEgg()
 	sc.Update(0.06, cfg)
 
-	bg := ui.RGB(30, 32, 40)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+	bg := s.RGB(30, 32, 40)
+	var box ui.Element
+	tt := ui.NewTesterWith(func() {
+		box = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, bg, 0)
 			sc.PaintOver(p, r.W, r.H, cfg)
 		})
 	}, 640, 360, ui.TesterOptions{Dark: true})
 
 	checkPaintOver := func(label string) {
+		box.Repaint()
 		tt.Frame()
 		img := tt.Image()
 		minRow, maxRow := 360, -1
@@ -371,6 +405,7 @@ func TestRainLightningBoltNoFullScreenFlash(t *testing.T) {
 	for strike := range 5 {
 		sc.TriggerEasterEgg()
 		sc.Update(0.06, cfg)
+		box.Repaint()
 		tt.Frame()
 		img := tt.Image()
 		minRow, maxRow := 360, -1
@@ -403,8 +438,9 @@ func TestRainLightningBoltNoFullScreenFlash(t *testing.T) {
 			msc := scenes.New(atmosphere.PresetRain)
 			msc.Resize(640, 360)
 
-			mtt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+			var mbox ui.Element
+			mtt := ui.NewTesterWith(func() {
+				mbox = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 					msc.PaintBack(p, r.W, r.H, mcfg)
 					msc.PaintOver(p, r.W, r.H, mcfg)
 				})
@@ -413,6 +449,7 @@ func TestRainLightningBoltNoFullScreenFlash(t *testing.T) {
 			// Trigger strike 1 and inspect near peak 2 (0.27s).
 			msc.TriggerEasterEgg()
 			msc.Update(0.27, mcfg)
+			mbox.Repaint()
 			mtt.Frame()
 			strike1 := clonePix(mtt.Image())
 
@@ -438,6 +475,7 @@ func TestRainLightningBoltNoFullScreenFlash(t *testing.T) {
 			if msc.EasterEggActive() {
 				t.Fatalf("%s: expected EasterEggActive=false after >1.2s", mode)
 			}
+			mbox.Repaint()
 			mtt.Frame()
 			settled := clonePix(mtt.Image())
 			if bytes.Equal(strike1, settled) {
@@ -447,6 +485,7 @@ func TestRainLightningBoltNoFullScreenFlash(t *testing.T) {
 			// Second strike should generate a distinct bolt shape/column.
 			msc.TriggerEasterEgg()
 			msc.Update(0.06, mcfg)
+			mbox.Repaint()
 			mtt.Frame()
 			strike2 := clonePix(mtt.Image())
 			if bytes.Equal(strike1, strike2) {
@@ -470,9 +509,10 @@ func TestDisableAutoEffectSuppressesPeriodicButAllowsManualEasterEgg(t *testing.
 	for range 500 {
 		sc.Update(0.05, cfg)
 	}
-	bg := ui.RGB(30, 32, 40)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+	bg := s.RGB(30, 32, 40)
+	var box ui.Element
+	tt := ui.NewTesterWith(func() {
+		box = ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, bg, 0)
 			sc.PaintOver(p, r.W, r.H, cfg)
 		})
@@ -501,6 +541,7 @@ func TestDisableAutoEffectSuppressesPeriodicButAllowsManualEasterEgg(t *testing.
 	if !sc.EasterEggActive() {
 		t.Fatal("expected manual TriggerEasterEgg to activate even when DisableAutoEffect=true")
 	}
+	box.Repaint()
 	tt.Frame()
 	imgBolt := tt.Image()
 	brightBolt := 0

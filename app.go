@@ -111,21 +111,24 @@ type App struct {
 	st     proto.State
 	loaded bool // a state came
 
-	prefs      prefs
-	set        settings.Settings // the user's settings: Settings' controls edit it
-	applied    settings.Settings // set, as last applied and saved
-	setWin     *mygo.Window      // the Settings window, while open
-	ss         settingsState
-	selected   string
-	terms      map[string]*termEntry
-	webs       map[string]*webEntry // browser panes' pages, by pane
-	ads        adBlock              // what their pages block
-	icons      favicons             // and the icons they show
-	lru        []string
-	refs       map[string]*ui.Handle // panes' terminals, and splits, by id
-	focus      map[string]string     // the pane the user is in, by session
-	keyPane    string                // the pane that has the keyboard
-	layoutDrag struct {              // the split whose divider is dragged
+	prefs        prefs
+	set          settings.Settings // the user's settings: Settings' controls edit it
+	applied      settings.Settings // set, as last applied and saved
+	setWin       *mygo.Window      // the Settings window, while open
+	ss           settingsState
+	selected     string
+	terms        map[string]*termEntry
+	webs         map[string]*webEntry // browser panes' pages, by pane
+	ads          adBlock              // what their pages block
+	icons        favicons             // and the icons they show
+	lru          []string
+	els          map[string]ui.Element // panes' terminals, splits, and controls by id
+	pendingFocus string                // deferred element ref id to focus once mounted
+	sig          *appSignals           // reactive signals bridging App state to MyGo 1.0 views
+	chromeMemo   *ui.Memo[chrome]      // reactive sidebar slide geometry when view is mounted
+	focus        map[string]string     // the pane the user is in, by session
+	keyPane      string                // the pane that has the keyboard
+	layoutDrag   struct {              // the split whose divider is dragged
 		session, split string
 		ratio          float64 // where the pointer puts it, past its bounds
 	}
@@ -171,11 +174,6 @@ type App struct {
 	// it is built.
 	later []func()
 
-	// Focus follows the mouse: the pane the pointer went into, and where
-	// the pointer was last over a pane, in the window.
-	hoverPane string
-	hoverAt   [2]float32
-
 	// Panes dragged: the zone last under the pointer, the pane whose
 	// drop preview shows and since when, and the panes just moved, which
 	// spring in.
@@ -217,8 +215,8 @@ type confirmation struct {
 
 func newApp() *App {
 	a := &App{terms: map[string]*termEntry{}, webs: map[string]*webEntry{}, statuses: map[string]proto.Status{}, active: true, focused: true,
-		refs: map[string]*ui.Handle{}, focus: map[string]string{}, arrived: map[string]bool{},
-		atmo: atmosphere.NewController(scenes.New)}
+		els: map[string]ui.Element{}, focus: map[string]string{}, arrived: map[string]bool{},
+		atmo: atmosphere.NewController(scenes.New), sig: newAppSignals()}
 	a.loadPrefs()
 	a.loadBackup()
 	a.set = settings.Load()
@@ -284,10 +282,13 @@ func writePrefs(p prefs) error {
 	return os.Rename(tmp, prefsPath())
 }
 
-// update runs fn on the main thread, and draws.
+// update runs fn on the main thread, syncs UI signals, and draws.
 func (a *App) update(fn func()) {
 	if a.win != nil {
-		a.win.Update(fn)
+		a.win.Update(func() {
+			fn()
+			a.syncUI()
+		})
 	}
 }
 
@@ -402,6 +403,7 @@ func (a *App) setState(h *host, st proto.State) {
 	}
 	a.notify(first)
 	a.updateTitle()
+	a.syncUI()
 }
 
 // showNotification shows a notification about a session, which a click
@@ -661,6 +663,7 @@ func (a *App) selectSession(id string) {
 	if changed {
 		a.savePrefs()
 	}
+	a.syncUI()
 }
 
 // watching tells whether the user looks at the session: it's selected,
@@ -1074,9 +1077,6 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 		OnCopy: func(_ string, by terminal.CopySource) {
 			if by == terminal.CopySelect {
 				a.toast(locales.ToastCopiedToClipboard())
-				if a.win != nil {
-					a.win.Invalidate()
-				}
 			}
 		},
 	}
@@ -1197,6 +1197,15 @@ func (a *App) apply(s settings.Settings, save bool) error {
 	if old.Vibrancy != s.Vibrancy && a.win != nil {
 		a.win.SetVibrancy(vibrancyFor(s))
 	}
+	if old.Vibrancy != s.Vibrancy && a.setWin != nil {
+		a.setWin.SetVibrancy(vibrancyFor(s))
+	}
+	if themes || old.Appearance != s.Appearance || old.Language != s.Language || old.Vibrancy != s.Vibrancy {
+		bumpSig(a.signals().themeRev)
+	}
+	if old.Atmosphere != s.Atmosphere || old.AtmosphereIntensity != s.AtmosphereIntensity || old.AtmosphereAutoEffect != s.AtmosphereAutoEffect || old.AtmosphereStatic != s.AtmosphereStatic {
+		bumpSig(a.signals().atmosphereRev)
+	}
 	if !maps.Equal(old.Shortcuts, s.Shortcuts) && a.win != nil {
 		mygo.App.SetMenu(a.menu())
 		a.applyGlobalShortcuts()
@@ -1221,18 +1230,7 @@ func (a *App) apply(s settings.Settings, save bool) error {
 	if !slices.Equal(old.Hosts, s.Hosts) && a.win != nil {
 		a.syncHosts()
 	}
-	if a.win != nil {
-		a.win.Invalidate()
-	}
-	if a.setWin != nil {
-		a.setWin.Invalidate()
-	}
-	if a.docPreview.win != nil {
-		a.docPreview.win.Invalidate()
-	}
-	if a.quick.win != nil {
-		a.quick.win.Invalidate()
-	}
+	a.syncUI()
 	return saveErr
 }
 
@@ -1304,12 +1302,6 @@ func (a *App) reloadConfig() {
 		}
 		if changed && len(problems) > 0 {
 			a.toast(locales.ToastConfigProblems(len(problems)))
-		}
-		if a.setWin != nil {
-			a.setWin.Invalidate()
-		}
-		if a.docPreview.win != nil {
-			a.docPreview.win.Invalidate()
 		}
 	})
 }
@@ -1420,14 +1412,19 @@ func (a *App) callOn(h *host, method string, params any, done func(err error)) {
 	})
 }
 
-func (a *App) toast(msg string) { a.pendingToast = msg }
+func (a *App) toast(msg string) {
+	a.pendingToast = msg
+	if msg != "" && a.win != nil {
+		a.signals().toast.Set(msg)
+	}
+}
 
 // cliInstallResult reports the result in the window that started the install.
 func (a *App) cliInstallResult(fromSettings bool, msg string) {
 	if fromSettings && a.setWin != nil {
 		a.refreshAgents()
 		a.ss.toast = msg
-		a.setWin.Invalidate()
+		a.syncUI()
 		return
 	}
 	a.toast(msg)
@@ -1707,6 +1704,7 @@ func (a *App) endSession(id string, p proto.CloseParams) {
 		}
 	}
 	a.callOn(h, "close", p, nil)
+	a.syncUI()
 }
 
 // closeAllSessions closes every session of a group, leaving its
@@ -1734,6 +1732,7 @@ func (a *App) startRename(id string) {
 	}
 	init := a.sessionTitle(s)
 	a.renaming, a.renamingProject, a.renameBuf, a.renameInit, a.renameFrames = id, "", init, init, 0
+	a.syncSidebar()
 }
 
 func (a *App) commitRename() {
@@ -1742,12 +1741,14 @@ func (a *App) commitRename() {
 	s := a.session(id)
 	if s == nil || name == init {
 		a.focusTerminal()
+		a.syncSidebar()
 		return
 	}
 	s.Name = name // at once; the daemon's state follows
 	a.call(id, "rename", proto.RenameParams{ID: id, Name: name}, nil)
 	a.focusTerminal()
 	a.updateTitle()
+	a.syncSidebar()
 }
 
 func (a *App) startProjectRename(id string) {
@@ -1756,6 +1757,7 @@ func (a *App) startProjectRename(id string) {
 			a.renaming, a.renamingProject, a.renameBuf, a.renameFrames = "", id, p.Name, 0
 		}
 	}
+	a.syncSidebar()
 }
 
 func (a *App) commitProjectRename() {
@@ -1768,6 +1770,7 @@ func (a *App) commitProjectRename() {
 		}
 	}
 	a.focusTerminal()
+	a.syncSidebar()
 }
 
 func (a *App) moveSession(id, project string) {
@@ -1776,6 +1779,7 @@ func (a *App) moveSession(id, project string) {
 	}
 	a.reconcileMatrix()
 	a.call(id, "move", proto.MoveParams{ID: id, Project: project, Index: -1}, nil)
+	a.syncUI()
 }
 
 func (a *App) selectOffset(d int) {
@@ -1842,6 +1846,7 @@ func (a *App) toggleSidebar() {
 	a.matrix.sidebarAutoHidden = false
 	a.prefs.SidebarHidden = !a.prefs.SidebarHidden
 	a.savePrefs()
+	a.syncChrome()
 }
 
 // toggleSessionPanes shows or hides the panes of a split session under
@@ -1861,6 +1866,7 @@ func (a *App) toggleSessionPanes(id string) {
 		a.prefs.Expanded[id] = true
 	}
 	a.savePrefs()
+	a.syncSidebar()
 }
 
 func (a *App) toggleProject(id string) {
@@ -1869,6 +1875,7 @@ func (a *App) toggleProject(id string) {
 		delete(a.prefs.Collapsed, id)
 	}
 	a.savePrefs()
+	a.syncSidebar()
 }
 
 // quitApp quits the app; tests set it.

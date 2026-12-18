@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -12,15 +13,21 @@ import (
 	"kero/locales"
 )
 
-// findState is the find bar's: a search of a pane's output, its scrollback
-// included, as Ghostty's find.
 type findState struct {
 	pane  string // the pane searched; "" while the bar is closed
 	query string
 	// focus has the field take the keyboard, its text selected, as the
 	// bar opens.
-	focus bool
-	input ui.Handle
+	focus    bool
+	querySig *ui.Signal[string]
+	input    *ui.TextInputElement
+}
+
+func (f *findState) sig() *ui.Signal[string] {
+	if f.querySig == nil {
+		f.querySig = ui.NewSignal(f.query)
+	}
+	return f.querySig
 }
 
 // openFind opens the find bar over the pane the user is in, or gives the
@@ -40,6 +47,8 @@ func (a *App) openFind() {
 		}
 	}
 	a.find.pane, a.find.focus = id, true
+	a.find.sig().Set(a.find.query)
+	a.syncPanes()
 }
 
 // findStep goes to the next match, toward older output, or the previous
@@ -77,6 +86,7 @@ func (a *App) closeFind() {
 		go e.view.Page().StopFindInPage()
 	}
 	a.find.pane = ""
+	a.syncPanes()
 	if pane != "" {
 		a.focusPane(pane)
 	}
@@ -92,47 +102,91 @@ func (a *App) findTerm() *terminal.Terminal {
 
 // findBar floats over the top right of the pane searched: the query, how
 // many matches it has, and the buttons going through them.
-func (a *App) findBar(c *ui.Context, pal *palette, p *proto.Pane, t *terminal.Terminal) {
-	f := &a.find
-	// A terminal attached anew, as settings change, searches again.
-	if f.query != "" && t.SearchStatus().Text != f.query {
-		t.Search(f.query)
-	}
-	bar := ui.Row(c.Key("find")).Absolute().Top(8).Right(12).Height(36).Padding(0, 4, 0, 12).Gap(4).
-		AlignItems(ui.Center).Radius(10).Label(locales.FindLabel())
-	floating(bar, pal).Children(func() {
-		ui.Icon(c, searchIcon).Size(13, 13).TextColor(pal.textMuted).Shrink(0)
-		in := ui.TextInputBase(c.Key("q"), &f.query).Width(180).FontSize(13).Placeholder(locales.FindPlaceholder()).Bind(&f.input)
-		if f.focus {
-			f.focus = false
-			in.Focus().SetTextSelection(0, utf8.RuneCountInString(f.query))
-		}
-		if in.Changed() {
+func (a *App) findBar(p *proto.Pane, t *terminal.Terminal) {
+	pid := p.ID
+	ui.Show(func() bool {
+		_ = a.signals().findRev.Get()
+		return a.find.pane == pid
+	}, func() {
+		c := ui.Current()
+		f := &a.find
+		pal := a.palette()
+		status := ui.NewSignal(t.SearchStatus())
+		ui.AfterFrame(func() { status.Set(t.SearchStatus()) })
+		// A terminal attached anew, as settings change, searches again.
+		if f.query != "" && t.SearchStatus().Text != f.query {
 			t.Search(f.query)
 		}
-		switch {
-		case in.Submitted() && c.Modifiers()&ui.Shift != 0:
-			t.SearchPrevious()
-		case in.Submitted():
-			t.SearchNext()
-		}
-		st := t.SearchStatus()
-		count := ""
-		switch {
-		case f.query == "":
-		case st.Total == 0 && !st.Searching:
-			count = locales.FindNoMatches()
-		case st.Total > 0:
-			count = locales.FindCount(itoa(st.Selected), itoa(st.Total))
-		}
-		ui.Text(c, count).FontSize(12).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().MinWidth(56).TextAlign(ui.End).Margin(0, 4, 0, 0)
-		// Up goes back through the output, as Enter does, as in Ghostty.
-		iconButton(c, "next", chevronUpIcon, a.tip(locales.ActionFindNext(), "find.next"), pal, t.SearchNext)
-		iconButton(c, "previous", chevronDownIcon, a.tip(locales.ActionFindPrevious(), "find.previous"), pal, t.SearchPrevious)
-		iconButton(c, "close", closeIcon, locales.FindClose(), pal, func() { a.defer_(a.closeFind) })
+		bar := ui.Row().Key("find").Style(style.Position(style.Absolute), style.Top(8), style.Right(12), style.Height(36), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Radius(10)).Label(locales.FindLabel())
+		floating(bar, pal).Children(func() {
+			ui.Icon(searchIcon).Style(style.Width(13), style.Height(13), style.TextColor(func() style.Color { return a.palette().textMuted }), style.NoShrink(true))
+			in := ui.TextInputBase(f.sig())
+			f.input = in
+			ui.OnCleanup(func() {
+				if f.input == in {
+					f.input = nil
+				}
+			})
+			in.Placeholder(locales.FindPlaceholder())
+			in.Key("q").Style(style.Width(180), style.FontSize(13))
+			focusInput := func() {
+				f.focus = false
+				in.Focus()
+				in.SetTextSelection(0, utf8.RuneCountInString(f.query))
+			}
+			if f.focus {
+				in.AutoFocus()
+				f.focus = false
+				c.After(0, func() {
+					if in.Valid() {
+						in.SetTextSelection(0, utf8.RuneCountInString(f.query))
+					}
+				})
+			}
+			ui.Watch(a.signals().findRev.Get, func(_, _ uint64) {
+				if f.focus && a.find.pane == pid && in.Valid() {
+					focusInput()
+				}
+			})
+			in.OnChange(func() {
+				f.query = f.sig().Get()
+				t.Search(f.query)
+				bumpSig(a.signals().findRev)
+			})
+			in.OnSubmit(func() {
+				if c.Modifiers()&ui.Shift != 0 {
+					t.SearchPrevious()
+				} else {
+					t.SearchNext()
+				}
+				bumpSig(a.signals().findRev)
+			})
+			ui.Text(func() string {
+				_ = a.signals().findRev.Get()
+				st := status.Get()
+				switch {
+				case f.query == "":
+					return ""
+				case st.Total == 0 && !st.Searching:
+					return locales.FindNoMatches()
+				case st.Total > 0:
+					return locales.FindCount(itoa(st.Selected), itoa(st.Total))
+				default:
+					return ""
+				}
+			}).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true), style.MinWidth(56), style.TextAlign(style.End), style.Margin(0, 4, 0, 0))
+			// Up goes back through the output, as Enter does, as in Ghostty.
+			iconButton("next", chevronUpIcon, a.tip(locales.ActionFindNext(), "find.next"), pal, func() {
+				t.SearchNext()
+				bumpSig(a.signals().findRev)
+			})
+			iconButton("previous", chevronDownIcon, a.tip(locales.ActionFindPrevious(), "find.previous"), pal, func() {
+				t.SearchPrevious()
+				bumpSig(a.signals().findRev)
+			})
+			iconButton("close", closeIcon, locales.FindClose(), pal, a.closeFind)
+		})
+		// Escape closes it from its field and its buttons alike.
+		bar.OnShortcut(0, ui.KeyEscape, a.closeFind)
 	})
-	// Escape closes it from its field and its buttons alike.
-	if bar.Shortcut(0, ui.KeyEscape) {
-		a.defer_(a.closeFind)
-	}
 }

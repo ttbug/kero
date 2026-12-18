@@ -3,6 +3,7 @@ package scenes
 import (
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -176,13 +177,13 @@ func (s *fireflyScene) PaintBack(p *ui.Painter, w, h float32, cfg atmosphere.Con
 	atmosphere.DrawShaderBackdrop(p, ui.Rect{W: w, H: h}, s.shader.Shader, s.vals, &s.cpuCache,
 		float32(math.Round(float64(s.elapsed*6))), float32(math.Round(float64(waveNormX*30))), float32(math.Round(float64(s.waveAlpha*30))), intensity, dark)
 
-	var glowCol, coreCol ui.Color
+	var glowCol, coreCol style.Color
 	if cfg.Dark {
-		glowCol = ui.RGB(186, 232, 92)
-		coreCol = ui.RGB(246, 255, 182)
+		glowCol = style.RGB(186, 232, 92)
+		coreCol = style.RGB(246, 255, 182)
 	} else {
-		glowCol = ui.RGB(118, 168, 42)
-		coreCol = ui.RGB(196, 224, 72)
+		glowCol = style.RGB(118, 168, 42)
+		coreCol = style.RGB(196, 224, 72)
 	}
 
 	intScale := 0.65 + 0.35*intensity
@@ -204,11 +205,11 @@ func (s *fireflyScene) PaintOver(p *ui.Painter, w, h float32, cfg atmosphere.Con
 		return
 	}
 	intensity := cfg.ClampedIntensity()
-	var glowCol ui.Color
+	var glowCol style.Color
 	if cfg.Dark {
-		glowCol = ui.RGB(196, 240, 108)
+		glowCol = style.RGB(196, 240, 108)
 	} else {
-		glowCol = ui.RGB(122, 174, 46)
+		glowCol = style.RGB(122, 174, 46)
 	}
 	foreCol := glowCol.Alpha(0.11 * (0.6 + 0.4*intensity))
 	active := s.activeCount(intensity)

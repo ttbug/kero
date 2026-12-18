@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -38,48 +39,68 @@ func (a *App) newWorktreeSession() {
 		p.Base = "HEAD"
 	}
 	a.wtAsk = &worktreeAsk{open: true, host: h, p: p}
+	a.syncDialogs()
 }
 
-func (a *App) worktreeView(c *ui.Context, pal *palette) {
-	w := a.wtAsk
-	if w == nil {
-		return
-	}
-	create := false
-	ui.DialogBase(c.Key("worktree"), &w.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(pal.overlay)
-		floating(panel.Width(420).Padding(22).Gap(8).Radius(14), pal).Label(locales.WorktreeTitle())
-		ui.Text(c, locales.WorktreeTitle()).FontSize(15).FontWeight(650).TextColor(pal.text)
-		detail := locales.WorktreeDetailDefault()
-		if w.p.Base == "HEAD" {
-			detail = locales.WorktreeDetailCurrent()
+func (a *App) worktreeView() {
+	sig := a.signals()
+	ui.Watch(sig.wtOpen.Get, func(open, prev bool) {
+		if prev && !open {
+			if a.wtAsk != nil {
+				a.wtAsk.open = false
+			}
+			a.wtAsk = nil
+			a.focusTerminal()
 		}
-		ui.Text(c, detail).FontSize(13).TextColor(pal.textMuted).LineHeight(1.4)
-		ui.Row(c).Margin(8, 0, 0, 0).Children(func() {
-			in := textField(c, "branch", &w.branch, locales.WorktreeBranch(), 0, pal)
-			in.AutoFocus()
-			if in.Submitted() {
-				create = true
+	})
+	ui.DialogBase(sig.wtOpen, func(backdrop, panel ui.Element) {
+		pal := a.palette()
+		backdrop.Style(style.Background(func() style.Color { return a.palette().overlay }))
+		floating(panel.Style(style.Width(420), style.Padding(22), style.Gap(8), style.Radius(14)), pal).Label(locales.WorktreeTitle())
+		ui.Dynamic(func() {
+			_ = sig.wtRev.Get()
+			_ = sig.themeRev.Get()
+			w := a.wtAsk
+			if w == nil {
+				return
 			}
-		})
-		ui.Row(c).Gap(8).Justify(ui.End).Margin(14, 0, 0, 0).Children(func() {
-			if button(c, "cancel", locales.CommonCancel(), "esc", false, pal) {
+			p := a.palette()
+			confirm := func() {
+				branch := strings.TrimSpace(w.branch)
+				if branch == "" {
+					return
+				}
 				w.open = false
+				sig.wtOpen.Set(false)
+				w.p.Worktree = branch
+				a.create(w.host, w.p, w.p.Project)
+				a.wtAsk = nil
+				a.syncUI()
 			}
-			if button(c, "ok", locales.WorktreeCreate(), "↩", true, pal) {
-				create = true
+			cancel := func() {
+				w.open = false
+				sig.wtOpen.Set(false)
+				a.wtAsk = nil
+				a.focusTerminal()
+				a.syncDialogs()
 			}
+			ui.Text(locales.WorktreeTitle()).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(p.text))
+			detail := locales.WorktreeDetailDefault()
+			if w.p.Base == "HEAD" {
+				detail = locales.WorktreeDetailCurrent()
+			}
+			ui.Text(detail).Style(style.FontSize(13), style.TextColor(p.textMuted), style.LineHeight(1.4))
+			ui.Row().Style(style.Margin(8, 0, 0, 0)).Children(func() {
+				in := textField("branch", &w.branch, locales.WorktreeBranch(), 0, p)
+				in.AutoFocus()
+				in.OnSubmit(confirm)
+			})
+			ui.Row().Style(style.Gap(8), style.Justify(style.End), style.Margin(14, 0, 0, 0)).Children(func() {
+				button("cancel", locales.CommonCancel(), "esc", false, p, cancel)
+				button("ok", locales.WorktreeCreate(), "↩", true, p, confirm)
+			})
 		})
 	})
-	if branch := strings.TrimSpace(w.branch); create && branch != "" {
-		w.open = false
-		w.p.Worktree = branch
-		a.create(w.host, w.p, w.p.Project)
-	}
-	if !w.open {
-		a.wtAsk = nil
-		a.focusTerminal()
-	}
 }
 
 // askCloseWorktree closes a session in a worktree of its own once the

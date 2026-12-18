@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -11,14 +12,14 @@ import (
 // overlay, falling back to an opaque fill when ReduceTransparency is enabled.
 type frostedSurface struct {
 	blur   float32
-	tint   ui.Color
-	opaque ui.Color
+	tint   s.Color
+	opaque s.Color
 }
 
 func (f frostedSurface) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
 	if p.Preferences().ReduceTransparency {
 		col := f.opaque
-		if col == (ui.Color{}) {
+		if col == (s.Color{}) {
 			col = f.tint.Alpha(1)
 		}
 		p.FillRadii(box, radii, col)
@@ -42,27 +43,34 @@ func raised(e ui.Element, pal *palette) ui.Element {
 // the wash with a whisper-thin hairline and no heavy drop shadow.
 func paned(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return e.Border(0.5, pal.text.Alpha(0.06))
+		return e.Style(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.06)))
 	}
-	return e.Border(0.5, ui.RGBA(20, 24, 40, 0.06))
+	return e.Style(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.06)))
 }
 
 // panedAt edges a pane card in a split layout, receding unfocused panes with
 // an ultra-fine hairline so focused surfaces stay distinct yet flat.
 func panedAt(e ui.Element, pal *palette, focused, multi bool) ui.Element {
+	return e.Style(panedAtStyle(pal, focused, multi))
+}
+
+func panedAtStyle(pal *palette, focused, multi bool) s.Attr {
 	if multi && !focused {
 		if pal.dark {
-			return e.Border(0.5, pal.text.Alpha(0.035))
+			return s.Of(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.035)))
 		}
-		return e.Border(0.5, ui.RGBA(20, 24, 40, 0.035))
+		return s.Of(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.035)))
 	}
 	if multi && focused {
 		if pal.dark {
-			return e.Border(0.5, pal.text.Alpha(0.11))
+			return s.Of(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.11)))
 		}
-		return e.Border(0.5, ui.RGBA(20, 24, 40, 0.09))
+		return s.Of(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.09)))
 	}
-	return paned(e, pal)
+	if pal.dark {
+		return s.Of(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.06)))
+	}
+	return s.Of(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.06)))
 }
 
 // sideCardSurface keeps sidebar project group cards borderless with an
@@ -76,127 +84,178 @@ func chosen(e ui.Element, pal *palette) ui.Element {
 	return e
 }
 
+// hoverable styles el by whether the pointer is over it or presses it, for
+// looks that depend on state: s.Hover and s.Pressed take constants only.
+func hoverable(el ui.Element, f func(hover, press bool) s.Attr) ui.Element {
+	hov, prs := ui.NewSignal(false), ui.NewSignal(false)
+	el.OnHover(hov.Set)
+	el.OnPress(prs.Set)
+	return el.Style(s.Dynamic(func() s.Attr { return f(hov.Get(), prs.Get()) }))
+}
+
 // menu lifts a menu gently over the window with a subtle frosted glass surface,
 // a crisp 0.5px hairline, a top inner sheen, and a single diffused shadow.
 func menu(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
 		return e.Material(frostedSurface{blur: 18, tint: pal.popoverGlass, opaque: pal.popover}).
-			Border(0.5, pal.text.Alpha(0.09)).
-			InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.14)).
-			Shadow(0, 6, 18, -2, ui.RGBA(0, 0, 0, 0.28))
+			Style(
+				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.09)),
+				s.Shadow(
+					s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.14), Inset: true},
+					s.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: -2, Color: s.RGBA(0, 0, 0, 0.28)},
+				),
+			)
 	}
 	return e.Material(frostedSurface{blur: 18, tint: pal.popoverGlass, opaque: pal.popover}).
-		Border(0.5, ui.RGBA(20, 24, 40, 0.08)).
-		InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.65)).
-		Shadow(0, 6, 16, -2, ui.RGBA(20, 24, 40, 0.12))
+		Style(
+			s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.08)),
+			s.Shadow(
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.65), Inset: true},
+				s.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: -2, Color: s.RGBA(20, 24, 40, 0.12)},
+			),
+		)
 }
 
 // floating lifts a surface above the window: the palette, dialogs, find bar.
 func floating(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
 		return e.Material(frostedSurface{blur: 20, tint: pal.popoverGlass, opaque: pal.popover}).
-			Border(0.5, pal.text.Alpha(0.09)).
-			InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.16)).
-			Shadow(0, 12, 32, -4, ui.RGBA(0, 0, 0, 0.34))
+			Style(
+				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.09)),
+				s.Shadow(
+					s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.16), Inset: true},
+					s.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: -4, Color: s.RGBA(0, 0, 0, 0.34)},
+				),
+			)
 	}
 	return e.Material(frostedSurface{blur: 20, tint: pal.popoverGlass, opaque: pal.popover}).
-		Border(0.5, ui.RGBA(20, 24, 40, 0.08)).
-		InsetShadow(0, 0.5, 0, 0, ui.RGBA(255, 255, 255, 0.70)).
-		Shadow(0, 10, 28, -4, ui.RGBA(20, 24, 40, 0.12))
+		Style(
+			s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.08)),
+			s.Shadow(
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.70), Inset: true},
+				s.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: -4, Color: s.RGBA(20, 24, 40, 0.12)},
+			),
+		)
 }
 
 // face styles a control's face flatly with optional 0.5px hairline outline.
-func face(e ui.Element, pal *palette, bg ui.Color, outline bool) ui.Element {
-	e.Background(bg)
+func face(e ui.Element, pal *palette, bg s.Color, outline bool) ui.Element {
 	if !outline {
-		return e
+		return e.Style(s.Background(bg))
 	}
 	if pal.dark {
-		return e.Border(0.5, pal.text.Alpha(0.08))
+		return e.Style(s.Background(bg), s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.08)))
 	}
-	return e.Border(0.5, ui.RGBA(20, 24, 40, 0.08))
+	return e.Style(s.Background(bg), s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.08)))
 }
 
 // button is kero's button: a raised surface, or the accent's for the
 // primary one, with a label and, optionally, its keys.
-func button(c *ui.Context, key, label, keys string, primary bool, pal *palette) bool {
-	return sizedButton(c, key, label, keys, primary, 30, 8, pal)
+func button(key, label, keys string, primary bool, pal *palette, onClick func()) ui.Element {
+	return sizedButton(key, label, keys, primary, 30, 8, pal, onClick)
 }
 
 // defaultButton is button, focused when its dialog first appears, so that
 // Return presses it.
-func defaultButton(c *ui.Context, key, label, keys string, primary bool, pal *palette) bool {
-	return sizedButtonAt(c, key, label, keys, primary, 30, 8, pal, true)
+func defaultButton(key, label, keys string, primary bool, pal *palette, onClick func()) ui.Element {
+	return sizedButtonAt(key, label, keys, primary, 30, 8, pal, true, onClick)
 }
 
 // fieldButton is a button beside a text field, of the field's height and
 // corners, as a form's Add.
-func fieldButton(c *ui.Context, key, label string, primary bool, pal *palette) bool {
-	return sizedButton(c, key, label, "", primary, controlH+2, 7, pal)
+func fieldButton(key, label string, primary bool, pal *palette, onClick func()) ui.Element {
+	return sizedButton(key, label, "", primary, controlH+2, 7, pal, onClick)
 }
 
-func sizedButton(c *ui.Context, key, label, keys string, primary bool, height, radius float32, pal *palette) bool {
-	return sizedButtonAt(c, key, label, keys, primary, height, radius, pal, false)
+func sizedButton(key, label, keys string, primary bool, height, radius float32, pal *palette, onClick func()) ui.Element {
+	return sizedButtonAt(key, label, keys, primary, height, radius, pal, false, onClick)
 }
 
-func sizedButtonAt(c *ui.Context, key, label, keys string, primary bool, height, radius float32, pal *palette, focus bool) bool {
-	b := ui.ButtonBase(c.Key(key)).Height(height).Padding(0, 14).Gap(8).Radius(radius).AlignItems(ui.Center).Label(label)
+func sizedButtonAt(key, label, keys string, primary bool, height, radius float32, pal *palette, focus bool, onClick func()) ui.Element {
+	bg, fg := pal.control, pal.text
+	hoverBg := pal.controlHover
+	if primary {
+		bg, fg = pal.accent, s.Hex("#ffffff")
+		hoverBg = bg.Mix(s.Hex("#ffffff"), 0.08)
+	}
+	pressBg := bg.Mix(s.Hex("#000000"), 0.08)
+	b := ui.ButtonBase().Key(key).Style(
+		s.Height(height), s.Padding(0, 14), s.Gap(8), s.Radius(radius), s.Align(s.Center),
+		s.Background(bg), s.TextColor(fg),
+		s.Hover(s.Background(hoverBg)),
+		s.Pressed(s.Background(pressBg)),
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 90 * time.Millisecond}, Colors: true}),
+	).Label(label)
+	if !primary {
+		if pal.dark {
+			b.Style(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.08)))
+		} else {
+			b.Style(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.08)))
+		}
+	}
 	if focus {
 		b.AutoFocus()
 	}
-	bg, fg := pal.control, pal.text
-	if primary {
-		bg, fg = pal.accent, ui.Hex("#ffffff")
+	if onClick != nil {
+		b.OnClick(onClick)
 	}
-	switch {
-	case b.Pressed():
-		bg = bg.Mix(ui.Hex("#000000"), 0.08)
-	case b.Hovered() && primary:
-		bg = bg.Mix(ui.Hex("#ffffff"), 0.08)
-	case b.Hovered():
-		bg = pal.controlHover
-	}
-	face(b, pal, b.AnimateColor("bg", bg, ui.Animation{Duration: 90e6}), !primary).TextColor(fg)
 	b.Children(func() {
-		ui.Text(c, label).FontSize(13).FontWeight(500).SingleLine()
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(500), s.SingleLine(true))
 		if keys != "" {
-			ui.Text(c, keys).FontSize(12).TextColor(fg.Alpha(0.55)).SingleLine()
+			ui.Text(keys).Style(s.FontSize(12), s.TextColor(fg.Alpha(0.55)), s.SingleLine(true))
 		}
 	})
-	return b.Clicked()
+	return b
 }
 
 // borderless returns the theme with kero's look: its accent, and no lines
 // around controls, which stand out by their fill: white fields and
 // buttons on soft panels.
-func borderless(c *ui.Context, pal *palette) *ui.Theme {
-	t := *c.Theme()
+func borderless(base *ui.Theme, pal *palette) *ui.Theme {
+	t := *base
 	t.Accent = pal.accent
 	t.Selection = pal.accent.Alpha(0.25)
-	t.Border = ui.Transparent
+	t.Border = s.Transparent
 	t.Surface = pal.control
 	t.SurfaceHover = pal.controlHover
 	t.SurfacePressed = pal.controlHover.Mix(pal.text, 0.06)
 	return &t
 }
 
+func (a *App) applyThemes() {
+	c := ui.Current()
+	ls := a.looks()
+	c.SetThemes(borderless(ui.LightTheme(), ls.light.pal), borderless(ui.DarkTheme(), ls.dark.pal))
+}
+
 // toggle is kero's switch: a track that shows on and off alike, the
 // accent's when on, with a knob that springs across. It returns the
 // switch, for OnChange.
-func toggle(c *ui.Context, on *bool, pal *palette) ui.Element {
-	sw := ui.SwitchBase(c, on).Size(38, 22).Radius(11).Padding(2).Shrink(0)
-	track := pal.text.Alpha(0.14)
+func toggle(on *bool, pal *palette) ui.Element {
+	sig := ui.NewSignal(*on)
+	sw := ui.SwitchBase(sig).Style(s.Width(38), s.Height(22), s.Radius(11), s.Padding(2), s.NoShrink(true))
+	sw.OnChange(func() { *on = sig.Peek() })
+	trackOff := pal.text.Alpha(0.14)
 	if pal.dark {
-		track = ui.RGBA(255, 255, 255, 0.2)
+		trackOff = s.RGBA(255, 255, 255, 0.2)
 	}
-	if *on {
-		track = pal.accent
-	}
-	sw.Background(sw.AnimateColor("track", track, ui.Animation{Duration: 150 * time.Millisecond}))
-	x := sw.AnimateTo("knob", b2f(*on)*16, ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.15}})
+	track := ui.AnimateColorTo(func() s.Color {
+		if sig.Get() {
+			return pal.accent
+		}
+		return trackOff
+	}, ui.Animation{Duration: 150 * time.Millisecond})
+	x := ui.AnimateTo(func() float32 {
+		return b2f(sig.Get()) * 16
+	}, ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.15}})
+	sw.Style(s.Background(track.Get))
 	sw.Children(func() {
-		ui.Box(c).Size(18, 18).Radius(9).Background(ui.Hex("#ffffff")).Translate(x, 0).
-			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.14))
+		ui.Box().Style(
+			s.Width(18), s.Height(18), s.Radius(9),
+			s.Background(s.Hex("#ffffff")),
+			s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 2, Spread: 0, Color: s.RGBA(0, 0, 0, 0.14)}),
+			s.X(x.Get),
+		)
 	})
 	return sw
 }

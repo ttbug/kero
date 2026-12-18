@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/actions"
@@ -26,7 +27,7 @@ type folderPicker struct {
 	query  string
 	index  int
 	hidden bool
-	scroll ui.ScrollState
+	scroll *ui.ScrollState
 	reveal bool // the chosen folder scrolls into view, once
 }
 
@@ -44,13 +45,15 @@ func (a *App) openProjectOn(h *host) {
 		return
 	}
 	gen := a.picker.gen
-	a.picker = folderPicker{open: true, host: h, gen: gen}
+	a.picker = folderPicker{open: true, host: h, gen: gen, scroll: ui.NewScrollState()}
 	a.pickerGo("~")
+	a.syncDialogs()
 }
 
 func (a *App) resetPicker() {
 	gen := a.picker.gen + 1
 	a.picker = folderPicker{gen: gen}
+	a.syncDialogs()
 }
 
 // pickerGo lists a folder of the picker's host.
@@ -127,132 +130,189 @@ func isPathQuery(q string, windows bool) bool {
 	return windows && (strings.HasPrefix(q, `~\`) || strings.HasPrefix(q, `\\`) || drive)
 }
 
-func (a *App) pickerView(c *ui.Context, pal *palette) {
-	p := &a.picker
-	if !p.open {
-		return
-	}
-	h := p.host
-	items := a.pickerItems()
-	p.index = min(max(p.index, 0), max(len(items)-1, 0))
-	var goTo, openDir string
-	ui.DialogBase(c.Key("picker"), &p.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(pal.overlay).Justify(ui.Start).Padding(84, 0, 0, 0)
-		floating(panel.Width(600).MaxHeight(500).Radius(14), pal).Clip().
-			Label(locales.PickerTitle(h.label()))
-		ui.Row(c).Height(42).Shrink(0).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, hostIcon).Size(14, 14).TextColor(pal.hostColor(h))
-			// The machine it lists, which any other can take the place of.
-			if len(a.hosts) > 1 {
-				a.pickerHosts(c, pal, h)
-			} else {
-				ui.Text(c, locales.PickerTitle(h.label())).FontSize(13).FontWeight(600).TextColor(pal.text).SingleLine().Shrink(0)
-			}
-			if p.list != nil {
-				ui.Text(c, h.shortDir(p.list.Dir)).FontSize(12.5).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-			}
-			ui.Spacer(c)
-			label := locales.PickerShowHidden()
-			if p.hidden {
-				label = locales.PickerHideHidden()
-			}
-			b := ui.ButtonBase(c.Key("hidden")).Height(22).Padding(0, 8).Radius(6).Label(label)
-			if b.Hovered() {
-				b.Background(pal.rowHover)
-			}
-			b.Children(func() { ui.Text(c, label).FontSize(12).TextColor(pal.textMuted).SingleLine() })
-			if b.Clicked() && p.list != nil {
-				p.hidden = !p.hidden
-				goTo = p.list.Dir
-			}
-		})
-		ui.Row(c).Height(44).Shrink(0).Padding(0, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, folderIcon).Size(16, 16).TextColor(pal.textMuted)
-			in := ui.TextInputBase(c.Key("q"), &p.query).Grow(1).FontSize(15).Placeholder(locales.PickerPlaceholder()).AutoFocus()
-			if in.Changed() {
-				p.index, p.reveal = 0, true
-			}
-			if c.Shortcut(0, ui.KeyDown) || c.Shortcut(ui.Ctrl, ui.KeyN) {
-				p.index, p.reveal = min(p.index+1, len(items)-1), true
-			}
-			if c.Shortcut(0, ui.KeyUp) || c.Shortcut(ui.Ctrl, ui.KeyP) {
-				p.index, p.reveal = max(p.index-1, 0), true
-			}
-			q := strings.TrimSpace(p.query)
-			switch {
-			case c.Shortcut(ui.Cmd, ui.KeyEnter):
-				// Opens the folder chosen, without going in.
-				openDir = a.pickerChosen(items)
-			case in.Submitted() || c.Shortcut(0, ui.KeyEnter) || c.Shortcut(0, ui.KeyTab):
-				switch {
-				case isPathQuery(q, h.windows()):
-					goTo = q
-				case len(items) > 0:
-					goTo = items[p.index].path
-				}
-			}
-		})
-		list := ui.Scroll(c.Key("folders")).Grow(1).MinHeight(0).Padding(6).TrackScroll(&p.scroll)
-		reveal := p.reveal
-		p.reveal = false
-		list.Children(func() {
-			switch {
-			case p.err != "":
-				ui.Text(c, p.err).FontSize(13).TextColor(pal.danger).Padding(12, 12).Selectable()
-			case p.list == nil:
-				ui.Row(c).Padding(12).Children(func() { ui.Spinner(c) })
-			case len(items) == 0:
-				ui.Text(c, locales.PickerNoFolders()).FontSize(13).TextColor(pal.textFaint).Padding(12, 12)
-			}
-			for i, it := range items {
-				row := ui.Row(c.Key(it.path)).Height(34).Padding(0, 10).Gap(10).AlignItems(ui.Center).Radius(8)
-				if i == p.index {
-					row.Background(pal.accent.Alpha(0.12))
-					if reveal {
-						row.ScrollIntoView()
-					}
-				} else if row.Hovered() {
-					row.Background(pal.rowHover)
-				}
-				if row.Clicked() {
-					p.index = i
-				}
-				if row.DoubleClicked() {
-					goTo = it.path
-				}
-				row.Children(func() {
-					glyph := folderIcon
-					if it.repo {
-						glyph = branchIcon
-					}
-					ui.Icon(c, glyph).Size(14, 14).TextColor(pal.textFaint)
-					ui.Text(c, it.name).FontSize(13.5).TextColor(pal.text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-				})
-			}
-		})
-		ui.Row(c).Height(52).Shrink(0).Padding(0, 16).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.PickerHint(actions.Glyphs("CmdOrCtrl+Enter"))).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-			if button(c, "cancel", locales.CommonCancel(), "esc", false, pal) {
-				p.open = false
-			}
-			if button(c, "open", locales.CommonOpen(), "", true, pal) {
-				openDir = a.pickerChosen(items)
-			}
-		})
-	})
-	switch {
-	case openDir != "":
-		p.open = false
-		a.openProjectAt(h, openDir)
-	case goTo != "":
-		a.pickerGo(goTo)
-	}
-	if !p.open {
-		a.resetPicker()
-		if openDir == "" {
+func (a *App) pickerView() {
+	sig := a.signals()
+	ui.Watch(sig.pickerOpen.Get, func(on, prev bool) {
+		if prev && !on && a.picker.open {
+			a.resetPicker()
 			a.focusTerminal()
 		}
-	}
+	})
+	ui.DialogBase(sig.pickerOpen, func(backdrop, panel ui.Element) {
+		p := &a.picker
+		if !p.open {
+			return
+		}
+		if p.scroll == nil {
+			p.scroll = ui.NewScrollState()
+		}
+		pal := paletteFor()
+		querySig := ui.NewSignal(p.query)
+		indexSig := ui.NewSignal(p.index)
+		ui.Watch(sig.pickerRev.Get, func(_, _ uint64) {
+			querySig.Set(a.picker.query)
+			indexSig.Set(a.picker.index)
+		})
+
+		openDir := func(dir string) {
+			if dir == "" || p.host == nil {
+				return
+			}
+			h := p.host
+			a.resetPicker()
+			a.openProjectAt(h, dir)
+			a.syncUI()
+		}
+		cancelPicker := func() {
+			a.resetPicker()
+			a.focusTerminal()
+		}
+
+		backdrop.Style(s.Background(pal.overlay), s.Justify(s.Start), s.Padding(84, 0, 0, 0))
+		floating(panel.Style(s.Width(600), s.MaxHeight(500), s.Radius(14), s.Overflow(s.Clip)), pal).
+			Label(func() string {
+				_ = sig.pickerRev.Get()
+				if p.host != nil {
+					return locales.PickerTitle(p.host.label())
+				}
+				return ""
+			})
+
+		ui.Dynamic(func() {
+			_ = sig.pickerRev.Get()
+			h := p.host
+			if h == nil {
+				return
+			}
+			ui.Row().Style(s.Height(42), s.NoShrink(true), s.Padding(0, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Icon(hostIcon).Style(s.Width(14), s.Height(14), s.TextColor(pal.hostColor(h)))
+				if len(a.hosts) > 1 {
+					a.pickerHosts(pal, h)
+				} else {
+					ui.Text(locales.PickerTitle(h.label())).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(pal.text), s.SingleLine(true), s.NoShrink(true))
+				}
+				if p.list != nil {
+					ui.Text(h.shortDir(p.list.Dir)).Style(s.FontSize(12.5), s.TextColor(pal.textFaint), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+				}
+				ui.Spacer()
+				label := locales.PickerShowHidden()
+				if p.hidden {
+					label = locales.PickerHideHidden()
+				}
+				b := ui.ButtonBase().Key("hidden").Style(
+					s.Height(22), s.Padding(0, 8), s.Radius(6),
+					s.Hover(s.Background(pal.rowHover)),
+				).Label(label)
+				b.Children(func() {
+					ui.Text(label).Style(s.FontSize(12), s.TextColor(pal.textMuted), s.SingleLine(true))
+				})
+				b.OnClick(func() {
+					if p.list != nil {
+						p.hidden = !p.hidden
+						a.pickerGo(p.list.Dir)
+						a.syncDialogs()
+					}
+				})
+			})
+		})
+
+		ui.Row().Style(s.Height(44), s.NoShrink(true), s.Padding(0, 16), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Icon(folderIcon).Style(s.Width(16), s.Height(16), s.TextColor(pal.textMuted))
+			in := ui.TextInputBase(querySig).Placeholder(locales.PickerPlaceholder())
+			in.Key("q").Style(s.Grow(1), s.FontSize(15)).AutoFocus()
+			in.OnChange(func() {
+				p.query = querySig.Peek()
+				p.index, p.reveal = 0, true
+				indexSig.Set(0)
+			})
+			move := func(d int) {
+				items := a.pickerItems()
+				idx := min(max(indexSig.Peek()+d, 0), max(len(items)-1, 0))
+				p.index, p.reveal = idx, true
+				indexSig.Set(idx)
+			}
+			in.OnShortcut(0, ui.KeyDown, func() { move(1) })
+			in.OnShortcut(ui.Ctrl, ui.KeyN, func() { move(1) })
+			in.OnShortcut(0, ui.KeyUp, func() { move(-1) })
+			in.OnShortcut(ui.Ctrl, ui.KeyP, func() { move(-1) })
+			in.OnShortcut(ui.Cmd, ui.KeyEnter, func() {
+				openDir(a.pickerChosen(a.pickerItems()))
+			})
+			goAction := func() {
+				items := a.pickerItems()
+				q := strings.TrimSpace(p.query)
+				idx := min(max(p.index, 0), max(len(items)-1, 0))
+				switch {
+				case p.host != nil && isPathQuery(q, p.host.windows()):
+					a.pickerGo(q)
+					a.syncDialogs()
+				case len(items) > 0:
+					a.pickerGo(items[idx].path)
+					a.syncDialogs()
+				}
+			}
+			in.OnSubmit(goAction)
+			in.OnShortcut(0, ui.KeyTab, goAction)
+		})
+
+		list := ui.ScrollView().Key("folders").Style(s.Grow(1), s.MinHeight(0), s.Padding(6)).TrackScroll(p.scroll)
+		list.Children(func() {
+			ui.Dynamic(func() {
+				_ = sig.pickerRev.Get()
+				_ = querySig.Get()
+				items := a.pickerItems()
+				switch {
+				case p.err != "":
+					ui.Text(p.err).Style(s.FontSize(13), s.TextColor(pal.danger), s.Padding(12, 12)).Selectable()
+				case p.list == nil:
+					ui.Row().Style(s.Padding(12)).Children(func() { ui.Spinner() })
+				case len(items) == 0:
+					ui.Text(locales.PickerNoFolders()).Style(s.FontSize(13), s.TextColor(pal.textFaint), s.Padding(12, 12))
+				}
+				for i, it := range items {
+					idx := i
+					item := it
+					row := ui.Row().Key(item.path).Style(
+						s.Height(34), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8),
+						s.Hover(s.Background(pal.rowHover)),
+						s.When(func() bool { return indexSig.Get() == idx }, s.Background(pal.accent.Alpha(0.12))),
+					)
+					ui.Effect(func() {
+						if indexSig.Get() == idx && p.reveal {
+							p.reveal = false
+							row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+						}
+					})
+					row.OnPointer(func(ev ui.PointerEvent) {
+						if ev.Kind == ui.PointerPress && ev.Button == 0 {
+							p.index = idx
+							indexSig.Set(idx)
+							if ev.Clicks >= 2 {
+								a.pickerGo(item.path)
+								a.syncDialogs()
+							}
+						}
+					})
+					row.Children(func() {
+						glyph := folderIcon
+						if item.repo {
+							glyph = branchIcon
+						}
+						ui.Icon(glyph).Style(s.Width(14), s.Height(14), s.TextColor(pal.textFaint))
+						ui.Text(item.name).Style(s.FontSize(13.5), s.TextColor(pal.text), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+					})
+				}
+			})
+		})
+
+		ui.Row().Style(s.Height(52), s.NoShrink(true), s.Padding(0, 16), s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.PickerHint(actions.Glyphs("CmdOrCtrl+Enter"))).Style(s.FontSize(12), s.TextColor(pal.textFaint), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+			button("cancel", locales.CommonCancel(), "esc", false, pal, cancelPicker)
+			button("open", locales.CommonOpen(), "", true, pal, func() {
+				openDir(a.pickerChosen(a.pickerItems()))
+			})
+		})
+	})
 }
 
 // pickerChosen is the folder Open opens: the one chosen in the list,
@@ -270,29 +330,31 @@ func (a *App) pickerChosen(items []pickerItem) string {
 
 // pickerHosts is the picker's switch of machines: the one it lists, and
 // each other, which a click lists instead.
-func (a *App) pickerHosts(c *ui.Context, pal *palette, shown *host) {
-	ui.Row(c.Key("hosts")).Gap(2).AlignItems(ui.Center).MinWidth(0).Shrink(1).Children(func() {
+func (a *App) pickerHosts(pal *palette, shown *host) {
+	ui.Row().Key("hosts").Style(s.Gap(2), s.Align(s.Center), s.MinWidth(0), s.Shrink(1)).Children(func() {
 		for _, h := range a.hosts {
-			label := h.label()
-			b := ui.ButtonBase(c.Key("host-"+h.name)).Height(24).Padding(0, 8).Radius(6).AlignItems(ui.Center).
-				Label(locales.PickerTitle(label))
+			hostPtr := h
+			label := hostPtr.label()
 			fg := pal.textMuted
-			switch {
-			case h == shown:
-				b.Background(pal.rowSelected).InsetShadow(0, 0, 0, 1, pal.rowSelBorder)
+			b := ui.ButtonBase().Key("host-"+hostPtr.name).Style(s.Height(24), s.Padding(0, 8), s.Radius(6), s.Align(s.Center)).
+				Label(locales.PickerTitle(label))
+			if hostPtr == shown {
+				b.Style(s.Background(pal.rowSelected), s.Shadow(s.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: pal.rowSelBorder, Inset: true}))
 				fg = pal.text
-			case b.Hovered():
-				b.Background(pal.rowHover)
+			} else {
+				b.Style(s.Hover(s.Background(pal.rowHover)))
 			}
-			if h.remote() && h.conn != connReady {
-				b.Opacity(0.5)
+			if hostPtr.remote() && hostPtr.conn != connReady {
+				b.Style(s.Opacity(0.5))
 			}
 			b.Children(func() {
-				ui.Text(c, label).FontSize(12.5).FontWeight(600).TextColor(fg).SingleLine()
+				ui.Text(label).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(fg), s.SingleLine(true))
 			})
-			if b.Clicked() && h != shown {
-				a.openProjectOn(h)
-			}
+			b.OnClick(func() {
+				if hostPtr != shown {
+					a.openProjectOn(hostPtr)
+				}
+			})
 		}
 	})
 }

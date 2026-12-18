@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/cli"
@@ -105,9 +106,18 @@ func (a *App) conversationsAnswered(h *host, list []proto.Conversation, gen uint
 		return
 	}
 	h.convs, h.convKnown = list, h.convGen == gen
+	a.syncSidebar()
 }
 
-func (a *App) endedSections(c *ui.Context, pal *palette) {
+func (a *App) endedSections(pal *palette) {
+	ui.Dynamic(func() {
+		_ = a.signals().sidebarRev.Get()
+		_ = a.signals().themeRev.Get()
+		a.endedSectionsBody(a.palette())
+	})
+}
+
+func (a *App) endedSectionsBody(pal *palette) {
 	a.askConversations()
 	// Those a pane runs now show as their sessions.
 	var ended, archived []hostEnded
@@ -135,15 +145,16 @@ func (a *App) endedSections(c *ui.Context, pal *palette) {
 	slices.SortStableFunc(ended, newest)
 	slices.SortStableFunc(archived, newest)
 	if len(ended)+len(archived) == 0 {
-		a.endedSection(c, pal, "ended", locales.EndedTitle(), nil, &a.prefs.EndedOpen)
-		a.skillHint(c, pal)
+		a.endedSection(pal, "ended", locales.EndedTitle(), nil, &a.prefs.EndedOpen)
+		a.skillHint(pal)
 		return
 	}
-	a.endedSection(c, pal, "ended", locales.EndedTitle(), ended, &a.prefs.EndedOpen)
-	a.endedSection(c, pal, "archived", locales.EndedArchived(), archived, &a.prefs.ArchivedOpen)
+	a.endedSection(pal, "ended", locales.EndedTitle(), ended, &a.prefs.EndedOpen)
+	a.endedSection(pal, "archived", locales.EndedArchived(), archived, &a.prefs.ArchivedOpen)
 }
 
-func (a *App) endedSection(c *ui.Context, pal *palette, key, title string, list []hostEnded, open *bool) {
+func (a *App) endedSection(pal *palette, key, title string, list []hostEnded, open *bool) {
+	c := ui.Current()
 	if len(list) == 0 && key != "ended" {
 		return
 	}
@@ -151,19 +162,22 @@ func (a *App) endedSection(c *ui.Context, pal *palette, key, title string, list 
 	if pal.dark {
 		inset++
 	}
-	hdr := ui.Row(c.Key("section-"+key)).Height(30).Margin(12, 0, 3, 0).Padding(0, 6).Gap(8).AlignItems(ui.Center).Radius(6)
-	if hdr.Clicked() && len(list) > 0 {
-		*open = !*open
-		a.savePrefs()
+	hdr := ui.Row().Key("section-"+key).Style(style.Height(30), style.Margin(12, 0, 3, 0), style.Padding(0, 6), style.Gap(8), style.Align(style.Center), style.Radius(6))
+	if len(list) > 0 {
+		hdr.OnClick(func() {
+			*open = !*open
+			a.savePrefs()
+			a.syncSidebar()
+		})
 	}
 	hdr.ContextMenu(func(m *ui.Menu) { a.endedSectionMenu(m, key, list) })
 	hdr.Children(func() {
-		ui.Text(c, title).FontSize(12.5).FontWeight(600).TextColor(pal.textMuted).SingleLine()
-		ui.Textf(c, "%d", len(list)).FontSize(12.5).TextColor(pal.textFaint).FontFeatures("tnum")
-		ui.Box(c).Grow(1).Height(0.5).Background(pal.textFaint.Alpha(0.18))
+		ui.Text(title).Style(style.FontSize(12.5), style.FontWeight(600), style.TextColor(pal.textMuted), style.SingleLine(true))
+		ui.Textf("%d", len(list)).Style(style.FontSize(12.5), style.TextColor(pal.textFaint), style.FontFeatures("tnum"))
+		ui.Box().Style(style.Grow(1), style.Height(0.5), style.Background(pal.textFaint.Alpha(0.18)))
 		if len(list) > 0 {
-			chev := ui.Icon(c, chevronIcon).Size(11, 11).TextColor(pal.textFaint)
-			chev.Rotate(chev.AnimateTo("turn", 90*b2f(*open), ui.Snappy))
+			turn := ui.AnimateTo(func() float32 { return 90 * b2f(*open) }, ui.Snappy)
+			ui.Icon(chevronIcon).Style(style.Width(11), style.Height(11), style.TextColor(pal.textFaint), style.Rotate(turn.Get))
 		}
 	})
 	if !*open {
@@ -177,126 +191,132 @@ func (a *App) endedSection(c *ui.Context, pal *palette, key, title string, list 
 	now := c.Now()
 	for _, g := range shown {
 		groupKey := key + "-group-" + g.key
-		ui.Column(c.Key(groupKey)).Shrink(0).Children(func() {
+		grp := g
+		ui.Column().Key(groupKey).Style(style.NoShrink(true)).Children(func() {
 			collapsed, saved := a.prefs.Collapsed[groupKey]
 			if !saved && key == "ended" {
 				collapsed = true
 			}
-			hdr := ui.Row(c.Key("header")).Height(30).Padding(0, 6).Gap(6).AlignItems(ui.Center).Radius(6)
-			pointerTooltip(c, hdr, "directory", g.h.shortDir(g.dir))
-			if hdr.Hovered() {
-				hdr.Background(pal.rowHover)
-			}
-			if hdr.Clicked() {
+			hdr := ui.Row().Key("header").Style(
+				style.Height(30), style.Padding(0, 6), style.Gap(6), style.Align(style.Center), style.Radius(6),
+				style.Hover(style.Background(pal.rowHover)),
+			)
+			pointerTooltip(hdr, "directory", grp.h.shortDir(grp.dir))
+			hdr.OnClick(func() {
 				if a.prefs.Collapsed == nil {
 					a.prefs.Collapsed = map[string]bool{}
 				}
 				a.prefs.Collapsed[groupKey] = !collapsed
 				a.savePrefs()
-			}
+				a.syncSidebar()
+			})
 			hdr.Children(func() {
-				chev := ui.Icon(c, chevronIcon).Size(10, 10).TextColor(pal.textFaint).Shrink(0)
-				chev.Rotate(chev.AnimateTo("turn", 90*b2f(!collapsed), ui.Snappy))
-				ui.Icon(c, folderIcon).Size(13, 13).TextColor(pal.textFaint).Shrink(0)
-				ui.Text(c, g.name).FontSize(12.5).FontWeight(600).TextColor(pal.textMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-				if g.h.remote() {
-					a.hostTag(c, pal, g.h)
+				turn := ui.AnimateTo(func() float32 { return 90 * b2f(!collapsed) }, ui.Snappy)
+				ui.Icon(chevronIcon).Style(style.Width(10), style.Height(10), style.TextColor(pal.textFaint), style.NoShrink(true), style.Rotate(turn.Get))
+				ui.Icon(folderIcon).Style(style.Width(13), style.Height(13), style.TextColor(pal.textFaint), style.NoShrink(true))
+				ui.Text(grp.name).Style(style.FontSize(12.5), style.FontWeight(600), style.TextColor(pal.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+				if grp.h.remote() {
+					a.hostTag(pal, grp.h)
 				}
-				ui.Textf(c, "%d", len(g.list)).FontSize(12).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
+				ui.Textf("%d", len(grp.list)).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.FontFeatures("tnum"), style.NoShrink(true))
 			})
 			if !collapsed {
-				ui.Column(c.Key("rows")).Padding(0, 0, 0, 12).Children(func() {
-					for _, he := range g.list {
-						a.endedRow(c, pal, he.h, he.c, now)
+				ui.Column().Key("rows").Style(style.Padding(0, 0, 0, 12)).Children(func() {
+					for _, he := range grp.list {
+						a.endedRow(pal, he.h, he.c, now)
 					}
 				})
 			}
 		})
 	}
 	if len(shown) < len(groups) {
-		more := ui.Row(c.Key("show-all")).Height(26).Padding(0, 6, 0, inset).AlignItems(ui.Center).Radius(6)
-		if more.Hovered() {
-			more.Background(pal.rowHover)
-		}
-		if more.Clicked() {
+		more := ui.Row().Key("show-all").Style(
+			style.Height(26), style.Padding(0, 6, 0, inset), style.Align(style.Center), style.Radius(6),
+			style.Hover(style.Background(pal.rowHover)),
+		)
+		more.OnClick(func() {
 			a.endedAll = true
-		}
+			a.syncSidebar()
+		})
 		more.Children(func() {
-			ui.Text(c, locales.EndedShowAll(len(groups))).FontSize(12.5).TextColor(pal.textFaint).SingleLine()
+			ui.Text(locales.EndedShowAll(len(groups))).Style(style.FontSize(12.5), style.TextColor(pal.textFaint), style.SingleLine(true))
 		})
 	}
 }
 
-func (a *App) endedRow(c *ui.Context, pal *palette, h *host, cv proto.Conversation, now time.Time) {
+func (a *App) endedRow(pal *palette, h *host, cv proto.Conversation, now time.Time) {
 	key := "e-" + h.name + "-" + cv.Agent + "-" + cv.ID
-	row := ui.Row(c.Key(key)).Height(44).Padding(0, 6, 0, rowInset).Gap(10).Radius(8).AlignItems(ui.Center)
-	pointerTooltip(c, row, "tip-"+key, h.shortDir(cv.Dir))
-	hovered := row.Hovered()
-	if hovered {
-		row.Background(pal.rowHover)
-	}
-	if row.Clicked() {
+	hovered := ui.NewSignal(false)
+	row := ui.Row().Key(key).Style(
+		style.Height(44), style.Padding(0, 6, 0, rowInset), style.Gap(10), style.Radius(8), style.Align(style.Center),
+		style.Hover(style.Background(pal.rowHover)),
+	)
+	row.OnHover(func(in bool) { hovered.Set(in) })
+	pointerTooltip(row, "tip-"+key, h.shortDir(cv.Dir))
+	row.OnClick(func() {
 		a.resumeConversation(h, cv)
-	}
+	})
 	row.ContextMenu(func(m *ui.Menu) { a.endedMenu(m, h, cv) })
 	row.Children(func() {
-		renderProgramIcon(c, &proto.Pane{Agent: cv.Agent}, 16, pal.textMuted, true)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, cv.Label()).FontSize(13).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+		renderProgramIcon(&proto.Pane{Agent: cv.Agent}, 16, pal.textMuted, true)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Text(cv.Label()).Style(style.FontSize(13), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
 				if h.remote() {
-					a.hostTag(c, pal, h)
+					a.hostTag(pal, h)
 				}
 			})
-			ui.Text(c, proto.DirName(cv.Dir)).FontSize(12).TextColor(pal.textFaint).SingleLine().Ellipsis("…")
+			ui.Text(proto.DirName(cv.Dir)).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"))
 		})
-		if hovered && !cv.Archived {
-			iconButton(c, "archive", archiveIcon, locales.EndedArchive(), pal, func() {
+		ui.Show(func() bool { return hovered.Get() && !cv.Archived }, func() {
+			iconButton("archive", archiveIcon, locales.EndedArchive(), pal, func() {
 				a.archiveConversation(h, cv, true)
 			})
-		} else {
-			ui.Text(c, ago(cv.Updated, now)).FontSize(12).TextColor(pal.textFaint).SingleLine().Shrink(0)
-		}
+		}, func() {
+			ui.Text(ago(cv.Updated, now)).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.SingleLine(true), style.NoShrink(true))
+		})
 	})
 }
 
 func (a *App) endedMenu(m *ui.Menu, h *host, cv proto.Conversation) {
-	if m.Item(locales.EndedResume()).Chosen() {
+	m.Item(locales.EndedResume()).OnClick(func() {
 		a.resumeConversation(h, cv)
-	}
+	})
 	if cv.Archived {
-		if m.Item(locales.EndedRestore()).Chosen() {
+		m.Item(locales.EndedRestore()).OnClick(func() {
 			a.archiveConversation(h, cv, false)
-		}
-	} else if m.Item(locales.EndedArchive()).Chosen() {
-		a.archiveConversation(h, cv, true)
+		})
+	} else {
+		m.Item(locales.EndedArchive()).OnClick(func() {
+			a.archiveConversation(h, cv, true)
+		})
 	}
 	m.Separator()
-	if m.Item(locales.SessionCopyId()).Chosen() {
-		a.copyText = cv.ID
-	}
-	if m.Item(locales.SessionCopyDirectory()).Disabled(cv.Dir == "").Chosen() {
-		a.copyText = cv.Dir
-	}
-	if m.Item(locales.SessionRevealIn(fileManager())).Disabled(cv.Dir == "" || h.remote()).Chosen() {
+	m.Item(locales.SessionCopyId()).OnClick(func() {
+		a.copyString(cv.ID)
+	})
+	m.Item(locales.SessionCopyDirectory()).Disabled(cv.Dir == "").OnClick(func() {
+		a.copyString(cv.Dir)
+	})
+	m.Item(locales.SessionRevealIn(fileManager())).Disabled(cv.Dir == "" || h.remote()).OnClick(func() {
 		openPath(cv.Dir)
-	}
+	})
 	m.Separator()
-	if m.Item(locales.EndedDelete()).Chosen() {
+	m.Item(locales.EndedDelete()).OnClick(func() {
 		a.forgetConversation(h, cv)
-	}
+	})
 }
 
 func (a *App) endedSectionMenu(m *ui.Menu, key string, list []hostEnded) {
 	if key == "ended" {
-		if m.Item(locales.EndedArchiveAll()).Chosen() {
+		m.Item(locales.EndedArchiveAll()).OnClick(func() {
 			for _, he := range list {
 				a.archiveConversation(he.h, he.c, true)
 			}
-		}
+		})
 		return
 	}
-	if m.Item(locales.EndedDeleteAll()).Chosen() {
+	m.Item(locales.EndedDeleteAll()).OnClick(func() {
 		a.confirm = &confirmation{
 			open:    true,
 			title:   locales.EndedDeleteAllTitle(len(list)),
@@ -309,7 +329,8 @@ func (a *App) endedSectionMenu(m *ui.Menu, key string, list []hostEnded) {
 				}
 			},
 		}
-	}
+		a.syncDialogs()
+	})
 }
 
 // archiveConversation moves a conversation to Archived, or back, at once,
@@ -319,6 +340,7 @@ func (a *App) archiveConversation(h *host, cv proto.Conversation, archived bool)
 		h.convs[i].Archived = archived
 	}
 	a.callOn(h, "conversation.archive", proto.ConversationParams{Agent: cv.Agent, ID: cv.ID, Archived: archived}, nil)
+	a.syncSidebar()
 }
 
 // forgetConversation has a conversation's kerod forget it; the agent
@@ -326,12 +348,14 @@ func (a *App) archiveConversation(h *host, cv proto.Conversation, archived bool)
 func (a *App) forgetConversation(h *host, cv proto.Conversation) {
 	h.convs = slices.DeleteFunc(h.convs, func(o proto.Conversation) bool { return o.Agent == cv.Agent && o.ID == cv.ID })
 	a.callOn(h, "conversation.forget", proto.ConversationParams{Agent: cv.Agent, ID: cv.ID}, nil)
+	a.syncSidebar()
 }
 
 // skillHint tells, while there's no conversation to list, that listing
 // them needs Kero's skill, which tells kerod each conversation's id: when
 // no kind of agent has it.
-func (a *App) skillHint(c *ui.Context, pal *palette) {
+func (a *App) skillHint(pal *palette) {
+	c := ui.Current()
 	if now := c.Now(); now.Sub(a.skillsAt) > 30*time.Second {
 		a.skillsAt = now
 		a.skillMissing = !slices.ContainsFunc(cli.SkillStates(), func(st cli.SkillState) bool { return st.State != "missing" })
@@ -339,14 +363,14 @@ func (a *App) skillHint(c *ui.Context, pal *palette) {
 	if !a.skillMissing {
 		return
 	}
-	hint := ui.Row(c.Key("ended-hint")).Margin(18, 0, 3, 0).Padding(6, 6, 6, rowInset).Radius(6)
-	if hint.Hovered() {
-		hint.Background(pal.rowHover)
-	}
-	if hint.Clicked() {
+	hint := ui.Row().Key("ended-hint").Style(
+		style.Margin(18, 0, 3, 0), style.Padding(6, 6, 6, rowInset), style.Radius(6),
+		style.Hover(style.Background(pal.rowHover)),
+	)
+	hint.OnClick(func() {
 		a.openSettings("agents")
-	}
+	})
 	hint.Children(func() {
-		ui.Text(c, locales.EndedSetUpSkill()).FontSize(12).TextColor(pal.textFaint).Grow(1).MinWidth(0)
+		ui.Text(locales.EndedSetUpSkill()).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.Grow(1), style.MinWidth(0))
 	})
 }

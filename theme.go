@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -30,183 +31,183 @@ const (
 type palette struct {
 	dark bool
 
-	sidebar        ui.Color // under the sidebar where no material shows
-	text           ui.Color
-	textMuted      ui.Color // project headers, times
-	textFaint      ui.Color // counts, hints
-	rowHover       ui.Color
-	rowSelected    ui.Color
-	rowSelBorder   ui.Color
-	rowShadow      ui.Color
-	sideCard       ui.Color
-	sideCardBorder ui.Color
-	sideIconBg     ui.Color
-	sideTree       ui.Color
+	sidebar        s.Color // under the sidebar where no material shows
+	text           s.Color
+	textMuted      s.Color // project headers, times
+	textFaint      s.Color // counts, hints
+	rowHover       s.Color
+	rowSelected    s.Color
+	rowSelBorder   s.Color
+	rowShadow      s.Color
+	sideCard       s.Color
+	sideCardBorder s.Color
+	sideIconBg     s.Color
+	sideTree       s.Color
 
-	card        ui.Color // the terminal's card (opaque surface baseline)
-	paneBg      ui.Color // translucent pane surface over window wash
-	cardBorder  ui.Color
-	cardShadow  ui.Color
-	cardShadow2 ui.Color
-	floatShadow ui.Color
-	cardDim     ui.Color // a pane the user is not in
+	card        s.Color // the terminal's card (opaque surface baseline)
+	paneBg      s.Color // translucent pane surface over window wash
+	cardBorder  s.Color
+	cardShadow  s.Color
+	cardShadow2 s.Color
+	floatShadow s.Color
+	cardDim     s.Color // a pane the user is not in
 	// edge and edgeHigh are the hairlines around surfaces in the dark:
 	// cards and rows, and what floats or takes a click.
-	edge     ui.Color
-	edgeHigh ui.Color
+	edge     s.Color
+	edgeHigh s.Color
 	// veil fades a pane the user is not in, its text too, as Ghostty's
 	// unfocused-split-opacity.
-	veil     ui.Color
-	buttonBg ui.Color
+	veil     s.Color
+	buttonBg s.Color
 	// Controls' faces: buttons, fields, selects, a segmented control's
 	// choice. Light ones stand on a soft shadow; dark ones on their
 	// lighter fill alone, with a hint of light along their top, as macOS
 	// draws them.
-	control       ui.Color
-	controlHover  ui.Color
+	control       s.Color
+	controlHover  s.Color
 	controlShadow bool
-	controlLight  ui.Color
-	divider       ui.Color
-	chip          ui.Color
+	controlLight  s.Color
+	divider       s.Color
+	chip          s.Color
 
-	attention ui.Color // needs you
-	attnSoft  ui.Color
-	done      ui.Color // the filled check
-	onDone    ui.Color
-	danger    ui.Color
-	accent    ui.Color
-	success   ui.Color // a session running, ready or done
+	attention s.Color // needs you
+	attnSoft  s.Color
+	done      s.Color // the filled check
+	onDone    s.Color
+	danger    s.Color
+	accent    s.Color
+	success   s.Color // a session running, ready or done
 
-	overlay      ui.Color // behind dialogs
-	popover      ui.Color
-	popoverGlass ui.Color
-	kbd          ui.Color
-	kbdBorder    ui.Color
+	overlay      s.Color // behind dialogs
+	popover      s.Color
+	popoverGlass s.Color
+	kbd          s.Color
+	kbdBorder    s.Color
 }
 
 var lightPalette = palette{
-	sidebar:        ui.Hex("#eceef4"),
-	text:           ui.Hex("#1d1d1f"),
-	textMuted:      ui.Hex("#6e6e78"),
-	textFaint:      ui.Hex("#a3a3ad"),
-	rowHover:       ui.RGBA(0, 0, 0, 0.04),
-	rowSelected:    ui.RGBA(255, 255, 255, 0.78),
-	rowSelBorder:   ui.RGBA(20, 24, 40, 0.045),
-	rowShadow:      ui.RGBA(20, 20, 50, 0.08),
-	sideCard:       ui.RGBA(255, 255, 255, 0.38),
-	sideCardBorder: ui.RGBA(20, 24, 40, 0.045),
-	sideIconBg:     ui.RGBA(0, 0, 0, 0.03),
-	sideTree:       ui.RGBA(0, 0, 0, 0.13),
+	sidebar:        s.Hex("#eceef4"),
+	text:           s.Hex("#1d1d1f"),
+	textMuted:      s.Hex("#6e6e78"),
+	textFaint:      s.Hex("#a3a3ad"),
+	rowHover:       s.RGBA(0, 0, 0, 0.04),
+	rowSelected:    s.RGBA(255, 255, 255, 0.78),
+	rowSelBorder:   s.RGBA(20, 24, 40, 0.045),
+	rowShadow:      s.RGBA(20, 20, 50, 0.08),
+	sideCard:       s.RGBA(255, 255, 255, 0.38),
+	sideCardBorder: s.RGBA(20, 24, 40, 0.045),
+	sideIconBg:     s.RGBA(0, 0, 0, 0.03),
+	sideTree:       s.RGBA(0, 0, 0, 0.13),
 
-	card:          ui.Hex("#ffffff"),
-	paneBg:        ui.RGBA(255, 255, 255, 0.68),
-	cardBorder:    ui.RGBA(0, 0, 0, 0.07),
-	cardShadow:    ui.RGBA(0, 0, 0, 0.07),
-	cardShadow2:   ui.RGBA(0, 0, 0, 0.035),
-	floatShadow:   ui.RGBA(20, 20, 40, 0.14),
-	cardDim:       ui.RGBA(255, 255, 255, 0.42),
-	veil:          ui.RGBA(246, 247, 251, 0.18),
-	buttonBg:      ui.Hex("#ffffff"),
-	control:       ui.RGBA(255, 255, 255, 0.88),
-	controlHover:  ui.RGBA(255, 255, 255, 0.96),
+	card:          s.Hex("#ffffff"),
+	paneBg:        s.RGBA(255, 255, 255, 0.68),
+	cardBorder:    s.RGBA(0, 0, 0, 0.07),
+	cardShadow:    s.RGBA(0, 0, 0, 0.07),
+	cardShadow2:   s.RGBA(0, 0, 0, 0.035),
+	floatShadow:   s.RGBA(20, 20, 40, 0.14),
+	cardDim:       s.RGBA(255, 255, 255, 0.42),
+	veil:          s.RGBA(246, 247, 251, 0.18),
+	buttonBg:      s.Hex("#ffffff"),
+	control:       s.RGBA(255, 255, 255, 0.88),
+	controlHover:  s.RGBA(255, 255, 255, 0.96),
 	controlShadow: false,
-	divider:       ui.RGBA(0, 0, 0, 0.045),
-	chip:          ui.RGBA(0, 0, 0, 0.045),
+	divider:       s.RGBA(0, 0, 0, 0.045),
+	chip:          s.RGBA(0, 0, 0, 0.045),
 
-	attention: ui.Hex("#c27b0f"),
-	attnSoft:  ui.RGBA(232, 154, 40, 0.13),
-	done:      ui.Hex("#1d1d1f"),
-	onDone:    ui.Hex("#ffffff"),
-	danger:    ui.Hex("#d93a35"),
-	accent:    ui.Hex("#3b6cf6"),
-	success:   ui.Hex("#1f9d55"),
+	attention: s.Hex("#c27b0f"),
+	attnSoft:  s.RGBA(232, 154, 40, 0.13),
+	done:      s.Hex("#1d1d1f"),
+	onDone:    s.Hex("#ffffff"),
+	danger:    s.Hex("#d93a35"),
+	accent:    s.Hex("#3b6cf6"),
+	success:   s.Hex("#1f9d55"),
 
-	overlay:      ui.RGBA(10, 10, 30, 0.12),
-	popover:      ui.Hex("#ffffff"),
-	popoverGlass: ui.RGBA(252, 252, 254, 0.72),
-	kbd:          ui.RGBA(0, 0, 0, 0.04),
-	kbdBorder:    ui.RGBA(0, 0, 0, 0.09),
+	overlay:      s.RGBA(10, 10, 30, 0.12),
+	popover:      s.Hex("#ffffff"),
+	popoverGlass: s.RGBA(252, 252, 254, 0.72),
+	kbd:          s.RGBA(0, 0, 0, 0.04),
+	kbdBorder:    s.RGBA(0, 0, 0, 0.09),
 }
 
 var darkPalette = palette{
 	dark:           true,
-	sidebar:        ui.Hex("#141418"),
-	text:           ui.Hex("#ececf0"),
-	textMuted:      ui.Hex("#a9a9b4"),
-	textFaint:      ui.Hex("#83838f"),
-	rowHover:       ui.RGBA(255, 255, 255, 0.05),
-	rowSelected:    ui.RGBA(255, 255, 255, 0.08),
-	rowSelBorder:   ui.RGBA(255, 255, 255, 0.05),
-	rowShadow:      ui.RGBA(0, 0, 0, 0.25),
-	sideCard:       ui.RGBA(255, 255, 255, 0.032),
-	sideCardBorder: ui.RGBA(255, 255, 255, 0.045),
-	sideIconBg:     ui.RGBA(255, 255, 255, 0.05),
-	sideTree:       ui.RGBA(255, 255, 255, 0.13),
+	sidebar:        s.Hex("#141418"),
+	text:           s.Hex("#ececf0"),
+	textMuted:      s.Hex("#a9a9b4"),
+	textFaint:      s.Hex("#83838f"),
+	rowHover:       s.RGBA(255, 255, 255, 0.05),
+	rowSelected:    s.RGBA(255, 255, 255, 0.08),
+	rowSelBorder:   s.RGBA(255, 255, 255, 0.05),
+	rowShadow:      s.RGBA(0, 0, 0, 0.25),
+	sideCard:       s.RGBA(255, 255, 255, 0.032),
+	sideCardBorder: s.RGBA(255, 255, 255, 0.045),
+	sideIconBg:     s.RGBA(255, 255, 255, 0.05),
+	sideTree:       s.RGBA(255, 255, 255, 0.13),
 
-	card:         ui.Hex("#232328"),
-	paneBg:       ui.RGBA(35, 35, 42, 0.60),
-	cardBorder:   ui.RGBA(255, 255, 255, 0.08),
-	cardShadow:   ui.RGBA(0, 0, 0, 0.35),
-	cardShadow2:  ui.RGBA(0, 0, 0, 0.2),
-	floatShadow:  ui.RGBA(0, 0, 0, 0.45),
-	cardDim:      ui.RGBA(35, 35, 42, 0.36),
-	veil:         ui.RGBA(14, 13, 18, 0.24),
-	edge:         ui.RGBA(255, 255, 255, 0.075),
-	edgeHigh:     ui.RGBA(255, 255, 255, 0.11),
-	buttonBg:     ui.Hex("#404047"),
-	control:      ui.RGBA(255, 255, 255, 0.08),
-	controlHover: ui.RGBA(255, 255, 255, 0.13),
-	controlLight: ui.RGBA(255, 255, 255, 0.09),
-	divider:      ui.RGBA(255, 255, 255, 0.045),
-	chip:         ui.RGBA(255, 255, 255, 0.07),
+	card:         s.Hex("#232328"),
+	paneBg:       s.RGBA(35, 35, 42, 0.60),
+	cardBorder:   s.RGBA(255, 255, 255, 0.08),
+	cardShadow:   s.RGBA(0, 0, 0, 0.35),
+	cardShadow2:  s.RGBA(0, 0, 0, 0.2),
+	floatShadow:  s.RGBA(0, 0, 0, 0.45),
+	cardDim:      s.RGBA(35, 35, 42, 0.36),
+	veil:         s.RGBA(14, 13, 18, 0.24),
+	edge:         s.RGBA(255, 255, 255, 0.075),
+	edgeHigh:     s.RGBA(255, 255, 255, 0.11),
+	buttonBg:     s.Hex("#404047"),
+	control:      s.RGBA(255, 255, 255, 0.08),
+	controlHover: s.RGBA(255, 255, 255, 0.13),
+	controlLight: s.RGBA(255, 255, 255, 0.09),
+	divider:      s.RGBA(255, 255, 255, 0.045),
+	chip:         s.RGBA(255, 255, 255, 0.07),
 
-	attention: ui.Hex("#f0a33a"),
-	attnSoft:  ui.RGBA(240, 163, 58, 0.15),
-	done:      ui.Hex("#ececf0"),
-	onDone:    ui.Hex("#161618"),
-	danger:    ui.Hex("#ff6961"),
-	accent:    ui.Hex("#6b93ff"),
-	success:   ui.Hex("#4ec97a"),
+	attention: s.Hex("#f0a33a"),
+	attnSoft:  s.RGBA(240, 163, 58, 0.15),
+	done:      s.Hex("#ececf0"),
+	onDone:    s.Hex("#161618"),
+	danger:    s.Hex("#ff6961"),
+	accent:    s.Hex("#6b93ff"),
+	success:   s.Hex("#4ec97a"),
 
-	overlay:      ui.RGBA(0, 0, 0, 0.35),
-	popover:      ui.Hex("#232327"),
-	popoverGlass: ui.RGBA(30, 31, 38, 0.70),
-	kbd:          ui.RGBA(255, 255, 255, 0.06),
-	kbdBorder:    ui.RGBA(255, 255, 255, 0.1),
+	overlay:      s.RGBA(0, 0, 0, 0.35),
+	popover:      s.Hex("#232327"),
+	popoverGlass: s.RGBA(30, 31, 38, 0.70),
+	kbd:          s.RGBA(255, 255, 255, 0.06),
+	kbdBorder:    s.RGBA(255, 255, 255, 0.1),
 }
 
 // paletteFor is the colors of the window c draws, from its theme.
-func paletteFor(c *ui.Context) *palette { return lookFor(c).pal }
+func paletteFor() *palette { return lookFor().pal }
 
 // Terminal themes on the card's color, with palettes tuned to read on it:
 // Apple's system colors, a little deeper in the light.
 var lightTermTheme = &terminal.Theme{
-	Foreground:    ui.Hex("#1d1d1f"),
+	Foreground:    s.Hex("#1d1d1f"),
 	Background:    lightPalette.card,
-	Cursor:        ui.Hex("#1d1d1f"),
-	CursorText:    ui.Hex("#ffffff"),
-	Selection:     ui.Hex("#cfdcfb"),
-	SelectionText: ui.Hex("#1d1d1f"),
-	Palette: [16]ui.Color{
-		ui.Hex("#1d1d1f"), ui.Hex("#d3302f"), ui.Hex("#22863a"), ui.Hex("#b08800"),
-		ui.Hex("#2f5bd8"), ui.Hex("#a033c4"), ui.Hex("#0f8199"), ui.Hex("#8e8e93"),
-		ui.Hex("#5f5f66"), ui.Hex("#ef4444"), ui.Hex("#2fa84f"), ui.Hex("#d4a017"),
-		ui.Hex("#3b82f6"), ui.Hex("#c04ee0"), ui.Hex("#14a3bf"), ui.Hex("#b4b4bb"),
+	Cursor:        s.Hex("#1d1d1f"),
+	CursorText:    s.Hex("#ffffff"),
+	Selection:     s.Hex("#cfdcfb"),
+	SelectionText: s.Hex("#1d1d1f"),
+	Palette: [16]s.Color{
+		s.Hex("#1d1d1f"), s.Hex("#d3302f"), s.Hex("#22863a"), s.Hex("#b08800"),
+		s.Hex("#2f5bd8"), s.Hex("#a033c4"), s.Hex("#0f8199"), s.Hex("#8e8e93"),
+		s.Hex("#5f5f66"), s.Hex("#ef4444"), s.Hex("#2fa84f"), s.Hex("#d4a017"),
+		s.Hex("#3b82f6"), s.Hex("#c04ee0"), s.Hex("#14a3bf"), s.Hex("#b4b4bb"),
 	},
 }
 
 var darkTermTheme = &terminal.Theme{
-	Foreground:    ui.Hex("#e6e6ea"),
+	Foreground:    s.Hex("#e6e6ea"),
 	Background:    darkPalette.card,
-	Cursor:        ui.Hex("#e6e6ea"),
-	CursorText:    ui.Hex("#161618"),
-	Selection:     ui.Hex("#2f4170"),
-	SelectionText: ui.Hex("#ffffff"),
-	Palette: [16]ui.Color{
-		ui.Hex("#3a3a40"), ui.Hex("#ff6b64"), ui.Hex("#4fd17a"), ui.Hex("#f2c14e"),
-		ui.Hex("#6b9bff"), ui.Hex("#d07cf0"), ui.Hex("#4cc9e0"), ui.Hex("#c9c9cf"),
-		ui.Hex("#6c6c78"), ui.Hex("#ff8a84"), ui.Hex("#74e397"), ui.Hex("#ffd479"),
-		ui.Hex("#8fb3ff"), ui.Hex("#e09cf7"), ui.Hex("#7fdcec"), ui.Hex("#f5f5f7"),
+	Cursor:        s.Hex("#e6e6ea"),
+	CursorText:    s.Hex("#161618"),
+	Selection:     s.Hex("#2f4170"),
+	SelectionText: s.Hex("#ffffff"),
+	Palette: [16]s.Color{
+		s.Hex("#3a3a40"), s.Hex("#ff6b64"), s.Hex("#4fd17a"), s.Hex("#f2c14e"),
+		s.Hex("#6b9bff"), s.Hex("#d07cf0"), s.Hex("#4cc9e0"), s.Hex("#c9c9cf"),
+		s.Hex("#6c6c78"), s.Hex("#ff8a84"), s.Hex("#74e397"), s.Hex("#ffd479"),
+		s.Hex("#8fb3ff"), s.Hex("#e09cf7"), s.Hex("#7fdcec"), s.Hex("#f5f5f7"),
 	},
 }
 
@@ -233,36 +234,52 @@ func (l *look) backdropAlpha(vibrancy bool) float32 {
 // between the cards: the base on the root, a glow from the top right on
 // row, which holds everything else. It lies over the window's material,
 // which shows through a little; the plain one is the material alone.
-func backdrop(c *ui.Context, row ui.Element) {
-	l := lookFor(c)
-	if l.plain {
-		// The material alone is as light or as dark as the wallpaper
-		// under it: a base of the sidebar's color keeps the text legible,
-		// letting the desktop show a little.
-		bg := l.pal.sidebar
-		if c.Vibrancy() {
-			bg = bg.Alpha(l.backdropAlpha(true))
+func (a *App) backdrop(row ui.Element) {
+	c := ui.Current()
+	themeRev := a.signals().themeRev
+	c.Root().Style(s.Dynamic(func() s.Attr {
+		themeRev.Get()
+		vibrancy := c.Vibrancy().Get()
+		l := lookFor()
+		if l.plain {
+			// The material alone is as light or as dark as the wallpaper
+			// under it: a base of the sidebar's color keeps the text legible,
+			// letting the desktop show a little.
+			bg := l.pal.sidebar
+			if vibrancy {
+				bg = bg.Alpha(l.backdropAlpha(true))
+			}
+			return s.Background(bg)
 		}
-		c.Root().Background(bg)
-		return
-	}
-	base, glow := l.base, l.glow
-	if c.Vibrancy() {
-		alpha := l.backdropAlpha(true)
-		stops := make([]ui.GradientStop, len(base.Stops))
-		for i, st := range base.Stops {
-			stops[i] = ui.GradientStop{Color: st.Color.Alpha(alpha), At: st.At}
+		base := l.base
+		if vibrancy {
+			alpha := l.backdropAlpha(true)
+			stops := make([]ui.GradientStop, len(base.Stops))
+			for i, st := range base.Stops {
+				stops[i] = ui.GradientStop{Color: st.Color.Alpha(alpha), At: st.At}
+			}
+			base.Stops = stops
 		}
-		base.Stops = stops
-		glowStops := make([]ui.GradientStop, len(glow.Stops))
-		for i, st := range glow.Stops {
-			col := st.Color
-			glowStops[i] = ui.GradientStop{Color: col.Alpha(float32(col.A) / 255.0 * 0.60), At: st.At}
+		return ui.GradientFill(base)
+	}))
+	row.Style(s.Dynamic(func() s.Attr {
+		themeRev.Get()
+		vibrancy := c.Vibrancy().Get()
+		l := lookFor()
+		if l.plain {
+			return s.Of()
 		}
-		glow.Stops = glowStops
-	}
-	c.Root().LinearGradient(base)
-	row.LinearGradient(glow)
+		glow := l.glow
+		if vibrancy {
+			glowStops := make([]ui.GradientStop, len(glow.Stops))
+			for i, st := range glow.Stops {
+				col := st.Color
+				glowStops[i] = ui.GradientStop{Color: col.Alpha(float32(col.A) / 255.0 * 0.60), At: st.At}
+			}
+			glow.Stops = glowStops
+		}
+		return ui.GradientFill(glow)
+	}))
 }
 
 // A look is a theme in one appearance, which colors the whole window: a
@@ -296,11 +313,15 @@ func (a *App) looks() *looks {
 	}
 	l := &looks{key: key, light: lookNamed(a.set.LightTheme, false), dark: lookNamed(a.set.DarkTheme, true)}
 	currentLooks.Store(l)
+	if a.sig != nil {
+		bumpSig(a.sig.themeRev)
+	}
 	return l
 }
 
 // lookFor is the look of the window c draws, by its appearance.
-func lookFor(c *ui.Context) *look {
+func lookFor() *look {
+	c := ui.Current()
 	dark := c.Theme().Dark
 	l := currentLooks.Load()
 	switch {
@@ -369,7 +390,7 @@ var keroLooks = func() map[string][2]*look {
 			}
 			stops := make([]ui.GradientStop, len(hexes))
 			for j, h := range hexes {
-				stops[j] = ui.GradientStop{Color: ui.Hex(h), At: float32(j) / float32(len(hexes)-1)}
+				stops[j] = ui.GradientStop{Color: s.Hex(h), At: float32(j) / float32(len(hexes)-1)}
 			}
 			l := &look{base: ui.LinearGradient{Angle: 180, Oklab: true, Stops: stops}, glow: glowOf(glow), plain: id == "plain"}
 			if l.plain {
@@ -379,7 +400,7 @@ var keroLooks = func() map[string][2]*look {
 					l.term, l.pal = darkTermTheme, &darkPalette
 				}
 			} else {
-				var accent ui.Color
+				var accent s.Color
 				l.term, accent = toneTheme(w.tone, dark)
 				l.pal = tinted(l.term, accent)
 			}
@@ -390,7 +411,7 @@ var keroLooks = func() map[string][2]*look {
 	return m
 }()
 
-func glowOf(c ui.Color) ui.LinearGradient {
+func glowOf(c s.Color) ui.LinearGradient {
 	return ui.LinearGradient{Angle: 225, Oklab: true, Stops: []ui.GradientStop{{Color: c, At: 0}, {Color: c.Alpha(0), At: 0.5}}}
 }
 
@@ -400,7 +421,7 @@ func glowOf(c ui.Color) ui.LinearGradient {
 func ghosttyLook(th *terminal.Theme) *look {
 	bl, bc, bh := oklch(th.Background)
 	accent := th.Cursor
-	if accent == (ui.Color{}) {
+	if accent == (s.Color{}) {
 		accent = th.Foreground
 	}
 	if _, c, _ := oklch(accent); c < 0.05 {
@@ -412,7 +433,7 @@ func ghosttyLook(th *terminal.Theme) *look {
 		shade, glow = 0.02, 0.2
 	}
 	l.base = ui.LinearGradient{Angle: 180, Oklab: true, Stops: []ui.GradientStop{
-		{Color: ui.Oklch(max(bl-shade, 0), bc, bh), At: 0}, {Color: ui.Oklch(max(bl-shade/2, 0), bc, bh), At: 1}}}
+		{Color: s.Oklch(max(bl-shade, 0), bc, bh), At: 0}, {Color: s.Oklch(max(bl-shade/2, 0), bc, bh), At: 1}}}
 	l.glow = glowOf(accent.Alpha(glow))
 	return l
 }
@@ -420,12 +441,12 @@ func ghosttyLook(th *terminal.Theme) *look {
 // tinted is kero's palette for the light or the dark, as a terminal
 // theme's background is, on the theme's colors: the cards its background,
 // the text its foreground, with the accent.
-func tinted(th *terminal.Theme, accent ui.Color) *palette {
+func tinted(th *terminal.Theme, accent s.Color) *palette {
 	p := lightPalette
 	if l, _, _ := oklch(th.Background); l < 0.5 {
 		p = darkPalette
 	}
-	bg, fg, white := th.Background, th.Foreground, ui.Hex("#ffffff")
+	bg, fg, white := th.Background, th.Foreground, s.Hex("#ffffff")
 	p.card = bg
 	p.text, p.textMuted, p.textFaint = fg, fg.Mix(bg, 0.38), fg.Mix(bg, 0.56)
 	p.done, p.onDone = fg, bg
@@ -433,7 +454,7 @@ func tinted(th *terminal.Theme, accent ui.Color) *palette {
 	if p.dark {
 		p.paneBg = bg.Alpha(0.62)
 		p.cardDim = bg.Alpha(0.38)
-		p.veil = bg.Mix(ui.Hex("#000000"), 0.55).Alpha(0.24)
+		p.veil = bg.Mix(s.Hex("#000000"), 0.55).Alpha(0.24)
 		p.popover = bg.Mix(white, 0.04)
 		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.72)
 		p.sideCard = fg.Alpha(0.032)
@@ -472,31 +493,31 @@ type tone struct{ hue, tint, vivid, accent float32 }
 // toneTheme is a kero theme's terminal colors, and its accent: its cards
 // and text tinted with its hue, and the programs' colors muted to sit
 // with them, the cursor and selection in its hue.
-func toneTheme(t tone, dark bool) (*terminal.Theme, ui.Color) {
-	tint := func(l, c float32) ui.Color { return ui.Oklch(l, c*t.tint, t.hue) }
+func toneTheme(t tone, dark bool) (*terminal.Theme, s.Color) {
+	tint := func(l, c float32) s.Color { return s.Oklch(l, c*t.tint, t.hue) }
 	// Red, green, yellow, blue, magenta and cyan.
 	hues := [6]float32{28, 145, 85, 255, 325, 195}
 	ls := [6]float32{0.56, 0.56, 0.62, 0.54, 0.54, 0.56}
 	cs := [6]float32{0.15, 0.13, 0.12, 0.13, 0.14, 0.09}
 	bright := float32(0.05)
 	th := &terminal.Theme{}
-	var accent ui.Color
+	var accent s.Color
 	if dark {
 		ls = [6]float32{0.70, 0.74, 0.80, 0.70, 0.72, 0.76}
 		cs = [6]float32{0.14, 0.13, 0.12, 0.12, 0.13, 0.10}
 		bright = 0.06
 		th.Background, th.Foreground = tint(0.255, 0.02), tint(0.92, 0.015)
 		th.Palette[0], th.Palette[7], th.Palette[8], th.Palette[15] = tint(0.36, 0.02), tint(0.82, 0.012), tint(0.5, 0.02), tint(0.96, 0.01)
-		th.Selection = ui.Oklch(0.38, 0.06, t.accent)
-		accent = ui.Oklch(0.74, 0.13, t.accent)
+		th.Selection = s.Oklch(0.38, 0.06, t.accent)
+		accent = s.Oklch(0.74, 0.13, t.accent)
 	} else {
 		// The less tinted, the whiter the paper: an untinted theme's
 		// cards are white.
 		paper := 0.978 + 0.022*max(0, 1-t.tint/0.5)
 		th.Background, th.Foreground = tint(paper, 0.012), tint(0.28, 0.03)
 		th.Palette[0], th.Palette[7], th.Palette[8], th.Palette[15] = th.Foreground, tint(0.7, 0.02), tint(0.52, 0.02), tint(0.8, 0.015)
-		th.Selection = ui.Oklch(0.9, 0.045, t.accent)
-		accent = ui.Oklch(0.55, 0.13, t.accent)
+		th.Selection = s.Oklch(0.9, 0.045, t.accent)
+		accent = s.Oklch(0.55, 0.13, t.accent)
 	}
 	for i := range 6 {
 		// Toward the theme's hue, the less the farther it is, as a far
@@ -505,15 +526,15 @@ func toneTheme(t tone, dark bool) (*terminal.Theme, ui.Color) {
 		d := float32(math.Remainder(float64(t.hue-hues[i]), 360))
 		h := hues[i] + d*0.35*(1-abs(d)/180)
 		c := cs[i] * t.vivid * (1 + 0.45*max(0, 1-abs(d)/60))
-		th.Palette[1+i] = ui.Oklch(ls[i], c, h)
-		th.Palette[9+i] = ui.Oklch(ls[i]+bright, c+0.01, h)
+		th.Palette[1+i] = s.Oklch(ls[i], c, h)
+		th.Palette[9+i] = s.Oklch(ls[i]+bright, c+0.01, h)
 	}
 	th.Cursor, th.CursorText, th.SelectionText = accent, th.Background, th.Foreground
 	return th, accent
 }
 
 // oklch returns a color's lightness, chroma and hue, as CSS's oklch().
-func oklch(c ui.Color) (l, ch, h float32) {
+func oklch(c s.Color) (l, ch, h float32) {
 	lin := func(v uint8) float64 {
 		x := float64(v) / 255
 		if x <= 0.04045 {
@@ -534,62 +555,62 @@ func oklch(c ui.Color) (l, ch, h float32) {
 
 type wash struct {
 	light, dark         []string
-	lightGlow, darkGlow ui.Color
+	lightGlow, darkGlow s.Color
 	tone                tone
 }
 
 var washTable = map[string]wash{
 	// Rex's: pink lavender above, rose at the top right, butter cream below.
 	"rex": {
-		light: []string{"#ebe0f3", "#f3e7f1", "#f7eee4", "#f6efcf"}, lightGlow: ui.RGBA(247, 220, 241, 0.75),
-		dark: []string{"#240f1d", "#26111a", "#271610"}, darkGlow: ui.RGBA(142, 58, 110, 0.3),
+		light: []string{"#ebe0f3", "#f3e7f1", "#f7eee4", "#f6efcf"}, lightGlow: s.RGBA(247, 220, 241, 0.75),
+		dark: []string{"#240f1d", "#26111a", "#271610"}, darkGlow: s.RGBA(142, 58, 110, 0.3),
 		tone: tone{350, 1, 0.95, 350},
 	},
 	"mist": {
-		light: []string{"#e3e9f4", "#ebeff6", "#f1f2f3", "#f2f1ec"}, lightGlow: ui.RGBA(210, 225, 248, 0.75),
-		dark: []string{"#0c1628", "#0d1827", "#111b23"}, darkGlow: ui.RGBA(46, 91, 166, 0.3),
+		light: []string{"#e3e9f4", "#ebeff6", "#f1f2f3", "#f2f1ec"}, lightGlow: s.RGBA(210, 225, 248, 0.75),
+		dark: []string{"#0c1628", "#0d1827", "#111b23"}, darkGlow: s.RGBA(46, 91, 166, 0.3),
 		tone: tone{255, 1, 0.8, 255},
 	},
 	"meadow": {
-		light: []string{"#e2eee5", "#ebf2e7", "#f3f2e2", "#f5f0d6"}, lightGlow: ui.RGBA(214, 240, 222, 0.75),
-		dark: []string{"#081c0d", "#101d0c", "#1b1c0b"}, darkGlow: ui.RGBA(6, 113, 50, 0.3),
+		light: []string{"#e2eee5", "#ebf2e7", "#f3f2e2", "#f5f0d6"}, lightGlow: s.RGBA(214, 240, 222, 0.75),
+		dark: []string{"#081c0d", "#101d0c", "#1b1c0b"}, darkGlow: s.RGBA(6, 113, 50, 0.3),
 		tone: tone{140, 1, 0.9, 140},
 	},
 	"dusk": {
-		light: []string{"#e4dbf3", "#efdeee", "#f6e3dc", "#f7e6cf"}, lightGlow: ui.RGBA(246, 206, 222, 0.8),
-		dark: []string{"#190f2e", "#260f24", "#2d140b"}, darkGlow: ui.RGBA(125, 65, 138, 0.3),
+		light: []string{"#e4dbf3", "#efdeee", "#f6e3dc", "#f7e6cf"}, lightGlow: s.RGBA(246, 206, 222, 0.8),
+		dark: []string{"#190f2e", "#260f24", "#2d140b"}, darkGlow: s.RGBA(125, 65, 138, 0.3),
 		tone: tone{315, 1, 1.1, 315},
 	},
 	// Sea glass: aqua above, a pale tide line below.
 	"tide": {
-		light: []string{"#dbebef", "#e3eff1", "#ecf3f0", "#f2f2e8"}, lightGlow: ui.RGBA(194, 232, 238, 0.75),
-		dark: []string{"#001b22", "#001e1f", "#0b1e1b"}, darkGlow: ui.RGBA(0, 112, 128, 0.3),
+		light: []string{"#dbebef", "#e3eff1", "#ecf3f0", "#f2f2e8"}, lightGlow: s.RGBA(194, 232, 238, 0.75),
+		dark: []string{"#001b22", "#001e1f", "#0b1e1b"}, darkGlow: s.RGBA(0, 112, 128, 0.3),
 		tone: tone{205, 1, 0.85, 205},
 	},
 	"apricot": {
-		light: []string{"#f5e1d6", "#f8e7dc", "#f8eedf", "#f6f0da"}, lightGlow: ui.RGBA(252, 212, 194, 0.78),
-		dark: []string{"#2a1207", "#291507", "#25190a"}, darkGlow: ui.RGBA(151, 62, 22, 0.3),
+		light: []string{"#f5e1d6", "#f8e7dc", "#f8eedf", "#f6f0da"}, lightGlow: s.RGBA(252, 212, 194, 0.78),
+		dark: []string{"#2a1207", "#291507", "#25190a"}, darkGlow: s.RGBA(151, 62, 22, 0.3),
 		tone: tone{50, 1, 1.05, 50},
 	},
 	// Mint at the top, fading through blue to violet.
 	"aurora": {
-		light: []string{"#dbefe8", "#e1ebf2", "#e8e4f4", "#f0e6f1"}, lightGlow: ui.RGBA(198, 238, 224, 0.75),
-		dark: []string{"#001f13", "#06192b", "#1e122a"}, darkGlow: ui.RGBA(0, 115, 75, 0.3),
+		light: []string{"#dbefe8", "#e1ebf2", "#e8e4f4", "#f0e6f1"}, lightGlow: s.RGBA(198, 238, 224, 0.75),
+		dark: []string{"#001f13", "#06192b", "#1e122a"}, darkGlow: s.RGBA(0, 115, 75, 0.3),
 		tone: tone{170, 1, 1.15, 170},
 	},
 	"dune": {
-		light: []string{"#ede4d8", "#f1e9de", "#f4eee4", "#f3efe8"}, lightGlow: ui.RGBA(242, 222, 194, 0.7),
-		dark: []string{"#22190b", "#211a0e", "#201b12"}, darkGlow: ui.RGBA(135, 79, 0, 0.3),
+		light: []string{"#ede4d8", "#f1e9de", "#f4eee4", "#f3efe8"}, lightGlow: s.RGBA(242, 222, 194, 0.7),
+		dark: []string{"#22190b", "#211a0e", "#201b12"}, darkGlow: s.RGBA(135, 79, 0, 0.3),
 		tone: tone{80, 0.7, 0.55, 80},
 	},
 	// White paper on a desk of light gray, in ink, flat and quiet.
 	"paper": {
-		light: []string{"#f6f6f7", "#f7f7f8", "#f8f8f8"}, lightGlow: ui.RGBA(255, 255, 255, 0),
-		dark: []string{"#141416", "#151517", "#161618"}, darkGlow: ui.RGBA(90, 120, 200, 0.1),
+		light: []string{"#f6f6f7", "#f7f7f8", "#f8f8f8"}, lightGlow: s.RGBA(255, 255, 255, 0),
+		dark: []string{"#141416", "#151517", "#161618"}, darkGlow: s.RGBA(90, 120, 200, 0.1),
 		tone: tone{260, 0, 0.9, 262},
 	},
 	"plain": {
-		light: []string{"#eceef4", "#eceef4"}, lightGlow: ui.RGBA(0, 0, 0, 0),
-		dark: []string{"#141418", "#141418"}, darkGlow: ui.RGBA(0, 0, 0, 0),
+		light: []string{"#eceef4", "#eceef4"}, lightGlow: s.RGBA(0, 0, 0, 0),
+		dark: []string{"#141418", "#141418"}, darkGlow: s.RGBA(0, 0, 0, 0),
 	},
 }
