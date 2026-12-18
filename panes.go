@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
@@ -753,6 +754,10 @@ func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *pro
 			if ref.Focused(c) && a.focusOf(s) != p.ID {
 				a.setFocus(s, p.ID)
 			}
+			if ref.Focused(c) && a.matrix.open && a.selected != s.ID {
+				sid := s.ID
+				a.defer_(func() { a.selectMatrixSession(sid) })
+			}
 			if a.find.pane == p.ID {
 				a.findBar(c, pal, p, e.term)
 			}
@@ -943,6 +948,16 @@ func (a *App) focusDirection(dir string) {
 
 // cyclePane moves to the next or previous pane, in the layout's order.
 func (a *App) cyclePane(d int) {
+	if a.matrix.open && len(a.matrix.slots) > 1 {
+		i := slices.Index(a.matrix.slots, a.selected)
+		if i < 0 {
+			i = 0
+		} else {
+			i = (i + d + len(a.matrix.slots)) % len(a.matrix.slots)
+		}
+		a.selectMatrixSession(a.matrix.slots[i])
+		return
+	}
 	s := a.session(a.selected)
 	if s == nil || len(s.Panes) < 2 {
 		return

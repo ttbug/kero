@@ -844,5 +844,21 @@
   "atmoToastOff": "先に雰囲気プリセットを有効にしてください",
   "actionAtmosphereCycle": "雰囲気を切り替え",
   "actionAtmosphereStatic": "雰囲気の静的省電力モードを切り替え",
-  "actionAtmosphereEasterEgg": "雰囲気エフェクトを発動"
+  "actionAtmosphereEasterEgg": "雰囲気エフェクトを発動",
+  "actionToggleMatrix": "プロジェクトマトリクスを切り替え",
+  "matrixTitle": "プロジェクトマトリクス",
+  "matrixToggleTip": "プロジェクトマトリクス",
+  "matrixNoSessions": "このプロジェクトにセッションはありません",
+  "matrixExit": "マトリクスを終了",
+  "matrixLayoutGrid": "グリッドレイアウト",
+  "matrixLayoutFocus": "フォーカスレイアウト",
+  "matrixLayoutColumns": "カラムレイアウト",
+  "matrixFontSmaller": "マトリクス文字を小さく",
+  "matrixFontLarger": "マトリクス文字を大きく",
+  "matrixFontReset": "マトリクス文字サイズをリセット",
+  "matrixFocusSingle": "このセッションを単独表示",
+  "matrixBrowserPlaceholder": "ブラウザペインは単独表示で開きます",
+  "matrixOpenSingle": "単独表示で開く",
+  "matrixToastNoProject": "マトリクス表示できるセッションがありません",
+  "matrixSlotCount": "{shown} / {total}"
 }

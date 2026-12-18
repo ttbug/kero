@@ -970,8 +970,7 @@ func TestSidebarRowFitsNarrowSidebar(t *testing.T) {
 	}
 }
 
-// A project's header shows how many sessions it holds, unless
-// sidebar-session-count is off.
+// A project's header no longer shows the session count number.
 func TestSidebarSessionCount(t *testing.T) {
 	a := testApp(t)
 	a.local().conn = connReady
@@ -982,8 +981,8 @@ func TestSidebarSessionCount(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, 1100, 700)
 	tt.Frame()
-	if !slices.Contains(tt.Texts(), "3") {
-		t.Errorf("the project's header has no count; texts %q", tt.Texts())
+	if slices.Contains(tt.Texts(), "3") {
+		t.Errorf("the project's header still shows its session count; texts %q", tt.Texts())
 	}
 	a.set.SidebarCount = false
 	tt.Frame()

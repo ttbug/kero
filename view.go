@@ -105,7 +105,7 @@ func (a *App) view(c *ui.Context) {
 	// shows at once as the app opens with it shown, without a session for
 	// a moment, and goes at once with the panes.
 	work := a.workSession()
-	workspace := a.side.workspace && work != nil && !a.overview.open
+	workspace := a.side.workspace && work != nil && !a.overview.open && !a.matrix.open
 	rightW := a.rightWidth()
 	// In a window too narrow for it beside the cards, it gets out of their
 	// way, coming back as the window widens, unless shown anyway.
@@ -523,6 +523,10 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			if m.Item(locales.SessionRename()).Disabled(id == "").Chosen() {
 				a.startProjectRename(id)
 			}
+			if m.Item(locales.MatrixToggleTip()).Disabled(len(g.sessions) == 0).Checked(a.matrix.open && a.matrix.groupKey == key).Chosen() {
+				grp := g
+				a.defer_(func() { a.toggleMatrixFor(grp) })
+			}
 			a.projectMenu(m, g)
 			m.Separator()
 			// A remote group's menu has its host's, as the host has no header.
@@ -582,9 +586,6 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 			if needs > 0 {
 				ui.Text(c, locales.SidebarNeedsYou(needs)).FontSize(11.5).FontWeight(500).TextColor(pal.attention).SingleLine()
 			}
-			if a.set.SidebarCount {
-				ui.Textf(c, "%d", len(g.sessions)).FontSize(11.5).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
-			}
 			if hovered && id != "" {
 				cl := ui.ButtonBase(c.Key("close")).Size(20, 20).Radius(radSM).Center().TextColor(pal.textMuted).Label(locales.SidebarCloseProject()).Tooltip(locales.SidebarCloseProject())
 				if cl.Hovered() {
@@ -594,6 +595,28 @@ func (a *App) groupBody(c *ui.Context, pal *palette, g group, gi int, moving boo
 				if cl.Clicked() {
 					a.confirmCloseProject(g)
 				}
+			}
+			emptyGroup := len(g.sessions) == 0
+			matrixTip := a.tip(locales.MatrixToggleTip(), "matrix.toggle")
+			if emptyGroup {
+				matrixTip = locales.MatrixNoSessions()
+			}
+			matrixBtn := ui.ButtonBase(c.Key("matrix")).Size(22, 22).Radius(radSM).Center().Shrink(0).
+				Disabled(emptyGroup).Label(locales.MatrixToggleTip()).Tooltip(matrixTip)
+			switch {
+			case a.matrix.open && a.matrix.groupKey == key:
+				matrixBtn.Background(pal.accent.Alpha(0.14)).TextColor(pal.accent)
+			case emptyGroup:
+				matrixBtn.Background(pal.chip.Alpha(0.5)).TextColor(pal.textFaint.Alpha(0.45))
+			case matrixBtn.Hovered():
+				matrixBtn.Background(pal.rowHover).TextColor(pal.text)
+			default:
+				matrixBtn.Background(pal.chip).TextColor(pal.textMuted)
+			}
+			matrixBtn.Children(func() { ui.Icon(c, matrixIcon).Size(13, 13) })
+			if matrixBtn.Clicked() {
+				grp := g
+				a.defer_(func() { a.toggleMatrixFor(grp) })
 			}
 			addRef := a.paneRef("add-" + key)
 			add := ui.ButtonBase(c.Key("add")).Size(22, 22).Radius(radSM).Center().Bind(addRef).
@@ -872,11 +895,18 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 	if h.remote() && h.conn != connReady {
 		row.Opacity(0.55)
 	}
-	if (row.Pressed() || row.Clicked()) && (!selected || a.overview.open || a.side.workspace) {
-		if a.side.workspace {
+	if row.Pressed() || row.Clicked() {
+		switch {
+		case a.matrix.open && slices.Contains(a.matrix.slots, s.ID):
+			if s.ID != a.selected {
+				a.selectMatrixSession(s.ID)
+			} else {
+				a.focusTerminal()
+			}
+		case a.matrix.open || a.side.workspace:
 			sid := s.ID
 			a.defer_(func() { a.selectSession(sid) })
-		} else {
+		case !selected || a.overview.open:
 			a.selectSession(s.ID)
 		}
 	}
@@ -1978,6 +2008,10 @@ func (a *App) workSession() *proto.Session {
 }
 
 func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
+	if a.matrix.open && a.loaded {
+		a.matrixView(c, pal, bar, shown)
+		return
+	}
 	if a.overview.open && a.loaded {
 		a.overviewView(c, pal, bar, shown)
 		return

@@ -8207,3 +8207,165 @@ func ActionAtmosphereEasterEgg() string { return In(i18n.Locale()).ActionAtmosph
 func (msgs Messages) ActionAtmosphereEasterEgg() string {
 	return Catalog.Format(msgs.locale, "actionAtmosphereEasterEgg", nil)
 }
+
+// ActionToggleMatrix says "Toggle Project Matrix"
+// in the language the app shows.
+func ActionToggleMatrix() string { return In(i18n.Locale()).ActionToggleMatrix() }
+
+// ActionToggleMatrix says "Toggle Project Matrix"
+// in the language of msgs.
+func (msgs Messages) ActionToggleMatrix() string {
+	return Catalog.Format(msgs.locale, "actionToggleMatrix", nil)
+}
+
+// MatrixTitle says "Project Matrix"
+// in the language the app shows.
+func MatrixTitle() string { return In(i18n.Locale()).MatrixTitle() }
+
+// MatrixTitle says "Project Matrix"
+// in the language of msgs.
+func (msgs Messages) MatrixTitle() string {
+	return Catalog.Format(msgs.locale, "matrixTitle", nil)
+}
+
+// MatrixToggleTip says "Project Matrix"
+// in the language the app shows.
+func MatrixToggleTip() string { return In(i18n.Locale()).MatrixToggleTip() }
+
+// MatrixToggleTip says "Project Matrix"
+// in the language of msgs.
+func (msgs Messages) MatrixToggleTip() string {
+	return Catalog.Format(msgs.locale, "matrixToggleTip", nil)
+}
+
+// MatrixNoSessions says "No sessions in this project"
+// in the language the app shows.
+func MatrixNoSessions() string { return In(i18n.Locale()).MatrixNoSessions() }
+
+// MatrixNoSessions says "No sessions in this project"
+// in the language of msgs.
+func (msgs Messages) MatrixNoSessions() string {
+	return Catalog.Format(msgs.locale, "matrixNoSessions", nil)
+}
+
+// MatrixExit says "Exit Matrix"
+// in the language the app shows.
+func MatrixExit() string { return In(i18n.Locale()).MatrixExit() }
+
+// MatrixExit says "Exit Matrix"
+// in the language of msgs.
+func (msgs Messages) MatrixExit() string {
+	return Catalog.Format(msgs.locale, "matrixExit", nil)
+}
+
+// MatrixLayoutGrid says "Grid layout"
+// in the language the app shows.
+func MatrixLayoutGrid() string { return In(i18n.Locale()).MatrixLayoutGrid() }
+
+// MatrixLayoutGrid says "Grid layout"
+// in the language of msgs.
+func (msgs Messages) MatrixLayoutGrid() string {
+	return Catalog.Format(msgs.locale, "matrixLayoutGrid", nil)
+}
+
+// MatrixLayoutFocus says "Focus layout"
+// in the language the app shows.
+func MatrixLayoutFocus() string { return In(i18n.Locale()).MatrixLayoutFocus() }
+
+// MatrixLayoutFocus says "Focus layout"
+// in the language of msgs.
+func (msgs Messages) MatrixLayoutFocus() string {
+	return Catalog.Format(msgs.locale, "matrixLayoutFocus", nil)
+}
+
+// MatrixLayoutColumns says "Columns layout"
+// in the language the app shows.
+func MatrixLayoutColumns() string { return In(i18n.Locale()).MatrixLayoutColumns() }
+
+// MatrixLayoutColumns says "Columns layout"
+// in the language of msgs.
+func (msgs Messages) MatrixLayoutColumns() string {
+	return Catalog.Format(msgs.locale, "matrixLayoutColumns", nil)
+}
+
+// MatrixFontSmaller says "Smaller matrix text"
+// in the language the app shows.
+func MatrixFontSmaller() string { return In(i18n.Locale()).MatrixFontSmaller() }
+
+// MatrixFontSmaller says "Smaller matrix text"
+// in the language of msgs.
+func (msgs Messages) MatrixFontSmaller() string {
+	return Catalog.Format(msgs.locale, "matrixFontSmaller", nil)
+}
+
+// MatrixFontLarger says "Larger matrix text"
+// in the language the app shows.
+func MatrixFontLarger() string { return In(i18n.Locale()).MatrixFontLarger() }
+
+// MatrixFontLarger says "Larger matrix text"
+// in the language of msgs.
+func (msgs Messages) MatrixFontLarger() string {
+	return Catalog.Format(msgs.locale, "matrixFontLarger", nil)
+}
+
+// MatrixFontReset says "Reset matrix text size"
+// in the language the app shows.
+func MatrixFontReset() string { return In(i18n.Locale()).MatrixFontReset() }
+
+// MatrixFontReset says "Reset matrix text size"
+// in the language of msgs.
+func (msgs Messages) MatrixFontReset() string {
+	return Catalog.Format(msgs.locale, "matrixFontReset", nil)
+}
+
+// MatrixFocusSingle says "Focus session"
+// in the language the app shows.
+func MatrixFocusSingle() string { return In(i18n.Locale()).MatrixFocusSingle() }
+
+// MatrixFocusSingle says "Focus session"
+// in the language of msgs.
+func (msgs Messages) MatrixFocusSingle() string {
+	return Catalog.Format(msgs.locale, "matrixFocusSingle", nil)
+}
+
+// MatrixBrowserPlaceholder says "Browser panes open in single view"
+// in the language the app shows.
+func MatrixBrowserPlaceholder() string { return In(i18n.Locale()).MatrixBrowserPlaceholder() }
+
+// MatrixBrowserPlaceholder says "Browser panes open in single view"
+// in the language of msgs.
+func (msgs Messages) MatrixBrowserPlaceholder() string {
+	return Catalog.Format(msgs.locale, "matrixBrowserPlaceholder", nil)
+}
+
+// MatrixOpenSingle says "Open in Single View"
+// in the language the app shows.
+func MatrixOpenSingle() string { return In(i18n.Locale()).MatrixOpenSingle() }
+
+// MatrixOpenSingle says "Open in Single View"
+// in the language of msgs.
+func (msgs Messages) MatrixOpenSingle() string {
+	return Catalog.Format(msgs.locale, "matrixOpenSingle", nil)
+}
+
+// MatrixToastNoProject says "No sessions available for Project Matrix"
+// in the language the app shows.
+func MatrixToastNoProject() string { return In(i18n.Locale()).MatrixToastNoProject() }
+
+// MatrixToastNoProject says "No sessions available for Project Matrix"
+// in the language of msgs.
+func (msgs Messages) MatrixToastNoProject() string {
+	return Catalog.Format(msgs.locale, "matrixToastNoProject", nil)
+}
+
+// MatrixSlotCount says "{shown} / {total}"
+// in the language the app shows.
+func MatrixSlotCount(shown int, total int) string {
+	return In(i18n.Locale()).MatrixSlotCount(shown, total)
+}
+
+// MatrixSlotCount says "{shown} / {total}"
+// in the language of msgs.
+func (msgs Messages) MatrixSlotCount(shown int, total int) string {
+	return Catalog.Format(msgs.locale, "matrixSlotCount", map[string]any{"shown": shown, "total": total})
+}

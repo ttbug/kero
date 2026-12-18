@@ -16,6 +16,9 @@ func (a *App) openFilesWorkspace(s *proto.Session, tab string) {
 	if a.overview.open {
 		a.closeOverview()
 	}
+	if a.matrix.open {
+		a.closeMatrix()
+	}
 	a.side.workspace = true
 	a.showTab(tab)
 	a.focusViewer()

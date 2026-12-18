@@ -1434,5 +1434,31 @@
   "atmoToastOff": "Turn on an atmosphere preset first",
   "actionAtmosphereCycle": "Cycle Atmosphere",
   "actionAtmosphereStatic": "Toggle Atmosphere Static Eco Mode",
-  "actionAtmosphereEasterEgg": "Trigger Atmosphere Effect"
+  "actionAtmosphereEasterEgg": "Trigger Atmosphere Effect",
+  "actionToggleMatrix": "Toggle Project Matrix",
+  "matrixTitle": "Project Matrix",
+  "matrixToggleTip": "Project Matrix",
+  "matrixNoSessions": "No sessions in this project",
+  "matrixExit": "Exit Matrix",
+  "matrixLayoutGrid": "Grid layout",
+  "matrixLayoutFocus": "Focus layout",
+  "matrixLayoutColumns": "Columns layout",
+  "matrixFontSmaller": "Smaller matrix text",
+  "matrixFontLarger": "Larger matrix text",
+  "matrixFontReset": "Reset matrix text size",
+  "matrixFocusSingle": "Focus session",
+  "matrixBrowserPlaceholder": "Browser panes open in single view",
+  "matrixOpenSingle": "Open in Single View",
+  "matrixToastNoProject": "No sessions available for Project Matrix",
+  "matrixSlotCount": "{shown} / {total}",
+  "@matrixSlotCount": {
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  }
 }

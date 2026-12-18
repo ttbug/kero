@@ -844,5 +844,21 @@
   "atmoToastOff": "请先开启一个氛围预设",
   "actionAtmosphereCycle": "切换氛围预设",
   "actionAtmosphereStatic": "开关氛围静态省电模式",
-  "actionAtmosphereEasterEgg": "触发氛围互动彩蛋"
+  "actionAtmosphereEasterEgg": "触发氛围互动彩蛋",
+  "actionToggleMatrix": "切换项目矩阵",
+  "matrixTitle": "项目矩阵",
+  "matrixToggleTip": "项目矩阵",
+  "matrixNoSessions": "该项目暂无会话",
+  "matrixExit": "退出矩阵",
+  "matrixLayoutGrid": "网格布局",
+  "matrixLayoutFocus": "主副布局",
+  "matrixLayoutColumns": "多列布局",
+  "matrixFontSmaller": "缩小矩阵字号",
+  "matrixFontLarger": "放大矩阵字号",
+  "matrixFontReset": "恢复默认字号",
+  "matrixFocusSingle": "单窗查看该会话",
+  "matrixBrowserPlaceholder": "浏览器窗格不支持在矩阵中直接预览",
+  "matrixOpenSingle": "单窗打开",
+  "matrixToastNoProject": "当前项目暂无可平铺的会话",
+  "matrixSlotCount": "{shown} / {total}"
 }

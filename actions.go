@@ -113,6 +113,8 @@ func (a *App) run(id string, args map[string]string) {
 		a.toggleSide(sideFiles)
 	case "rightSidebar.toggle":
 		a.toggleRight()
+	case "matrix.toggle":
+		a.toggleMatrix()
 	case "text.bigger":
 		a.zoom(1, false)
 	case "text.smaller":
@@ -252,6 +254,7 @@ var actionTitles = map[string]func() string{
 	"changes.toggle":       locales.ActionToggleChanges,
 	"files.toggle":         locales.ActionToggleFiles,
 	"rightSidebar.toggle":  locales.ActionToggleRightSidebar,
+	"matrix.toggle":        locales.ActionToggleMatrix,
 	"text.bigger":          locales.ActionBigger,
 	"text.smaller":         locales.ActionSmaller,
 	"text.reset":           locales.ActionActualSize,
@@ -310,7 +313,7 @@ func (a *App) menu() *mygo.Menu {
 			{Label: locales.MenuQuit(), Accelerator: quitKeys, ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { a.quit() }},
 			a.item("app.quitAll")}}
 	}
-	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.toggle", "atmosphere.cycle", "atmosphere.static", "atmosphere.easterEgg"}, []string{quickAction}),
+	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "matrix.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.toggle", "atmosphere.cycle", "atmosphere.static", "atmosphere.easterEgg"}, []string{quickAction}),
 		mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleToggleFullScreen}, &mygo.MenuItem{Role: mygo.RoleToggleDevTools})
 	return mygo.NewMenu([]*mygo.MenuItem{
 		kero,
@@ -418,7 +421,7 @@ func (a *App) fromMay(id string, args map[string]string) bool {
 	case id == "session.new" || id == "session.newHome":
 		p := args["project"]
 		return p == "" || a.hostOf(p) == h
-	case strings.HasPrefix(id, "pane.") || id == "changes.toggle" || id == "files.toggle" || id == "rightSidebar.toggle":
+	case strings.HasPrefix(id, "pane.") || id == "changes.toggle" || id == "files.toggle" || id == "rightSidebar.toggle" || id == "matrix.toggle":
 		return a.session(a.selected) != nil && a.selectedHost() == h
 	case id == quickAction:
 		return false // this machine's screen is no other's to drop on

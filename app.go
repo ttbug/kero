@@ -66,6 +66,8 @@ type prefs struct {
 	ArchivedOpen bool `json:"archivedOpen,omitempty"`
 	// QuickSession is the session the quick terminal shows (quick.go).
 	QuickSession string `json:"quickSession,omitempty"`
+	// MatrixLayout remembers the Project Matrix tiling layout (focus/grid/columns).
+	MatrixLayout string `json:"matrixLayout,omitempty"`
 }
 
 const (
@@ -189,6 +191,7 @@ type App struct {
 	side       sideState              // the side panel, beside a session's panes
 	quick      quickTerm              // the terminal the global shortcut drops down
 	overview   overviewState          // Mission Control tiled session overview
+	matrix     matrixState            // Project Matrix interactive tiled view
 	docPreview docPreviewState        // floating Markdown preview window
 	atmo       *atmosphere.Controller // ambient backdrop & particle controller
 	atmoMenu   bool                   // footer atmosphere quick popover open
@@ -387,6 +390,7 @@ func (a *App) setState(h *host, st proto.State) {
 		}
 	}
 	a.focusGone()
+	a.reconcileMatrix()
 	a.quickChanged()
 	if a.session(a.selected) == nil {
 		a.reselect()
@@ -630,6 +634,9 @@ func (a *App) selectSession(id string) {
 	if a.session(id) == nil {
 		return
 	}
+	if a.matrix.open {
+		a.closeMatrix()
+	}
 	changed := a.selected != id
 	if a.side.workspace {
 		a.side.focused = false
@@ -691,8 +698,19 @@ func (a *App) reportView() {
 func (a *App) touch(id string) {
 	a.lru = slices.DeleteFunc(a.lru, func(x string) bool { return x == id })
 	a.lru = append(a.lru, id)
+	visible := a.visiblePaneIDs()
 	for len(a.lru) > maxTerms {
-		a.dropTerm(a.lru[0])
+		victim := -1
+		for i, candidate := range a.lru {
+			if !slices.Contains(visible, candidate) {
+				victim = i
+				break
+			}
+		}
+		if victim < 0 {
+			break
+		}
+		a.dropTerm(a.lru[victim])
 	}
 }
 
@@ -770,7 +788,7 @@ func (a *App) ensureTerm(id string) {
 			close(g.ready)
 			e.term, e.stream = term, stream
 			// Shown, it takes the window's size (claimShown).
-			if s := a.session(a.selected); s != nil && a.here() && slices.Contains(shownPanes(s), id) {
+			if a.here() && slices.Contains(a.visiblePaneIDs(), id) {
 				go stream.Claim()
 			}
 			if a.selected == id {
@@ -800,15 +818,25 @@ func (a *App) here() bool {
 	return a.idleTime == nil || a.idleTime() < hereIdle
 }
 
+// visiblePaneIDs returns the pane IDs currently presented in the main workspace.
+func (a *App) visiblePaneIDs() []string {
+	if a.matrix.open {
+		return a.matrixVisiblePaneIDs()
+	}
+	if s := a.session(a.selected); s != nil {
+		return shownPanes(s)
+	}
+	return nil
+}
+
 // claimShown gives the panes the window shows the window's sizes, which
 // another machine's app may have taken (client.Stream.Claim), while the
 // user is here.
 func (a *App) claimShown() {
-	s := a.session(a.selected)
-	if s == nil || !a.here() {
+	if !a.here() {
 		return
 	}
-	for _, id := range shownPanes(s) {
+	for _, id := range a.visiblePaneIDs() {
 		if e := a.terms[id]; e != nil && e.stream != nil {
 			go e.stream.Claim()
 		}
@@ -906,7 +934,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 	light, dark := a.termThemes()
 	o := terminal.Options{
 		Conn:          conn,
-		Font:          a.termFont(),
+		Font:          a.paneFont(id),
 		Theme:         light,
 		DarkTheme:     dark,
 		Cursor:        map[string]terminal.CursorStyle{"block": terminal.CursorBlock, "bar": terminal.CursorBar, "underline": terminal.CursorUnderline}[a.set.Cursor],
@@ -1003,6 +1031,10 @@ func (a *App) zoom(steps int, reset bool) {
 	if !a.set.FontZoom {
 		return
 	}
+	if a.matrix.open {
+		a.stepMatrixFont(steps, reset)
+		return
+	}
 	s := a.set
 	s.FontSize = min(max(s.FontSize+float32(steps), 8), 36)
 	if reset {
@@ -1038,9 +1070,13 @@ func (a *App) apply(s settings.Settings, save bool) error {
 	anew := old.Cursor != s.Cursor || old.CursorBlink != s.CursorBlink || old.OptionAsAlt != s.OptionAsAlt ||
 		old.Clipboard != s.Clipboard || old.RightClick != s.RightClick || old.PaddingColor != s.PaddingColor
 	light, dark := a.termThemes()
-	retune := func(t *terminal.Terminal) {
+	retune := func(id string, t *terminal.Terminal) {
 		if font {
-			t.SetFont(a.termFont())
+			if id != "" {
+				t.SetFont(a.paneFont(id))
+			} else {
+				t.SetFont(a.termFont())
+			}
 		}
 		if themes {
 			t.SetTheme(light, dark)
@@ -1067,7 +1103,7 @@ func (a *App) apply(s settings.Settings, save bool) error {
 			a.dropTerm(id) // attached again as it shows
 			continue
 		}
-		retune(e.term)
+		retune(id, e.term)
 	}
 	a.retuneOverviewTerms(font, themes, old.MinContrast != s.MinContrast)
 	if t := a.quickTermFor(a.quick.pane); t != nil {
@@ -1077,7 +1113,7 @@ func (a *App) apply(s settings.Settings, save bool) error {
 				a.attachQuick()
 			}
 		} else {
-			retune(t)
+			retune("", t)
 		}
 	}
 	if old.Appearance != s.Appearance && a.win != nil {
@@ -1430,7 +1466,14 @@ func (a *App) create(h *host, p proto.CreateParams, expand string) {
 			}
 			// The state with it may come after the answer.
 			a.addPending(h, s)
-			a.selectSession(s.ID)
+			if a.matrix.open && a.groupKey(&s) == a.matrix.groupKey && len(a.matrix.slots) < maxMatrixTiles {
+				if !slices.Contains(a.matrix.slots, s.ID) {
+					a.matrix.slots = append(a.matrix.slots, s.ID)
+				}
+				a.selectMatrixSession(s.ID)
+			} else {
+				a.selectSession(s.ID)
+			}
 		})
 	}()
 }
@@ -1569,18 +1612,29 @@ func (a *App) endSession(id string, p proto.CloseParams) {
 		return
 	}
 	h := a.hostOf(id)
-	if id == a.selected {
+	wasSelected := id == a.selected
+	next := ""
+	if wasSelected {
+		next = a.neighbor(id)
+	}
+	for _, pane := range s.Panes {
+		a.dropTerm(pane.ID)
+	}
+	a.st.Sessions = slices.DeleteFunc(a.st.Sessions, func(x proto.Session) bool { return x.ID == id })
+	if a.matrix.open {
+		a.reconcileMatrix()
+		if a.matrix.open {
+			a.callOn(h, "close", p, nil)
+			return
+		}
+	}
+	if wasSelected {
 		// The next session takes its place, else the one before.
-		next := a.neighbor(id)
 		a.selected = next
 		if next != "" {
 			a.selectSession(next)
 		}
 	}
-	for _, p := range s.Panes {
-		a.dropTerm(p.ID)
-	}
-	a.st.Sessions = slices.DeleteFunc(a.st.Sessions, func(x proto.Session) bool { return x.ID == id })
 	a.callOn(h, "close", p, nil)
 }
 
@@ -1713,6 +1767,7 @@ func (a *App) jumpToAttention() {
 }
 
 func (a *App) toggleSidebar() {
+	a.matrix.sidebarAutoHidden = false
 	a.prefs.SidebarHidden = !a.prefs.SidebarHidden
 	a.savePrefs()
 }

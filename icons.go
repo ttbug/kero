@@ -82,6 +82,10 @@ var (
 	atmoFireflyIcon  = icon(`<circle cx="5.2" cy="10.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="10.8" cy="6.2" r="1.6" fill="currentColor" stroke="none"/><circle cx="10.8" cy="6.2" r="3.4" stroke-width="1"/><circle cx="8.2" cy="12.2" r="1" fill="currentColor" stroke="none"/>`)
 	atmoBoltIcon     = icon(`<path d="M9.1 1.8L3.7 8.9h4.1l-1 5.3 5.5-7.1H8.2l.9-5.3z"/>`)
 	atmoSparkleIcon  = icon(`<path d="M8 2l1.2 3.8L13 7l-3.8 1.2L8 12 6.8 8.2 3 7l3.8-1.2z"/><circle cx="12.4" cy="12" r="0.9" fill="currentColor" stroke="none"/>`)
+	matrixIcon       = icon(`<rect x="2.2" y="2.2" width="4.8" height="4.8" rx="1.1"/><rect x="9" y="2.2" width="4.8" height="4.8" rx="1.1"/><rect x="2.2" y="9" width="4.8" height="4.8" rx="1.1"/><rect x="9" y="9" width="4.8" height="4.8" rx="1.1"/>`)
+	matrixGridIcon   = icon(`<rect x="2.2" y="2.2" width="4.8" height="4.8" rx="1.1"/><rect x="9" y="2.2" width="4.8" height="4.8" rx="1.1"/><rect x="2.2" y="9" width="4.8" height="4.8" rx="1.1"/><rect x="9" y="9" width="4.8" height="4.8" rx="1.1"/>`)
+	matrixFocusIcon  = icon(`<rect x="2.2" y="2.2" width="5.4" height="11.6" rx="1.1"/><rect x="9.2" y="2.2" width="4.6" height="5" rx="1"/><rect x="9.2" y="8.8" width="4.6" height="5" rx="1"/>`)
+	matrixColsIcon   = icon(`<rect x="2.2" y="2.2" width="5" height="11.6" rx="1.1"/><rect x="8.8" y="2.2" width="5" height="11.6" rx="1.1"/>`)
 )
 
 // programIcons are the logos of programs a pane may run, by the name kerod
