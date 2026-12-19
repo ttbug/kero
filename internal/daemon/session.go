@@ -333,9 +333,12 @@ func (s *pane) output(p []byte) {
 func (s *pane) onTitle(title string) {
 	// s.mu is held (see session.mu).
 	if s.info.Title != title {
+		prev := s.info.Title
 		s.info.Title = title
 		s.looked = false
-		s.d.changed()
+		if proto.CleanTitle(prev) != proto.CleanTitle(title) || proto.TitleBusy(prev) != proto.TitleBusy(title) {
+			s.d.changed()
+		}
 	}
 }
 
@@ -1305,14 +1308,17 @@ func (s *pane) history(force bool) []byte {
 // browser's is its page's title and URL.
 func (s *pane) readText(scrollback bool, lines int) string {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readTextLocked(scrollback, lines)
+}
+
+func (s *pane) readTextLocked(scrollback bool, lines int) string {
 	if s.term == nil {
 		text := strings.TrimSpace(s.info.Title + "\n" + s.info.URL)
-		s.mu.Unlock()
 		return text + "\n"
 	}
 	text := s.term.Text()
 	rows := s.info.Rows
-	s.mu.Unlock()
 	all := strings.Split(strings.TrimRight(text, "\n "), "\n")
 	if !scrollback && lines <= 0 {
 		lines = rows

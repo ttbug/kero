@@ -109,11 +109,80 @@ func (a *App) conversationsAnswered(h *host, list []proto.Conversation, gen uint
 	a.syncSidebar()
 }
 
+func (a *App) endedKey() string {
+	c := ui.Current()
+	sig := a.signals()
+	_ = sig.sidebarRev.Get()
+	themeRev := sig.themeRev.Get()
+	pal := paletteFor()
+	a.askConversations()
+	now := c.Now()
+	var ended, archived []hostEnded
+	for _, h := range a.hosts {
+		running := map[proto.AgentSession]bool{}
+		for _, s := range a.sessionsOf(h) {
+			for _, p := range s.Panes {
+				if p.AgentSession != nil {
+					running[*p.AgentSession] = true
+				}
+			}
+		}
+		for _, cv := range h.convs {
+			if running[proto.AgentSession{Agent: cv.Agent, ID: cv.ID}] {
+				continue
+			}
+			if cv.Archived {
+				archived = append(archived, hostEnded{h, cv})
+			} else {
+				ended = append(ended, hostEnded{h, cv})
+			}
+		}
+	}
+	newest := func(x, y hostEnded) int { return cmp.Compare(y.c.Updated, x.c.Updated) }
+	slices.SortStableFunc(ended, newest)
+	slices.SortStableFunc(archived, newest)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d|%p|%t|%t|%t", themeRev, pal, a.prefs.EndedOpen, a.prefs.ArchivedOpen, a.endedAll)
+	writeList := func(key string, list []hostEnded) {
+		fmt.Fprintf(&b, ";%s:%d", key, len(list))
+		if len(list) == 0 {
+			return
+		}
+		groups := a.endedGroups(list)
+		shown := groups
+		if key == "ended" && !a.endedAll && len(groups) > endedShown {
+			shown = groups[:endedShown]
+		}
+		for _, g := range shown {
+			groupKey := key + "-group-" + g.key
+			collapsed, saved := a.prefs.Collapsed[groupKey]
+			if !saved && key == "ended" {
+				collapsed = true
+			}
+			fmt.Fprintf(&b, "|G:%s:%s:%t:%d", groupKey, g.name, collapsed, len(g.list))
+			if !collapsed {
+				for _, he := range g.list {
+					fmt.Fprintf(&b, ",%s:%s:%s:%s:%t:%s", he.h.name, he.c.Agent, he.c.ID, he.c.Label(), he.c.Archived, ago(he.c.Updated, now))
+				}
+			}
+		}
+	}
+	if len(ended)+len(archived) == 0 {
+		if now.Sub(a.skillsAt) > 30*time.Second {
+			a.skillsAt = now
+			a.skillMissing = !slices.ContainsFunc(cli.SkillStates(), func(st cli.SkillState) bool { return st.State != "missing" })
+		}
+		fmt.Fprintf(&b, ";empty:%t", a.skillMissing)
+		return b.String()
+	}
+	writeList("ended", ended)
+	writeList("archived", archived)
+	return b.String()
+}
+
 func (a *App) endedSections(pal *palette) {
-	ui.Dynamic(func() {
-		_ = a.signals().sidebarRev.Get()
-		_ = a.signals().themeRev.Get()
-		a.endedSectionsBody(a.palette())
+	ui.DynamicOn(a.endedKey, func(string) {
+		a.endedSectionsBody(paletteFor())
 	})
 }
 

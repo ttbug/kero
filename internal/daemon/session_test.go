@@ -1187,3 +1187,43 @@ func TestRestartAClosedPaneStartsNothing(t *testing.T) {
 		t.Fatal("a shell was started in a closed pane")
 	}
 }
+
+func TestOnTitleSpinnerOnlyDoesNotBroadcastState(t *testing.T) {
+	s := testPane(t)
+	drain := func() {
+		for len(s.d.changeCh) > 0 {
+			<-s.d.changeCh
+		}
+	}
+	call := func(title string) bool {
+		drain()
+		s.mu.Lock()
+		s.looked = true
+		s.onTitle(title)
+		gotTitle, gotLooked := s.info.Title, s.looked
+		s.mu.Unlock()
+		if gotTitle != title {
+			t.Fatalf("info.Title = %q, want %q", gotTitle, title)
+		}
+		if gotLooked {
+			t.Fatalf("onTitle(%q) did not clear s.looked", title)
+		}
+		return len(s.d.changeCh) > 0
+	}
+
+	if !call("idle") {
+		t.Fatal("initial title did not broadcast")
+	}
+	if !call("⠋ building") {
+		t.Fatal("idle -> spinner title did not broadcast")
+	}
+	if call("⠙ building") {
+		t.Fatal("spinner-only title change unexpectedly broadcast state")
+	}
+	if !call("building") {
+		t.Fatal("spinner -> plain title did not broadcast")
+	}
+	if !call("⠹ testing") {
+		t.Fatal("plain -> different spinner title did not broadcast")
+	}
+}

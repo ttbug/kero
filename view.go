@@ -388,7 +388,7 @@ func iconButton(key string, svg *ui.SVG, label string, pal *palette, fn func()) 
 }
 
 // pointerTooltip shows s as el's tooltip following the pointer.
-func pointerTooltip(el ui.Element, key, s string) {
+func pointerTooltip[V ui.StringValue](el ui.Element, key string, s V) {
 	el.Tooltip(s).TooltipFollowsPointer().TooltipPlacement(ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 14})
 }
 
@@ -445,25 +445,21 @@ func (a *App) sidebar(chromeMemo *ui.Memo[chrome]) {
 		a.newSession("")
 	})
 	list.Children(func() {
+		a.sidebarProjectSection()
 		type listKey struct {
-			rev, theme       uint64
-			selected, rename string
-			mods             ui.Modifiers
-			pal              *palette
+			structKey string
+			theme     uint64
+			rename    string
+			pal       *palette
 		}
 		ui.DynamicOn(func() listKey {
-			rev := sig.sidebarRev.Get()
+			_ = sig.sidebarRev.Get()
 			if a.renaming != "" || a.renamingProject != "" {
 				return listKey{rename: a.renaming + "|" + a.renamingProject}
 			}
-			return listKey{rev: rev, theme: sig.themeRev.Get(), selected: sig.selected.Get(), mods: c.Modifiers(), pal: paletteFor()}
+			return listKey{structKey: a.sidebarStructKey(), theme: sig.themeRev.Get(), pal: paletteFor()}
 		}, func(listKey) {
 			pal := paletteFor()
-			projects := 0
-			for _, h := range a.hosts {
-				projects += len(a.hostGroups(h))
-			}
-			a.sidebarProjectSection(pal, projects, a.sessionCount())
 			n := 0
 			gi := 0
 			moveAt := ui.NewSignal(-1)
@@ -541,25 +537,200 @@ func brandArc(pal *palette) {
 	})
 }
 
-func (a *App) sidebarProjectSection(pal *palette, projects, sessions int) {
-	title := strings.TrimSpace(strings.TrimSuffix(locales.SidebarProjects(projects), itoa(projects)))
-	count := strings.TrimSpace(strings.TrimPrefix(locales.SidebarTasks(sessions), "·"))
-	ui.Row().Style(style.Height(28), style.Padding(0, 4), style.Gap(6), style.Align(style.Center)).Children(func() {
-		ui.Text(title).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(pal.textMuted), style.SingleLine(true))
-		ui.Text(itoa(projects)).Style(style.FontSize(10.5), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(pal.textMuted), style.Padding(1, 6), style.Radius(radSM), style.Background(pal.chip), style.SingleLine(true))
-		ui.Spacer()
-		b := ui.ButtonBase().Key("overview-toggle").Style(
-			style.Height(22), style.Padding(0, 7), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
-			style.TextColor(pal.textFaint),
-			style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
-		).Label(count).Tooltip(locales.OverviewToggleTip())
-		if a.overview.open {
-			b.Style(style.Background(pal.accent.Alpha(0.14)), style.TextColor(pal.accent))
+func (a *App) findGroup(h *host, key string) (group, bool) {
+	for _, g := range a.hostGroups(h) {
+		if g.key() == key {
+			return g, true
 		}
-		b.Children(func() {
-			ui.Text(count).Style(style.FontSize(11.5), style.FontWeight(550), style.FontFeatures("tnum"), style.SingleLine(true))
+	}
+	return group{}, false
+}
+
+func (a *App) sidebarStructKey() string {
+	var b strings.Builder
+	detailed := a.set.SidebarRows != "compact"
+	b.WriteString(strconv.FormatBool(detailed))
+	b.WriteByte('|')
+	b.WriteString(strconv.FormatBool(a.set.SessionHistory))
+	b.WriteByte('|')
+	b.WriteString(strconv.Itoa(len(a.hosts)))
+	writeGroup := func(g group) {
+		gk := g.key()
+		collapsed := a.prefs.Collapsed[gk]
+		b.WriteString(";G:")
+		b.WriteString(g.host.name)
+		b.WriteByte(':')
+		b.WriteString(gk)
+		b.WriteByte(':')
+		b.WriteString(g.project.ID)
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatBool(collapsed))
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatBool(len(g.sessions) == 0))
+		if g.first && g.host.remote() && !a.hostNeedsRow(g.host) {
+			b.WriteByte(':')
+			b.WriteString(strconv.Itoa(int(g.host.conn)))
+		}
+		if collapsed {
+			return
+		}
+		liveIDs := make(map[string]bool, len(g.sessions))
+		for _, s := range g.sessions {
+			liveIDs[s.ID] = true
+		}
+		for i, s := range g.sessions {
+			isChild := s.Review != nil && s.Review.Parent != "" && liveIDs[s.Review.Parent]
+			expanded := len(s.Panes) > 1 && a.prefs.Expanded[s.ID]
+			b.WriteString(",S:")
+			b.WriteString(s.ID)
+			b.WriteByte(':')
+			b.WriteString(strconv.FormatBool(isChild))
+			b.WriteByte(':')
+			b.WriteString(strconv.FormatBool(expanded))
+			if expanded {
+				for j := range s.Panes {
+					b.WriteByte('/')
+					b.WriteString(s.Panes[j].ID)
+				}
+			}
+			if i+1 < len(g.sessions) && s.Handoff != nil && s.Handoff.From == g.sessions[i+1].ID && !expanded {
+				b.WriteString(":H")
+			}
+		}
+	}
+	if local := a.local(); local.loaded {
+		b.WriteString(";L:1:")
+		b.WriteString(strconv.FormatBool(len(a.st.Sessions) == 0 && local.conn == connReady && len(a.hosts) == 1))
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatBool(len(a.hostProjects(local)) > 1))
+		for _, g := range a.hostGroups(local) {
+			writeGroup(g)
+		}
+	} else {
+		b.WriteString(";L:0")
+	}
+	for _, h := range a.hosts[1:] {
+		groups := a.hostGroups(h)
+		needsRow := a.hostNeedsRow(h)
+		b.WriteString(";R:")
+		b.WriteString(h.name)
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatBool(needsRow))
+		if needsRow {
+			b.WriteByte(':')
+			b.WriteString(strconv.Itoa(int(h.conn)))
+			b.WriteByte(':')
+			b.WriteString(h.err)
+		}
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatBool(len(a.hostProjects(h)) > 1))
+		for i, g := range groups {
+			g.first = i == 0
+			writeGroup(g)
+		}
+	}
+	return b.String()
+}
+
+func (a *App) groupWorkingKey(h *host, key string) string {
+	g, ok := a.findGroup(h, key)
+	if !ok || len(g.sessions) == 0 {
+		return ""
+	}
+	liveIDs := make(map[string]bool, len(g.sessions))
+	for _, s := range g.sessions {
+		liveIDs[s.ID] = true
+	}
+	var b strings.Builder
+	for _, s := range g.sessions {
+		isChild := s.Review != nil && s.Review.Parent != "" && liveIDs[s.Review.Parent]
+		if s.Status == proto.Working && !isChild {
+			if b.Len() > 0 {
+				b.WriteByte(',')
+			}
+			b.WriteString(s.ID)
+		}
+	}
+	return b.String()
+}
+
+func (a *App) groupWorkingLayout(h *host, key string, detailed bool) (workingY []float32, pulses map[string]treePulse) {
+	g, ok := a.findGroup(h, key)
+	if !ok || len(g.sessions) == 0 {
+		return nil, nil
+	}
+	rowHt := float32(rowH)
+	midOff := rowHt / 2
+	if detailed {
+		rowHt = rowH2
+		midOff = 25
+	}
+	liveIDs := make(map[string]bool, len(g.sessions))
+	for _, s := range g.sessions {
+		liveIDs[s.ID] = true
+	}
+	curY := float32(5)
+	for _, s := range g.sessions {
+		isChild := s.Review != nil && s.Review.Parent != "" && liveIDs[s.Review.Parent]
+		if s.Status == proto.Working && !isChild {
+			if pulses == nil {
+				pulses = make(map[string]treePulse)
+			}
+			midY := curY + midOff
+			pulses[s.ID] = treePulse{active: true, idx: len(workingY), midY: midY}
+			workingY = append(workingY, midY)
+		}
+		curY += rowHt + 2
+		if len(s.Panes) > 1 && a.prefs.Expanded[s.ID] {
+			curY += float32(len(s.Panes)) * 31
+		}
+	}
+	return workingY, pulses
+}
+
+func (a *App) sidebarProjectSection() {
+	sig := a.signals()
+	type headerKey struct {
+		projects, sessions int
+		overview           bool
+		theme              uint64
+		pal                *palette
+	}
+	ui.DynamicOn(func() headerKey {
+		_ = sig.sidebarRev.Get()
+		_ = sig.overviewRev.Get()
+		projects := 0
+		for _, h := range a.hosts {
+			projects += len(a.hostGroups(h))
+		}
+		return headerKey{
+			projects: projects,
+			sessions: a.sessionCount(),
+			overview: a.overview.open,
+			theme:    sig.themeRev.Get(),
+			pal:      paletteFor(),
+		}
+	}, func(k headerKey) {
+		pal := paletteFor()
+		title := strings.TrimSpace(strings.TrimSuffix(locales.SidebarProjects(k.projects), itoa(k.projects)))
+		count := strings.TrimSpace(strings.TrimPrefix(locales.SidebarTasks(k.sessions), "·"))
+		ui.Row().Style(style.Height(28), style.Padding(0, 4), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(title).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(pal.textMuted), style.SingleLine(true))
+			ui.Text(itoa(k.projects)).Style(style.FontSize(10.5), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(pal.textMuted), style.Padding(1, 6), style.Radius(radSM), style.Background(pal.chip), style.SingleLine(true))
+			ui.Spacer()
+			b := ui.ButtonBase().Key("overview-toggle").Style(
+				style.Height(22), style.Padding(0, 7), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.Cursor(style.CursorPointer),
+				style.TextColor(pal.textFaint),
+				style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
+			).Label(count).Tooltip(locales.OverviewToggleTip())
+			if k.overview {
+				b.Style(style.Background(pal.accent.Alpha(0.14)), style.TextColor(pal.accent))
+			}
+			b.Children(func() {
+				ui.Text(count).Style(style.FontSize(11.5), style.FontWeight(550), style.FontFeatures("tnum"), style.SingleLine(true))
+			})
+			b.OnClick(a.toggleOverview)
 		})
-		b.OnClick(a.toggleOverview)
 	})
 }
 
@@ -579,14 +750,18 @@ func (a *App) groupView(pal *palette, g group, gi int, moveAt *ui.Signal[int], n
 
 func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool], moveAt *ui.Signal[int], n *int) {
 	c := ui.Current()
+	sig := a.signals()
 	id, key := g.project.ID, g.key()
+	gh := g.host
 	collapsed := a.prefs.Collapsed[key]
-	needs := 0
+	liveGroup := func() group {
+		if cur, ok := a.findGroup(gh, key); ok {
+			return cur
+		}
+		return g
+	}
 	hasSelected := false
 	for _, s := range g.sessions {
-		if s.Status == proto.Waiting {
-			needs++
-		}
 		if s.ID == a.selected {
 			hasSelected = true
 		}
@@ -601,11 +776,11 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 		hdr := ui.Row().Key("project-"+key).Style(style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(6), style.Align(style.Center))
 		hdr.OnHover(func(in bool) { hovered.Set(in && a.projMove.id == "") })
 		renaming := id != "" && a.renamingProject == id
-		if id != "" && !renaming && len(a.hostProjects(g.host)) > 1 {
-			hdr.Drag(projectDrag{g.host, id})
+		if id != "" && !renaming && len(a.hostProjects(gh)) > 1 {
+			hdr.Drag(projectDrag{gh, id})
 			hdr.OnDragging(func(dragging bool) {
 				if dragging {
-					a.projMove.host, a.projMove.id = g.host, id
+					a.projMove.host, a.projMove.id = gh, id
 					movingSig.Set(true)
 				} else {
 					if a.projMove.id == id {
@@ -619,13 +794,19 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 		if !renaming {
 			hdr.OnClick(func() { a.toggleProject(key) })
 		}
-		pointerTooltip(hdr, "tip-project-"+key, g.host.shortDir(g.project.Dir))
+		pointerTooltip(hdr, "tip-project-"+key, func() string {
+			_ = sig.sidebarRev.Get()
+			cur := liveGroup()
+			return cur.host.shortDir(cur.project.Dir)
+		})
 		hdr.ContextMenu(func(m *ui.Menu) {
+			cur := liveGroup()
+			curCollapsed := a.prefs.Collapsed[key]
 			m.Item(locales.ActionNewSession()).OnClick(func() {
-				a.newSessionOn(g.host, id)
+				a.newSessionOn(cur.host, id)
 			})
 			label := locales.SidebarCollapse()
-			if collapsed {
+			if curCollapsed {
 				label = locales.SidebarExpand()
 			}
 			m.Item(label).OnClick(func() {
@@ -634,28 +815,28 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 			m.Item(locales.SessionRename()).Disabled(id == "").OnClick(func() {
 				a.startProjectRename(id)
 			})
-			m.Item(locales.MatrixToggleTip()).Disabled(len(g.sessions) == 0).Checked(a.matrix.open && a.matrix.groupKey == key).OnClick(func() {
-				a.toggleMatrixFor(g)
+			m.Item(locales.MatrixToggleTip()).Disabled(len(cur.sessions) == 0).Checked(a.matrix.open && a.matrix.groupKey == key).OnClick(func() {
+				a.toggleMatrixFor(liveGroup())
 			})
-			a.projectMenu(m, g)
+			a.projectMenu(m, cur)
 			m.Separator()
-			if g.host.remote() {
-				m.Submenu(g.host.name, func(m *ui.Menu) { a.hostMenu(m, g.host) })
+			if cur.host.remote() {
+				m.Submenu(cur.host.name, func(m *ui.Menu) { a.hostMenu(m, cur.host) })
 			}
-			m.Item(locales.SidebarCloseAllSessions()).Disabled(len(g.sessions) == 0).OnClick(func() {
-				name, count := g.project.Name, len(g.sessions)
+			m.Item(locales.SidebarCloseAllSessions()).Disabled(len(cur.sessions) == 0).OnClick(func() {
+				name, count := cur.project.Name, len(cur.sessions)
 				a.confirm = &confirmation{
 					open:    true,
 					title:   locales.ConfirmCloseAllSessionsTitle(name),
 					detail:  locales.ConfirmCloseAllSessionsDetail(count),
 					action:  locales.SidebarCloseAllSessions(),
 					destroy: true,
-					run:     func() { a.closeAllSessions(g) },
+					run:     func() { a.closeAllSessions(liveGroup()) },
 				}
 				a.syncDialogs()
 			})
 			m.Item(locales.SidebarCloseProjectMenu()).Disabled(id == "").OnClick(func() {
-				name, count := g.project.Name, len(g.sessions)
+				name, count := cur.project.Name, len(cur.sessions)
 				a.confirm = &confirmation{
 					open:    true,
 					title:   locales.ConfirmCloseTitle(name),
@@ -696,17 +877,31 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				return
 			}
 			ui.Icon(folderIcon).Style(style.Width(14), style.Height(14), style.TextColor(pal.textFaint), style.NoShrink(true))
-			ui.Text(g.project.Name).Style(style.FontSize(13), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
-			if g.host.remote() {
-				a.hostTag(pal, g.host)
+			ui.Text(func() string {
+				_ = sig.sidebarRev.Get()
+				return liveGroup().project.Name
+			}).Style(style.FontSize(13), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+			if gh.remote() {
+				a.hostTag(pal, gh)
 			}
 			ui.Spacer()
-			if g.first && g.host.remote() && !a.hostNeedsRow(g.host) {
-				a.hostState(pal, g.host)
+			if g.first && gh.remote() && !a.hostNeedsRow(gh) {
+				a.hostState(pal, gh)
 			}
-			if needs > 0 {
-				ui.Text(locales.SidebarNeedsYou(needs)).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(pal.attention), style.SingleLine(true))
-			}
+			ui.DynamicOn(func() int {
+				_ = sig.sidebarRev.Get()
+				n := 0
+				for _, s := range liveGroup().sessions {
+					if s.Status == proto.Waiting {
+						n++
+					}
+				}
+				return n
+			}, func(needs int) {
+				if needs > 0 {
+					ui.Text(locales.SidebarNeedsYou(needs)).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(pal.attention), style.SingleLine(true))
+				}
+			})
 			ui.Show(func() bool { return hovered.Get() && id != "" }, func() {
 				cl := ui.ButtonBase().Key("close").Style(
 					style.Width(20), style.Height(20), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
@@ -715,7 +910,7 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				).Label(locales.SidebarCloseProject()).Tooltip(locales.SidebarCloseProject())
 				cl.Children(func() { ui.Icon(closeIcon).Style(style.Width(11), style.Height(11)) })
 				cl.OnClick(func() {
-					a.confirmCloseProject(g)
+					a.confirmCloseProject(liveGroup())
 				})
 			})
 			emptyGroup := len(g.sessions) == 0
@@ -723,34 +918,49 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 			if emptyGroup {
 				matrixTip = locales.MatrixNoSessions()
 			}
-			matrixBtn := ui.ButtonBase().Key("matrix").Style(
-				style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-				style.Background(pal.chip), style.TextColor(pal.textMuted),
-				style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
-			).Disabled(emptyGroup).Label(locales.MatrixToggleTip()).Tooltip(matrixTip)
-			switch {
-			case a.matrix.open && a.matrix.groupKey == key:
-				matrixBtn.Style(style.Background(pal.accent.Alpha(0.14)), style.TextColor(pal.accent))
-			case emptyGroup:
-				matrixBtn.Style(style.Background(pal.chip.Alpha(0.5)), style.TextColor(pal.textFaint.Alpha(0.45)))
-			}
-			matrixBtn.Children(func() { ui.Icon(matrixIcon).Style(style.Width(13), style.Height(13)) })
-			matrixBtn.OnClick(func() {
-				a.toggleMatrixFor(g)
+			ui.DynamicOn(func() bool {
+				_ = sig.sidebarRev.Get()
+				_ = sig.matrixRev.Get()
+				return a.matrix.open && a.matrix.groupKey == key
+			}, func(active bool) {
+				matrixBtn := ui.ButtonBase().Key("matrix").Style(
+					style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+					style.Background(pal.chip), style.TextColor(pal.textMuted),
+					style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
+				).Disabled(emptyGroup).Label(locales.MatrixToggleTip()).Tooltip(matrixTip)
+				switch {
+				case active:
+					matrixBtn.Style(style.Background(pal.accent.Alpha(0.14)), style.TextColor(pal.accent))
+				case emptyGroup:
+					matrixBtn.Style(style.Background(pal.chip.Alpha(0.5)), style.TextColor(pal.textFaint.Alpha(0.45)))
+				}
+				matrixBtn.Children(func() { ui.Icon(matrixIcon).Style(style.Width(13), style.Height(13)) })
+				matrixBtn.OnClick(func() {
+					a.toggleMatrixFor(liveGroup())
+				})
 			})
-			var addEl ui.Element
-			add := ui.ButtonBase().Key("add").Style(
-				style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
-				style.Background(pal.chip), style.TextColor(pal.textMuted),
-				style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
-			).Ref(&addEl).Label(locales.NewSessionIn(g.project.Name)).Tooltip(locales.ActionNewSession())
-			a.bindRef("add-"+key, add)
-			if a.wheel != nil && a.wheel.open && a.wheel.projectKey == key {
-				add.Style(style.Background(pal.accent.Alpha(0.14)), style.TextColor(pal.accent))
-			}
-			add.Children(func() { ui.Icon(wheelIcon).Style(style.Width(13), style.Height(13)) })
-			add.OnClick(func() {
-				a.openWheel(g.host, id, key, g.project.Name, addEl.Bounds())
+			ui.DynamicOn(func() bool {
+				_ = sig.sidebarRev.Get()
+				_ = sig.wheelOpen.Get()
+				return a.wheel != nil && a.wheel.open && a.wheel.projectKey == key
+			}, func(active bool) {
+				var addEl ui.Element
+				add := ui.ButtonBase().Key("add").Style(
+					style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
+					style.Background(pal.chip), style.TextColor(pal.textMuted),
+					style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
+				).Ref(&addEl).Label(func() string {
+					_ = sig.sidebarRev.Get()
+					return locales.NewSessionIn(liveGroup().project.Name)
+				}).Tooltip(locales.ActionNewSession())
+				a.bindRef("add-"+key, add)
+				if active {
+					add.Style(style.Background(pal.accent.Alpha(0.14)), style.TextColor(pal.accent))
+				}
+				add.Children(func() { ui.Icon(wheelIcon).Style(style.Width(13), style.Height(13)) })
+				add.OnClick(func() {
+					a.openWheel(gh, id, key, liveGroup().project.Name, addEl.Bounds())
+				})
 			})
 		})
 		if collapsed {
@@ -764,11 +974,9 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 		now := c.Now()
 		detailed := a.set.SidebarRows != "compact"
 		rowHt := float32(rowH)
-		midOff := rowHt / 2
 		iconOffTop := float32(14)
 		if detailed {
 			rowHt = rowH2
-			midOff = 25
 			iconOffTop = 12
 		}
 		liveIDs := make(map[string]bool, len(g.sessions))
@@ -783,17 +991,10 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				reviewCounts[s.Review.Parent]++
 			}
 		}
-		var workingY []float32
-		pulses := make([]treePulse, len(g.sessions))
 		iconTopY := make([]float32, len(g.sessions))
 		iconBotY := make([]float32, len(g.sessions))
 		curY := float32(5)
 		for i, s := range g.sessions {
-			if s.Status == proto.Working && !isChild[i] {
-				midY := curY + midOff
-				pulses[i] = treePulse{active: true, idx: len(workingY), midY: midY}
-				workingY = append(workingY, midY)
-			}
 			iconTopY[i] = curY + iconOffTop
 			iconBotY[i] = iconTopY[i] + 26
 			curY += rowHt + 2
@@ -844,11 +1045,17 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 					hasNextSibling: hasNextSibling,
 					childCount:     reviewCounts[s.ID],
 				}
-				a.sessionRow(pal, s, n, now, i == 0, !hasNextMain, rv, pulses[i])
+				a.sessionRow(pal, gh, key, s, n, now, i == 0, !hasNextMain, rv)
 			}
-			if len(workingY) > 0 {
-				a.treeDataFlow(pal, key, workingY)
-			}
+			ui.DynamicOn(func() string {
+				_ = sig.sidebarRev.Get()
+				return a.groupWorkingKey(gh, key)
+			}, func(string) {
+				workingY, _ := a.groupWorkingLayout(gh, key, detailed)
+				if len(workingY) > 0 {
+					a.treeDataFlow(pal, key, workingY)
+				}
+			})
 			if len(handoffLinks) > 0 {
 				a.handoffArrows(pal, key, handoffLinks)
 			}
@@ -874,53 +1081,104 @@ func groupGit(g group, selected string) *proto.GitInfo {
 }
 
 func (a *App) projectFilesRow(pal *palette, g group) {
-	gg := groupGit(g, a.selected)
-	hasDiff := gg != nil && (gg.Files > 0 || gg.Added > 0 || gg.Removed > 0)
-	tab := sideFiles
-	title := "Project Files"
-	shortcut := a.keys("files.toggle")
-	if hasDiff {
-		tab = sideChanges
-		title = "Files & Diff"
-		shortcut = a.keys("changes.toggle")
-	}
-	hovered := ui.NewSignal(false)
-	row := ui.Row().Key("files-"+g.key()).Style(style.Height(28), style.Margin(0, 4, 2, 4), style.Padding(0, 8, 0, 8), style.Gap(6), style.Radius(radSM), style.Align(style.Center))
-	activeWorkspace := false
-	for _, s := range g.sessions {
-		if a.side.workspace && s.ID == a.selected {
-			activeWorkspace = true
-			row.Style(style.Background(pal.rowSelected))
-			break
+	sig := a.signals()
+	gh, key := g.host, g.key()
+	liveGroup := func() group {
+		if cur, ok := a.findGroup(gh, key); ok {
+			return cur
 		}
+		return g
 	}
-	if len(g.sessions) > 0 {
-		row.OnHover(func(in bool) { hovered.Set(in) })
-		if !activeWorkspace {
-			row.Style(style.Hover(style.Background(pal.rowHover)))
+	activeWorkspace := func() bool {
+		_ = sig.sidebarRev.Get()
+		_ = sig.selected.Get()
+		_ = sig.workspace.Get()
+		if !a.side.workspace {
+			return false
 		}
-		row.OnClick(func() {
-			a.openProjectSide(g, tab)
-		})
-	}
-	row.Children(func() {
-		if hasDiff {
-			ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(pal.attention), style.NoShrink(true))
-			ui.Text(title).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(pal.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
-		} else {
-			ui.Icon(fileIcon).Style(style.Width(12), style.Height(12), style.TextColor(pal.textFaint), style.NoShrink(true))
-			ui.Text(title).Style(style.FontSize(11.5), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
-		}
-		ui.Spacer()
-		if hasDiff {
-			a.lineCounts(pal, gg.Added, gg.Removed, 11)
-			if gg.Files > 0 {
-				ui.Text(itoa(gg.Files)).Style(style.FontSize(10.5), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(pal.attention), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.attnSoft), style.SingleLine(true), style.NoShrink(true))
+		for _, s := range liveGroup().sessions {
+			if s.ID == a.selected {
+				return true
 			}
 		}
-		if len(g.sessions) > 0 && shortcut != "" {
-			ui.Show(func() bool { return hovered.Get() || activeWorkspace }, func() {
-				ui.Text(shortcut).Style(style.FontSize(10.5), style.TextColor(pal.textFaint), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.chip), style.SingleLine(true), style.NoShrink(true))
+		return false
+	}
+	filesMeta := func() (hasDiff bool, files, added, removed int, tab, title, shortcut string) {
+		gg := groupGit(liveGroup(), a.selected)
+		hasDiff = gg != nil && (gg.Files > 0 || gg.Added > 0 || gg.Removed > 0)
+		tab = sideFiles
+		title = "Project Files"
+		shortcut = a.keys("files.toggle")
+		if hasDiff {
+			tab = sideChanges
+			title = "Files & Diff"
+			shortcut = a.keys("changes.toggle")
+			files, added, removed = gg.Files, gg.Added, gg.Removed
+		}
+		return hasDiff, files, added, removed, tab, title, shortcut
+	}
+	hovered := ui.NewSignal(false)
+	row := ui.Row().Key("files-"+key).Style(
+		style.Height(28), style.Margin(0, 4, 2, 4), style.Padding(0, 8, 0, 8), style.Gap(6), style.Radius(radSM), style.Align(style.Center),
+		style.Background(func() style.Color {
+			if activeWorkspace() {
+				return pal.rowSelected
+			}
+			if hovered.Get() && len(liveGroup().sessions) > 0 {
+				return pal.rowHover
+			}
+			return style.Transparent
+		}),
+	)
+	if len(g.sessions) > 0 {
+		row.OnHover(func(in bool) { hovered.Set(in) })
+		row.OnClick(func() {
+			cur := liveGroup()
+			if len(cur.sessions) == 0 {
+				return
+			}
+			_, _, _, _, tab, _, _ := filesMeta()
+			a.openProjectSide(cur, tab)
+		})
+	}
+	type filesKey struct {
+		hasDiff               bool
+		files, added, removed int
+		title                 string
+	}
+	row.Children(func() {
+		ui.DynamicOn(func() filesKey {
+			_ = sig.sidebarRev.Get()
+			_ = sig.selected.Get()
+			hasDiff, files, added, removed, _, title, _ := filesMeta()
+			return filesKey{hasDiff: hasDiff, files: files, added: added, removed: removed, title: title}
+		}, func(k filesKey) {
+			if k.hasDiff {
+				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(pal.attention), style.NoShrink(true))
+				ui.Text(k.title).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(pal.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+			} else {
+				ui.Icon(fileIcon).Style(style.Width(12), style.Height(12), style.TextColor(pal.textFaint), style.NoShrink(true))
+				ui.Text(k.title).Style(style.FontSize(11.5), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+			}
+			ui.Spacer()
+			if k.hasDiff {
+				a.lineCounts(pal, k.added, k.removed, 11)
+				if k.files > 0 {
+					ui.Text(itoa(k.files)).Style(style.FontSize(10.5), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(pal.attention), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.attnSoft), style.SingleLine(true), style.NoShrink(true))
+				}
+			}
+		})
+		if len(g.sessions) > 0 {
+			ui.Show(func() bool {
+				_ = sig.sidebarRev.Get()
+				_, _, _, _, _, _, sc := filesMeta()
+				return sc != "" && (hovered.Get() || activeWorkspace())
+			}, func() {
+				ui.Text(func() string {
+					_ = sig.sidebarRev.Get()
+					_, _, _, _, _, _, sc := filesMeta()
+					return sc
+				}).Style(style.FontSize(10.5), style.TextColor(pal.textFaint), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.chip), style.SingleLine(true), style.NoShrink(true))
 			})
 		}
 	})
@@ -989,36 +1247,53 @@ type reviewRowInfo struct {
 	childCount     int
 }
 
-func (a *App) sessionRow(pal *palette, s *proto.Session, n *int, now time.Time, first, last bool, rv reviewRowInfo, pulse treePulse) {
+func (a *App) sessionRow(pal *palette, gh *host, groupKey string, s *proto.Session, n *int, now time.Time, first, last bool, rv reviewRowInfo) {
 	*n++
+	c := ui.Current()
+	sig := a.signals()
 	sid := s.ID
-	selected := sid == a.selected && !a.side.workspace
 	detailed := a.set.SidebarRows != "compact"
-	h := a.hostOf(sid)
 	height := float32(rowH)
 	if detailed {
 		height = rowH2
 	}
-	hovered := ui.NewSignal(false)
-	bg := style.Transparent
-	if selected {
-		bg = pal.rowSelected
+	liveSession := func() *proto.Session {
+		if cur := a.session(sid); cur != nil {
+			return cur
+		}
+		return s
 	}
+	isSelected := func() bool {
+		_ = sig.sidebarRev.Get()
+		_ = sig.selected.Get()
+		_ = sig.workspace.Get()
+		return sid == a.selected && !a.side.workspace
+	}
+	hovered := ui.NewSignal(false)
+	bgColor := ui.AnimateColorTo(func() style.Color {
+		switch {
+		case isSelected():
+			return pal.rowSelected
+		case hovered.Get():
+			return pal.rowHover
+		default:
+			return style.Transparent
+		}
+	}, ui.Animation{Duration: 110 * time.Millisecond})
 	row := ui.Row().Key(sid).Style(
 		style.Height(height), style.Padding(1, 8, 1, 1), style.Align(style.Stretch), style.Radius(radMD),
-		style.Background(bg),
+		style.Background(bgColor.Get),
+		style.Opacity(func() float32 {
+			_ = sig.sidebarRev.Get()
+			if h := a.hostOf(sid); h.remote() && h.conn != connReady {
+				return 0.55
+			}
+			return 1
+		}),
 	)
-	if !selected {
-		row.Style(
-			style.Hover(style.Background(pal.rowHover)),
-			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 110 * time.Millisecond}, Colors: true}),
-		)
-	}
-	row.OnHover(func(in bool) { hovered.Set(in) })
-	if h.remote() && h.conn != connReady {
-		row.Style(style.Opacity(0.55))
-	}
+	row.OnHover(hovered.Set)
 	activateRow := func() {
+		selected := sid == a.selected && !a.side.workspace
 		switch {
 		case a.matrix.open && slices.Contains(a.matrix.slots, sid):
 			if sid != a.selected {
@@ -1043,19 +1318,23 @@ func (a *App) sessionRow(pal *palette, s *proto.Session, n *int, now time.Time, 
 		}
 	})
 	expanded := len(s.Panes) > 1 && a.prefs.Expanded[sid]
-	tip := h.shortDir(s.WorkDir())
-	if s.Process != "" {
-		tip = s.Process + " · " + tip
-	}
-	if s.Message != "" {
-		tip = s.Message + "\n" + tip
-	}
-	g := sessionGit(s)
-	if g != nil {
-		tip += "\n" + gitSummary(g)
-	}
-	pointerTooltip(row, "tip-"+sid, tip)
-	row.ContextMenu(func(m *ui.Menu) { a.sessionMenu(m, s) })
+	pointerTooltip(row, "tip-"+sid, func() string {
+		_ = sig.sidebarRev.Get()
+		cur := liveSession()
+		h := a.hostOf(sid)
+		tip := h.shortDir(cur.WorkDir())
+		if cur.Process != "" {
+			tip = cur.Process + " · " + tip
+		}
+		if cur.Message != "" {
+			tip = cur.Message + "\n" + tip
+		}
+		if g := sessionGit(cur); g != nil {
+			tip += "\n" + gitSummary(g)
+		}
+		return tip
+	})
+	row.ContextMenu(func(m *ui.Menu) { a.sessionMenu(m, liveSession()) })
 	row.Children(func() {
 		if a.renaming == sid {
 			renameSig := ui.NewSignal(a.renameBuf)
@@ -1083,74 +1362,154 @@ func (a *App) sessionRow(pal *palette, s *proto.Session, n *int, now time.Time, 
 			return
 		}
 		if rv.isChild {
-			a.sessionReviewTree(pal, rv, detailed, selected || s.Status == proto.Working)
+			a.sessionReviewTree(pal, rv, detailed, func() bool {
+				_ = sig.sidebarRev.Get()
+				return isSelected() || liveSession().Status == proto.Working
+			})
 		} else {
 			a.sessionTree(pal, first, last, detailed)
-		}
-		col := programColor(pal, &s.Pane)
-		if s.Process == "" && !s.Browser() && s.Status != proto.Exited {
-			col = pal.accent
-		}
-		iconBg := pal.sideIconBg
-		if selected {
-			iconBg = pal.accent.Alpha(0.10)
 		}
 		iconWrap := ui.Column().Style(style.NoShrink(true), style.Padding(0, 8, 0, 0), style.Justify(style.Center))
 		if detailed {
 			iconWrap.Style(style.Justify(style.Start), style.Padding(11, 8, 0, 0))
 		}
+		type iconKey struct {
+			agent, process, kind string
+			status               proto.Status
+			selected             bool
+			pulseActive          bool
+			pulseIdx             int
+			pulseMidY            float32
+		}
 		iconWrap.Children(func() {
-			iconBox := ui.Box().Style(style.Width(26), style.Height(26), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.Background(iconBg))
-			if pulse.active {
-				agent := s.Pane.Agent
+			ui.DynamicOn(func() iconKey {
+				cur := liveSession()
+				sel := isSelected()
+				_, pulses := a.groupWorkingLayout(gh, groupKey, detailed)
+				pulse := pulses[sid]
+				agent := cur.Pane.Agent
 				if agent == "" {
-					if fp := s.FocusPane(); fp != nil {
+					if fp := cur.FocusPane(); fp != nil {
 						agent = fp.Agent
 					}
 				}
-				glowCol := agentGlowColor(pal, agent)
-				iconBox.Draw(func(p *ui.Painter, r ui.Rect) {
-					p.AnimationFrame()
-					glow := treeFlowArrivalGlow(float64(p.Now().UnixMilli())/1000.0, pulse.idx, pulse.midY)
-					if glow <= 0.001 {
-						return
-					}
-					hi := glowCol.Mix(style.Hex("#ffffff"), 0.55)
-					outerAlpha, innerAlpha, fillAlpha, rimAlpha := float32(0.32), float32(0.40), float32(0.13), float32(0.75)
-					if pal.dark {
-						outerAlpha, innerAlpha, fillAlpha, rimAlpha = 0.45, 0.60, 0.18, 0.85
-					}
-					p.Shadow(r, 7, 0, 0, 8+4*glow, 0.5+1.0*glow, glowCol.Alpha(outerAlpha*glow))
-					p.Shadow(r, 7, 0, 0, 3+2*glow, 0.5*glow, glowCol.Alpha(innerAlpha*glow))
-					p.Fill(r, glowCol.Alpha(fillAlpha*glow), 7)
-					p.Border(r, glowCol.Alpha(rimAlpha*glow), 1.25, 7)
-					if spec := glow * glow; spec > 0.05 {
-						p.Border(r, hi.Alpha(0.55*spec), 0.75, 7)
-					}
-				})
-			}
-			iconBox.Children(func() { renderProgramIcon(&s.Pane, 14, col, false) })
+				return iconKey{
+					agent:       agent,
+					process:     cur.Pane.Process,
+					kind:        cur.Pane.Kind,
+					status:      cur.Status,
+					selected:    sel,
+					pulseActive: pulse.active,
+					pulseIdx:    pulse.idx,
+					pulseMidY:   pulse.midY,
+				}
+			}, func(k iconKey) {
+				cur := liveSession()
+				col := programColor(pal, &cur.Pane)
+				if cur.Process == "" && !cur.Browser() && cur.Status != proto.Exited {
+					col = pal.accent
+				}
+				iconBg := pal.sideIconBg
+				if k.selected {
+					iconBg = pal.accent.Alpha(0.10)
+				}
+				iconBox := ui.Box().Style(style.Width(26), style.Height(26), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.Background(iconBg))
+				if k.pulseActive {
+					glowCol := agentGlowColor(pal, k.agent)
+					idx, midY := k.pulseIdx, k.pulseMidY
+					iconBox.Draw(func(p *ui.Painter, r ui.Rect) {
+						p.AnimationFrame()
+						glow := treeFlowArrivalGlow(float64(p.Now().UnixMilli())/1000.0, idx, midY)
+						if glow <= 0.001 {
+							return
+						}
+						hi := glowCol.Mix(style.Hex("#ffffff"), 0.55)
+						outerAlpha, innerAlpha, fillAlpha, rimAlpha := float32(0.32), float32(0.40), float32(0.13), float32(0.75)
+						if pal.dark {
+							outerAlpha, innerAlpha, fillAlpha, rimAlpha = 0.45, 0.60, 0.18, 0.85
+						}
+						p.Shadow(r, 7, 0, 0, 8+4*glow, 0.5+1.0*glow, glowCol.Alpha(outerAlpha*glow))
+						p.Shadow(r, 7, 0, 0, 3+2*glow, 0.5*glow, glowCol.Alpha(innerAlpha*glow))
+						p.Fill(r, glowCol.Alpha(fillAlpha*glow), 7)
+						p.Border(r, glowCol.Alpha(rimAlpha*glow), 1.25, 7)
+						if spec := glow * glow; spec > 0.05 {
+							p.Border(r, hi.Alpha(0.55*spec), 0.75, 7)
+						}
+					})
+				}
+				iconBox.Children(func() { renderProgramIcon(&cur.Pane, 14, col, false) })
+			})
 		})
 		body := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Justify(style.Center), style.Gap(3))
 		if detailed {
 			body.Style(style.Padding(5, 0, 5, 0))
 		}
+		type titleKey struct {
+			title          string
+			selected       bool
+			unread         bool
+			handoffPending bool
+			handoffDone    bool
+			handoffSeq     int
+			reviewPending  bool
+			reviewParent   string
+			childCount     int
+			panesCount     int
+			expanded       bool
+		}
+		type statusKey struct {
+			status         proto.Status
+			unread         bool
+			handoffPending bool
+			handoffDone    bool
+			reviewPending  bool
+			program        string
+		}
 		body.Children(func() {
 			ui.Row().Style(style.Height(20), style.Gap(6), style.Align(style.Center)).Children(func() {
-				a.sessionHandoffBadge(pal, s)
-				a.sessionReviewBadge(pal, s)
-				name := ui.Text(a.sessionTitle(s)).Style(style.FontSize(13), style.FontWeight(550), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0), style.TextColor(pal.text.Alpha(0.92)))
-				if selected || s.Unread {
-					name.Style(style.FontWeight(600), style.TextColor(pal.text))
-				}
-				if rv.childCount > 0 {
-					ui.Text(locales.ReviewCountBadge(rv.childCount)).Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(pal.success), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.success.Alpha(0.12)), style.SingleLine(true), style.NoShrink(true))
-				}
-				if len(s.Panes) > 1 {
-					a.panesToggle(pal, s, expanded)
-				}
+				ui.DynamicOn(func() titleKey {
+					cur := liveSession()
+					sel := isSelected()
+					k := titleKey{
+						title:      a.sessionTitle(cur),
+						selected:   sel,
+						unread:     cur.Unread,
+						panesCount: len(cur.Panes),
+						expanded:   len(cur.Panes) > 1 && a.prefs.Expanded[sid],
+					}
+					if cur.Handoff != nil {
+						k.handoffPending = cur.Handoff.Pending
+						k.handoffDone = cur.Handoff.HandedOff
+						k.handoffSeq = cur.Handoff.Seq
+					}
+					if cur.Review != nil {
+						k.reviewPending = cur.Review.Pending
+						k.reviewParent = cur.Review.Parent
+					}
+					if g, ok := a.findGroup(gh, groupKey); ok {
+						for _, gs := range g.sessions {
+							if gs.Review != nil && gs.Review.Parent == sid {
+								k.childCount++
+							}
+						}
+					}
+					return k
+				}, func(k titleKey) {
+					cur := liveSession()
+					a.sessionHandoffBadge(pal, cur)
+					a.sessionReviewBadge(pal, cur)
+					name := ui.Text(k.title).Style(style.FontSize(13), style.FontWeight(550), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0), style.TextColor(pal.text.Alpha(0.92)))
+					if k.selected || k.unread {
+						name.Style(style.FontWeight(600), style.TextColor(pal.text))
+					}
+					if k.childCount > 0 {
+						ui.Text(locales.ReviewCountBadge(k.childCount)).Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(pal.success), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.success.Alpha(0.12)), style.SingleLine(true), style.NoShrink(true))
+					}
+					if k.panesCount > 1 {
+						a.panesToggle(pal, cur, k.expanded)
+					}
+				})
 				ui.Spacer()
-				ts := sessionTimeAgo(s, now)
 				ui.Show(hovered, func() {
 					cl := ui.ButtonBase().Key("close").Style(
 						style.Width(18), style.Height(18), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
@@ -1162,32 +1521,67 @@ func (a *App) sessionRow(pal *palette, s *proto.Session, n *int, now time.Time, 
 						a.closeSession(sid, true)
 					})
 				}, func() {
-					if ts != "" {
-						ui.Text(ts).Style(style.FontSize(11), style.TextColor(pal.textFaint), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
-					}
+					ui.DynamicOn(func() string {
+						_ = sig.sidebarRev.Get()
+						return sessionTimeAgo(liveSession(), c.Now())
+					}, func(ts string) {
+						if ts != "" {
+							ui.Text(ts).Style(style.FontSize(11), style.TextColor(pal.textFaint), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+						}
+					})
 				})
 			})
 			ui.Row().Style(style.Height(16), style.Gap(5), style.Align(style.Center)).Children(func() {
-				if s.Status == proto.Working {
-					workingDots(pal, 10)
-				} else {
-					statusDot(pal, s, 6)
-				}
-				stCol := sessionStatusColor(pal, s)
-				if s.Status == proto.Working {
-					stCol = pal.accent
-				}
-				ui.Text(sessionStatusLabel(s)).Style(style.FontSize(11), style.FontWeight(500), style.TextColor(stCol), style.SingleLine(true), style.NoShrink(true))
-				ui.Text("·").Style(style.FontSize(11), style.TextColor(pal.textFaint), style.SingleLine(true), style.NoShrink(true))
-				ui.Text(sidebarProgram(&s.Pane)).Style(style.FontSize(11), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+				ui.DynamicOn(func() statusKey {
+					_ = sig.sidebarRev.Get()
+					cur := liveSession()
+					k := statusKey{
+						status:  cur.Status,
+						unread:  cur.Unread,
+						program: sidebarProgram(&cur.Pane),
+					}
+					if cur.Handoff != nil {
+						k.handoffPending = cur.Handoff.Pending
+						k.handoffDone = cur.Handoff.HandedOff
+					}
+					if cur.Review != nil {
+						k.reviewPending = cur.Review.Pending
+					}
+					return k
+				}, func(k statusKey) {
+					cur := liveSession()
+					if k.status == proto.Working {
+						workingDots(pal, 10)
+					} else {
+						statusDot(pal, cur, 6)
+					}
+					stCol := sessionStatusColor(pal, cur)
+					if k.status == proto.Working {
+						stCol = pal.accent
+					}
+					ui.Text(sessionStatusLabel(cur)).Style(style.FontSize(11), style.FontWeight(500), style.TextColor(stCol), style.SingleLine(true), style.NoShrink(true))
+					ui.Text("·").Style(style.FontSize(11), style.TextColor(pal.textFaint), style.SingleLine(true), style.NoShrink(true))
+					ui.Text(k.program).Style(style.FontSize(11), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+				})
 			})
 			if detailed {
-				line, msg := rowDetail(s, g, h.shortDir(s.WorkDir()))
-				fg := pal.textFaint
-				if msg {
-					fg = pal.textMuted
-				}
-				ui.Text(line).Style(style.FontSize(11), style.TextColor(fg), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+				ui.Text(func() string {
+					_ = sig.sidebarRev.Get()
+					cur := liveSession()
+					line, _ := rowDetail(cur, sessionGit(cur), a.hostOf(sid).shortDir(cur.WorkDir()))
+					return line
+				}).Style(
+					style.FontSize(11),
+					style.TextColor(func() style.Color {
+						_ = sig.sidebarRev.Get()
+						cur := liveSession()
+						if _, msg := rowDetail(cur, sessionGit(cur), a.hostOf(sid).shortDir(cur.WorkDir())); msg {
+							return pal.textMuted
+						}
+						return pal.textFaint
+					}),
+					style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0),
+				)
 			}
 		})
 	})
@@ -1262,24 +1656,51 @@ func (a *App) panesToggle(pal *palette, s *proto.Session, expanded bool) {
 // program, its name, where it works and its status. A click shows the
 // session with that pane focused.
 func (a *App) paneRow(pal *palette, s *proto.Session, p *proto.Pane, last bool) {
+	sig := a.signals()
 	sid, pid := s.ID, p.ID
-	h := a.hostOf(sid)
+	livePane := func() (*proto.Session, *proto.Pane) {
+		if sess := a.session(sid); sess != nil {
+			if cp := sess.PaneByID(pid); cp != nil {
+				return sess, cp
+			}
+			return sess, p
+		}
+		return s, p
+	}
+	isFocused := func() bool {
+		_ = sig.sidebarRev.Get()
+		_ = sig.selected.Get()
+		_ = sig.focusedPane.Get()
+		sess, _ := livePane()
+		return sid == a.selected && a.focusOf(sess) == pid
+	}
 	inset := float32(46)
-	row := ui.Row().Key(sid+"/"+pid).Style(style.Height(28), style.Padding(0, 10, 0, inset), style.Gap(8), style.Align(style.Center), style.Radius(radSM), style.Margin(0, 0, 1, 0))
+	hovered := ui.NewSignal(false)
+	row := ui.Row().Key(sid+"/"+pid).Style(
+		style.Height(28), style.Padding(0, 10, 0, inset), style.Gap(8), style.Align(style.Center), style.Radius(radSM), style.Margin(0, 0, 1, 0),
+		style.Background(func() style.Color {
+			if isFocused() {
+				return pal.rowSelected
+			}
+			if hovered.Get() {
+				return pal.rowHover
+			}
+			return style.Transparent
+		}),
+		style.Opacity(func() float32 {
+			_ = sig.sidebarRev.Get()
+			if h := a.hostOf(sid); h.remote() && h.conn != connReady {
+				return 0.55
+			}
+			return 1
+		}),
+	)
+	row.OnHover(hovered.Set)
 	if !last {
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
 			x := r.X + 9
 			p.Line(x, r.Y-2, x, r.Y+r.H+2, 1.25, pal.sideTree)
 		})
-	}
-	focused := s.ID == a.selected && a.focusOf(s) == pid
-	if focused {
-		row.Style(style.Background(pal.rowSelected))
-	} else {
-		row.Style(style.Hover(style.Background(pal.rowHover)))
-	}
-	if h.remote() && h.conn != connReady {
-		row.Style(style.Opacity(0.55))
 	}
 	row.OnClick(func() {
 		sess := a.session(sid)
@@ -1290,23 +1711,24 @@ func (a *App) paneRow(pal *palette, s *proto.Session, p *proto.Pane, last bool) 
 		a.selectSession(sid)
 		a.focusPane(pid)
 	})
-	dir := h.shortDir(p.WorkDir())
-	where := ""
-	if g := p.Git; g != nil && g.Default != "" && g.Branch != g.Default {
-		where = branchName(g)
-	} else if p.WorkDir() != s.WorkDir() && p.WorkDir() != "" {
-		where = proto.DirName(p.WorkDir())
-	}
-	tip := dir
-	if p.Message != "" {
-		tip = p.Message + "\n" + tip
-	}
-	pointerTooltip(row, "tip-"+sid+"/"+pid, tip)
+	pointerTooltip(row, "tip-"+sid+"/"+pid, func() string {
+		_ = sig.sidebarRev.Get()
+		_, cur := livePane()
+		tip := a.hostOf(sid).shortDir(cur.WorkDir())
+		if cur.Message != "" {
+			tip = cur.Message + "\n" + tip
+		}
+		return tip
+	})
 	row.ContextMenu(func(m *ui.Menu) {
-		if s.Zoomed != pid {
+		sess, cur := livePane()
+		if cur == nil {
+			return
+		}
+		if sess.Zoomed != pid {
 			m.Item(locales.ActionZoomPane()).OnClick(func() {
-				if sess := a.session(sid); sess != nil && sess.PaneByID(pid) != nil {
-					a.zoomPane(sess, pid)
+				if curSess := a.session(sid); curSess != nil && curSess.PaneByID(pid) != nil {
+					a.zoomPane(curSess, pid)
 					a.selectSession(sid)
 				}
 			})
@@ -1315,17 +1737,49 @@ func (a *App) paneRow(pal *palette, s *proto.Session, p *proto.Pane, last bool) 
 			a.closePane(a.session(sid), pid, true)
 		})
 	})
+	type paneKey struct {
+		focused        bool
+		name, where    string
+		status         proto.Status
+		unread         bool
+		progress       int
+		agent, process string
+		kind           string
+	}
 	row.Children(func() {
-		renderProgramIcon(p, 13, programColor(pal, p), false)
-		name := ui.Text(p.PaneName()).Style(style.FontSize(12.5), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0), style.TextColor(pal.textMuted))
-		if focused || p.Unread {
-			name.Style(style.TextColor(pal.text))
-		}
-		if where != "" && where != p.PaneName() {
-			ui.Text(where).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(3), style.MinWidth(24), style.MaxWidth(100))
-		}
-		ui.Spacer()
-		statusIconP(pal, p.Status, p.Unread, p.Progress, 13)
+		ui.DynamicOn(func() paneKey {
+			_ = sig.sidebarRev.Get()
+			sess, cur := livePane()
+			where := ""
+			if g := cur.Git; g != nil && g.Default != "" && g.Branch != g.Default {
+				where = branchName(g)
+			} else if cur.WorkDir() != sess.WorkDir() && cur.WorkDir() != "" {
+				where = proto.DirName(cur.WorkDir())
+			}
+			return paneKey{
+				focused:  isFocused(),
+				name:     cur.PaneName(),
+				where:    where,
+				status:   cur.Status,
+				unread:   cur.Unread,
+				progress: cur.Progress,
+				agent:    cur.Agent,
+				process:  cur.Process,
+				kind:     cur.Kind,
+			}
+		}, func(k paneKey) {
+			_, cur := livePane()
+			renderProgramIcon(cur, 13, programColor(pal, cur), false)
+			name := ui.Text(k.name).Style(style.FontSize(12.5), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0), style.TextColor(pal.textMuted))
+			if k.focused || k.unread {
+				name.Style(style.TextColor(pal.text))
+			}
+			if k.where != "" && k.where != k.name {
+				ui.Text(k.where).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(3), style.MinWidth(24), style.MaxWidth(100))
+			}
+			ui.Spacer()
+			statusIconP(pal, k.status, k.unread, k.progress, 13)
+		})
 	})
 }
 
@@ -1379,8 +1833,13 @@ func (a *App) sessionTree(pal *palette, first, last, detailed bool) {
 
 // sessionReviewTree connects a parent session icon down to its nested review
 // child sessions while preserving the main project trunk when lower siblings exist.
-func (a *App) sessionReviewTree(pal *palette, rv reviewRowInfo, detailed, active bool) {
+func (a *App) sessionReviewTree(pal *palette, rv reviewRowInfo, detailed bool, active func() bool) {
 	box := ui.Box().Key("review-tree").Style(style.Width(46), style.NoShrink(true), style.AlignSelf(style.Stretch)).PassThrough(true)
+	var isActive bool
+	ui.Effect(func() {
+		isActive = active()
+		box.Repaint()
+	})
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		if rv.hasNextMain {
 			x := r.X + 8
@@ -1402,7 +1861,7 @@ func (a *App) sessionReviewTree(pal *palette, rv reviewRowInfo, detailed, active
 			}
 		}
 		col := pal.sideTree
-		if active {
+		if isActive {
 			col = pal.attention.Alpha(0.75)
 		}
 		if rv.hasNextSibling {

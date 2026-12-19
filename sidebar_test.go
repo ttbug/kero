@@ -1230,3 +1230,106 @@ func TestSidebarProjectHeaderHidesGitBranch(t *testing.T) {
 		shot(t, tt, "sidebar-hide-branch-"+mode)
 	}
 }
+
+// Hovering an unselected session keeps its settled hover highlight and close
+// button rock-steady without restarting the hover fade while another session's
+// agent streams frequent state updates.
+func TestSidebarHoverNoFlickerWhileAgentWorking(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		mode := "light"
+		if dark {
+			mode = "dark"
+		}
+		t.Run(mode, func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			a.set.SidebarRows = "detailed"
+			a.st.Projects = []proto.Project{{ID: "p1", Name: "kero", Dir: "/tmp/kero"}}
+			now := time.Now().UnixMilli()
+			a.st.Sessions = []proto.Session{
+				{ID: "s1", Project: "p1", Name: "primary", Focus: "p1", Pane: proto.Pane{ID: "p1", Shell: "zsh", Status: proto.Idle, Progress: -1, Dir: "/tmp/kero", Activity: now}, Panes: []proto.Pane{{ID: "p1", Shell: "zsh", Status: proto.Idle, Progress: -1, Dir: "/tmp/kero", Activity: now}}},
+				{ID: "s2", Project: "p1", Name: "worker", Focus: "p2", Pane: proto.Pane{ID: "p2", Shell: "zsh", Agent: "claude", Process: "claude", Title: "⠋ Working", Status: proto.Working, Progress: -1, Dir: "/tmp/kero", Activity: now}, Panes: []proto.Pane{{ID: "p2", Shell: "zsh", Agent: "claude", Process: "claude", Title: "⠋ Working", Status: proto.Working, Progress: -1, Dir: "/tmp/kero", Activity: now}}},
+				{ID: "s3", Project: "p1", Name: "target", Focus: "p3", Pane: proto.Pane{ID: "p3", Shell: "zsh", Status: proto.Idle, Progress: -1, Dir: "/tmp/kero", Activity: now}, Panes: []proto.Pane{{ID: "p3", Shell: "zsh", Status: proto.Idle, Progress: -1, Dir: "/tmp/kero", Activity: now}}},
+			}
+			a.selected = "s1"
+
+			tt := ui.NewTester(a.view, 1100, 700)
+			tt.SetDark(dark)
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			tt.Frame()
+
+			targetTitle, ok := tt.Find("target")
+			if !ok {
+				t.Fatalf("missing target session row; texts %q", tt.Texts())
+			}
+			sampleX := int(a.prefs.SidebarWidth) - 34
+			sampleY := int(targetTitle.Y + targetTitle.H + 14)
+			idlePix := tt.Image().RGBAAt(sampleX, sampleY)
+
+			hoverPt := ui.Point{X: targetTitle.X + targetTitle.W/2, Y: targetTitle.Y + targetTitle.H/2}
+			tt.MoveTo(hoverPt)
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			tt.Frame()
+
+			closeLabel := locales.ActionCloseSession()
+			if _, ok := tt.Find(closeLabel); !ok {
+				t.Fatal("hover did not show close button on target session")
+			}
+			wantHover := tt.Image().RGBAAt(sampleX, sampleY)
+			if wantHover == idlePix {
+				t.Fatalf("dark=%v: hover pixel at (%d,%d) did not change from idle (%v)", dark, sampleX, sampleY, idlePix)
+			}
+
+			s2 := a.session("s2")
+			updates := []struct {
+				fn    func()
+				delay time.Duration
+			}{
+				{func() { s2.Title = "⠙ Working"; s2.Panes[0].Title = s2.Title }, 20 * time.Millisecond},
+				{func() { s2.Message = "Reading view.go"; s2.Panes[0].Message = s2.Message }, 20 * time.Millisecond},
+				{func() { s2.Message = "Editing view.go"; s2.Panes[0].Message = s2.Message }, 50 * time.Millisecond},
+				{func() {
+					g := &proto.GitInfo{Root: "/tmp/kero", Branch: "feat/fix", Default: "main", Files: 2, Added: 15, Removed: 3}
+					s2.Git = g
+					s2.Panes[0].Git = g
+				}, 20 * time.Millisecond},
+				{func() { s2.Status = proto.Idle; s2.Panes[0].Status = proto.Idle }, 20 * time.Millisecond},
+				{func() { s2.Status = proto.Working; s2.Panes[0].Status = proto.Working }, 20 * time.Millisecond},
+			}
+			for i, upd := range updates {
+				upd.fn()
+				a.syncUI()
+				tt.Frame()
+				if got := tt.Image().RGBAAt(sampleX, sampleY); got != wantHover {
+					t.Fatalf("dark=%v update %d immediate: hover pixel changed %v -> %v", dark, i, wantHover, got)
+				}
+				if _, ok := tt.Find(closeLabel); !ok {
+					t.Fatalf("dark=%v update %d immediate: close button disappeared", dark, i)
+				}
+				tt.Advance(upd.delay)
+				tt.Frame()
+				if got := tt.Image().RGBAAt(sampleX, sampleY); got != wantHover {
+					t.Fatalf("dark=%v update %d after %v: hover pixel changed %v -> %v", dark, i, upd.delay, wantHover, got)
+				}
+				if _, ok := tt.Find(closeLabel); !ok {
+					t.Fatalf("dark=%v update %d after %v: close button disappeared", dark, i, upd.delay)
+				}
+			}
+
+			for _, want := range []string{"Editing view.go", "+15"} {
+				if !tt.HasText(want) {
+					t.Fatalf("dark=%v: live update text %q missing; texts %q", dark, want, tt.Texts())
+				}
+			}
+			shot(t, tt, "sidebar-hover-working-"+mode)
+
+			tt.ClickAt(hoverPt)
+			tt.Frame()
+			if a.selected != "s3" {
+				t.Fatalf("dark=%v: clicking hovered target selected %q, want s3", dark, a.selected)
+			}
+		})
+	}
+}
