@@ -49,33 +49,31 @@ type wheelItem struct {
 	dashed    bool
 }
 
-// agentGlowColor returns the halo/accent color for an Agent across both the
-// radial Agent Wheel and the sidebar pulse-arrival icon glow.
+// agentGlowColor returns a restrained, theme-harmonized halo/accent color for
+// an Agent across both the radial Agent Wheel and the sidebar pulse-arrival glow.
 func agentGlowColor(pal *palette, agent string) s.Color {
+	tone := func(lightL, darkL, c, h float32) s.Color {
+		l := lightL
+		if pal.dark {
+			l = darkL
+		}
+		return s.Oklch(l, c, h).Mix(pal.accent, 0.12)
+	}
 	switch agent {
 	case "antigravity", "agy":
-		if pal.dark {
-			return s.Hex("#38bdf8")
-		}
-		return s.Hex("#0284c7")
+		return tone(0.55, 0.72, 0.105, 234)
 	case "codex":
-		if pal.dark {
-			return s.Hex("#67e8f9")
-		}
-		return s.Hex("#06b6d4")
+		return tone(0.56, 0.75, 0.10, 196)
 	case "claude":
-		return agentColors["claude"]
+		return tone(0.57, 0.71, 0.115, 38)
 	case "opencode":
-		return s.Hex("#8b5cf6")
+		return tone(0.54, 0.70, 0.115, 296)
 	case "pi":
-		return s.Hex("#0ea5e9")
+		return tone(0.56, 0.73, 0.10, 218)
 	case "kimi", "kimi-code":
-		if pal.dark {
-			return s.Hex("#60a5fa")
-		}
-		return s.Hex("#2563eb")
+		return tone(0.53, 0.70, 0.105, 258)
 	case "gemini":
-		return agentColors["gemini"]
+		return tone(0.55, 0.71, 0.11, 266)
 	default:
 		return pal.accent
 	}
@@ -108,14 +106,14 @@ func wheelItems(pal *palette) []wheelItem {
 			id:        "opencode",
 			label:     "OpenCode",
 			command:   []string{"opencode"},
-			iconColor: s.Hex("#8b5cf6"),
+			iconColor: agentGlowColor(pal, "opencode"),
 			accent:    agentGlowColor(pal, "opencode"),
 		},
 		{
 			id:        "pi",
 			label:     "Pi",
 			command:   []string{"pi"},
-			iconColor: s.Hex("#0ea5e9"),
+			iconColor: agentGlowColor(pal, "pi"),
 			accent:    agentGlowColor(pal, "pi"),
 		},
 		{
@@ -233,9 +231,18 @@ func (a *App) launchFromWheel(item wheelItem) {
 }
 
 func (a *App) wheelView() {
+	c := ui.Current()
 	sig := a.signals()
 	ui.Show(sig.wheelOpen, func() {
-		a.wheelOverlay()
+		type wheelThemeKey struct {
+			rev  uint64
+			dark bool
+		}
+		ui.DynamicOn(func() wheelThemeKey {
+			return wheelThemeKey{rev: sig.themeRev.Get(), dark: c.Theme().Dark}
+		}, func(wheelThemeKey) {
+			a.wheelOverlay()
+		})
 	})
 }
 
@@ -266,11 +273,8 @@ func (a *App) wheelOverlay() {
 		return wheelCenter(w.anchorX, w.anchorY, winW, winH)
 	}
 
-	// Dismiss backdrop behind the radial wheel.
-	backBg := s.RGBA(15, 20, 35, 0.10)
-	if pal.dark {
-		backBg = s.RGBA(0, 0, 0, 0.24)
-	}
+	// Dismiss backdrop behind the radial wheel, derived from palette overlay.
+	backBg := pal.overlay.Alpha(0.55)
 	back := ui.ButtonBase().Key("wheel-back").Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(backBg)).Label(locales.CloseTheMenu())
 	back.OnClick(a.closeWheel)
 
@@ -318,7 +322,8 @@ func (a *App) wheelOverlay() {
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		activeIdx := activeSig.Peek()
 		activeItem := items[activeIdx]
-		activeAccent := activeItem.accent
+		wheelAccent := pal.accent
+		nodeAccent := activeItem.accent
 		mx, my := r.X+r.W/2, r.Y+r.H/2
 		circleRect := func(cx, cy, rad float32) ui.Rect {
 			return ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}
@@ -327,49 +332,51 @@ func (a *App) wheelOverlay() {
 
 		reduceTrans := p.Preferences().ReduceTransparency
 		chassisBg := pal.popoverGlass
-		outerRimCol := s.RGBA(15, 23, 42, 0.12).Mix(activeAccent, 0.20)
-		outerSheenCol := s.RGBA(255, 255, 255, 0.65)
-		trackBg := s.RGBA(15, 23, 42, 0.062)
-		trackOuterEdge := s.RGBA(15, 23, 42, 0.10)
-		trackInnerEdge := s.RGBA(15, 23, 42, 0.08)
-		orbitCol := s.RGBA(15, 23, 42, 0.16)
-		nodeFill := s.RGBA(255, 255, 255, 0.90)
-		nodeStroke := s.RGBA(15, 23, 42, 0.11)
-		dashedStroke := s.RGBA(15, 23, 42, 0.26)
-		nodeShadowCol := s.RGBA(15, 23, 42, 0.10)
-		hubBg := s.RGBA(255, 255, 255, 0.95)
-		hubStroke := s.RGBA(15, 23, 42, 0.12)
-		hubSheenCol := s.RGBA(255, 255, 255, 0.85)
-		hubShadowAmbient := s.RGBA(15, 23, 42, 0.16)
-		hubShadowContact := s.RGBA(15, 23, 42, 0.08)
-		shadowCol := s.RGBA(15, 23, 42, 0.14)
+		outerRimCol := pal.text.Alpha(0.09).Mix(wheelAccent, 0.16)
+		outerSheenCol := s.RGBA(255, 255, 255, 0.52)
+		trackBg := pal.card.Mix(pal.text, 0.10).Alpha(0.38)
+		trackOuterEdge := pal.text.Alpha(0.08)
+		trackInnerEdge := pal.text.Alpha(0.07)
+		orbitCol := pal.text.Alpha(0.13)
+		nodeFill := pal.card.Mix(s.Hex("#ffffff"), 0.65).Alpha(0.78)
+		nodeStroke := pal.text.Alpha(0.09)
+		dashedStroke := pal.text.Alpha(0.22)
+		nodeShadowCol := pal.floatShadow.Alpha(0.08)
+		hubBg := pal.card.Mix(s.Hex("#ffffff"), 0.80).Alpha(0.84)
+		hubStroke := pal.text.Alpha(0.11)
+		hubSheenCol := s.RGBA(255, 255, 255, 0.72)
+		hubShadowAmbient := pal.floatShadow.Alpha(0.13)
+		hubShadowContact := pal.floatShadow.Alpha(0.06)
+		shadowCol := pal.floatShadow.Alpha(0.14)
 		if pal.dark {
-			outerRimCol = s.RGBA(255, 255, 255, 0.14).Mix(activeAccent, 0.22)
-			outerSheenCol = s.RGBA(255, 255, 255, 0.09)
-			trackBg = s.RGBA(0, 0, 0, 0.26)
-			trackOuterEdge = s.RGBA(255, 255, 255, 0.08)
-			trackInnerEdge = s.RGBA(255, 255, 255, 0.09)
-			orbitCol = s.RGBA(255, 255, 255, 0.16)
-			nodeFill = pal.card.Mix(s.Hex("#ffffff"), 0.07).Alpha(0.86)
-			nodeStroke = s.RGBA(255, 255, 255, 0.14)
-			dashedStroke = s.RGBA(255, 255, 255, 0.28)
-			nodeShadowCol = s.RGBA(0, 0, 0, 0.34)
-			hubBg = pal.card.Mix(s.Hex("#ffffff"), 0.10).Alpha(0.92)
-			hubStroke = s.RGBA(255, 255, 255, 0.18)
-			hubSheenCol = s.RGBA(255, 255, 255, 0.10)
-			hubShadowAmbient = s.RGBA(0, 0, 0, 0.46)
-			hubShadowContact = s.RGBA(0, 0, 0, 0.30)
-			shadowCol = s.RGBA(0, 0, 0, 0.38)
+			outerRimCol = pal.text.Alpha(0.11).Mix(wheelAccent, 0.18)
+			outerSheenCol = s.RGBA(255, 255, 255, 0.08)
+			trackBg = pal.card.Mix(s.Hex("#000000"), 0.44).Alpha(0.42)
+			trackOuterEdge = pal.text.Alpha(0.075)
+			trackInnerEdge = pal.text.Alpha(0.085)
+			orbitCol = pal.text.Alpha(0.13)
+			nodeFill = pal.card.Mix(pal.text, 0.08).Alpha(0.74)
+			nodeStroke = pal.text.Alpha(0.12)
+			dashedStroke = pal.text.Alpha(0.24)
+			nodeShadowCol = pal.floatShadow.Alpha(0.28)
+			hubBg = pal.card.Mix(pal.text, 0.12).Alpha(0.80)
+			hubStroke = pal.text.Alpha(0.15)
+			hubSheenCol = s.RGBA(255, 255, 255, 0.09)
+			hubShadowAmbient = pal.floatShadow.Alpha(0.38)
+			hubShadowContact = pal.floatShadow.Alpha(0.24)
+			shadowCol = pal.floatShadow.Alpha(0.34)
 		}
 		if reduceTrans {
 			chassisBg = pal.popover
 			if pal.dark {
 				trackBg = pal.popover.Mix(s.Hex("#000000"), 0.28)
+				nodeFill = pal.popover.Mix(pal.text, 0.07)
+				hubBg = pal.popover.Mix(pal.text, 0.11)
 			} else {
-				trackBg = pal.popover.Mix(s.Hex("#0f172a"), 0.06)
+				trackBg = pal.popover.Mix(pal.text, 0.06)
+				nodeFill = pal.popover.Mix(s.Hex("#ffffff"), 0.60)
+				hubBg = pal.popover.Mix(s.Hex("#ffffff"), 0.80)
 			}
-			nodeFill = nodeFill.Alpha(1)
-			hubBg = hubBg.Alpha(1)
 		}
 
 		// 1. Soft outer elevation shadow & backdrop blur.
@@ -380,19 +387,19 @@ func (a *App) wheelOverlay() {
 
 		// Layer 1: Outer frosted glass bezel.
 		p.Fill(chassis, chassisBg, wheelOuterRad)
-		p.Border(chassis, outerRimCol, 1.0, wheelOuterRad)
-		p.Border(circleRect(mx, my, wheelOuterRad-1.2), outerSheenCol, 0.6, wheelOuterRad-1.2)
+		p.Border(chassis, outerRimCol, 0.75, wheelOuterRad)
+		p.Border(circleRect(mx, my, wheelOuterRad-1.0), outerSheenCol, 0.5, wheelOuterRad-1.0)
 
 		// Layer 2: Recessed orbital track trough & inner moat ring.
 		trackOuter := circleRect(mx, my, wheelTrackOuterRad)
 		p.Fill(trackOuter, trackBg, wheelTrackOuterRad)
-		p.Border(trackOuter, trackOuterEdge, 0.75, wheelTrackOuterRad)
-		p.Border(circleRect(mx, my, wheelTrackInnerRad), trackInnerEdge, 0.75, wheelTrackInnerRad)
+		p.Border(trackOuter, trackOuterEdge, 0.5, wheelTrackOuterRad)
+		p.Border(circleRect(mx, my, wheelTrackInnerRad), trackInnerEdge, 0.5, wheelTrackInnerRad)
 
 		var orbit ui.Path
 		orbit.Circle(mx, my, wheelOrbitRad)
 		orbit.Dash(0, 5, 6)
-		p.StrokePath(&orbit, 1.0, orbitCol)
+		p.StrokePath(&orbit, 0.85, orbitCol)
 
 		// Inactive satellite node discs resting in the recessed track.
 		for i, item := range items {
@@ -407,9 +414,9 @@ func (a *App) wheelOverlay() {
 				var disc ui.Path
 				disc.Circle(nx, ny, wheelNodeRad)
 				disc.Dash(0, 3.5, 3.5)
-				p.StrokePath(&disc, 1.05, dashedStroke)
+				p.StrokePath(&disc, 0.9, dashedStroke)
 			} else {
-				p.Border(nr, nodeStroke, 0.9, wheelNodeRad)
+				p.Border(nr, nodeStroke, 0.75, wheelNodeRad)
 			}
 		}
 
@@ -418,52 +425,39 @@ func (a *App) wheelOverlay() {
 		p.Shadow(hubRect, wheelHubRad, 0, 4, 14, -1, hubShadowAmbient)
 		p.Shadow(hubRect, wheelHubRad, 0, 1, 3.5, 0, hubShadowContact)
 		p.Fill(hubRect, hubBg, wheelHubRad)
-		p.Border(hubRect, hubStroke, 1.0, wheelHubRad)
-		p.Border(circleRect(mx, my, wheelHubRad-1), hubSheenCol, 0.6, wheelHubRad-1)
+		p.Border(hubRect, hubStroke, 0.75, wheelHubRad)
+		p.Border(circleRect(mx, my, wheelHubRad-1), hubSheenCol, 0.5, wheelHubRad-1)
 
-		// Active targeting linkage (hub arc + outer bezel arc + radial spoke + reticle).
+		// Restrained theme-aligned pointer linkage (hub arc + outer bezel echo + spoke).
 		theta := wheelAngle(activeIdx, len(items))
 		cosT, sinT := float32(math.Cos(theta)), float32(math.Sin(theta))
-		hi := activeAccent.Mix(s.Hex("#ffffff"), 0.45)
 
-		hubArc := wheelArcPath(mx, my, wheelHubRad, theta-0.44, theta+0.44, 16)
-		p.StrokePath(hubArc, 4.5, activeAccent.Alpha(0.24))
-		p.StrokePath(hubArc, 2.0, activeAccent.Alpha(0.95))
+		hubArc := wheelArcPath(mx, my, wheelHubRad, theta-0.42, theta+0.42, 16)
+		p.StrokePath(hubArc, 3.2, wheelAccent.Alpha(0.14))
+		p.StrokePath(hubArc, 1.5, wheelAccent.Alpha(0.88))
 
-		outerArc := wheelArcPath(mx, my, wheelOuterRad-0.5, theta-0.28, theta+0.28, 16)
-		p.StrokePath(outerArc, 2.8, activeAccent.Alpha(0.20))
-		p.StrokePath(outerArc, 1.4, activeAccent.Alpha(0.85))
+		outerArc := wheelArcPath(mx, my, wheelOuterRad-0.5, theta-0.24, theta+0.24, 16)
+		p.StrokePath(outerArc, 1.2, wheelAccent.Alpha(0.65))
 
 		sx0, sy0 := mx+wheelHubRad*cosT, my+wheelHubRad*sinT
-		sx1, sy1 := mx+(wheelOrbitRad-wheelNodeRad-2.5)*cosT, my+(wheelOrbitRad-wheelNodeRad-2.5)*sinT
+		sx1, sy1 := mx+(wheelOrbitRad-wheelNodeRad-2.0)*cosT, my+(wheelOrbitRad-wheelNodeRad-2.0)*sinT
 		var spoke ui.Path
 		spoke.MoveTo(sx0, sy0)
 		spoke.LineTo(sx1, sy1)
-		p.StrokePath(&spoke, 3.8, activeAccent.Alpha(0.24))
-		p.StrokePath(&spoke, 1.6, activeAccent.Alpha(0.95))
+		p.StrokePath(&spoke, 1.25, wheelAccent.Alpha(0.72))
 
+		// Active satellite node with soft single-ring glow harmonized with the theme pointer.
 		nx, ny := wheelNodePos(mx, my, wheelOrbitRad, activeIdx, len(items))
 		anr := circleRect(nx, ny, wheelNodeRad)
-		var bloomOuter, bloomMid, outerReticle, innerReticle ui.Path
-		bloomOuter.Circle(nx, ny, wheelNodeRad+10)
-		bloomMid.Circle(nx, ny, wheelNodeRad+5.5)
-		outerReticle.Circle(nx, ny, wheelNodeRad+3)
-		innerReticle.Circle(nx, ny, wheelNodeRad-1.5)
+		ringCol := wheelAccent.Mix(nodeAccent, 0.28)
+		var bloom, ring ui.Path
+		bloom.Circle(nx, ny, wheelNodeRad+4.5)
+		ring.Circle(nx, ny, wheelNodeRad+1.2)
 
-		p.FillPath(&bloomOuter, activeAccent.Alpha(0.11))
-		p.FillPath(&bloomMid, activeAccent.Alpha(0.19))
+		p.FillPath(&bloom, ringCol.Alpha(0.14))
 		p.Shadow(anr, wheelNodeRad, 0, 2, 7, -1, nodeShadowCol)
-		p.Fill(anr, nodeFill.Mix(activeAccent, 0.16), wheelNodeRad)
-		p.StrokePath(&outerReticle, 1.5, activeAccent.Alpha(0.95))
-		p.StrokePath(&innerReticle, 1.0, hi.Alpha(0.75))
-
-		// Orbital targeting reticle wing arcs flanking the active node.
-		wingL := wheelArcPath(mx, my, wheelOrbitRad, theta-0.39, theta-0.30, 8)
-		wingR := wheelArcPath(mx, my, wheelOrbitRad, theta+0.30, theta+0.39, 8)
-		p.StrokePath(wingL, 3.0, activeAccent.Alpha(0.24))
-		p.StrokePath(wingL, 1.5, activeAccent.Alpha(0.90))
-		p.StrokePath(wingR, 3.0, activeAccent.Alpha(0.24))
-		p.StrokePath(wingR, 1.5, activeAccent.Alpha(0.90))
+		p.Fill(anr, nodeFill.Mix(ringCol, 0.14), wheelNodeRad)
+		p.StrokePath(&ring, 1.35, ringCol.Alpha(0.88))
 	})
 
 	box.Children(func() {
@@ -520,23 +514,19 @@ func (a *App) wheelOverlay() {
 
 		hubPad := float32(5)
 		hubBoxSize := 2 * (wheelHubRad - hubPad)
-		activeAccent := func() s.Color { return items[activeSig.Get()].accent }
-		activeLabelCol := func() s.Color {
-			c := activeAccent()
-			if pal.dark {
-				return c.Mix(pal.text, 0.25)
-			}
-			return c
+		hubAccentCol := pal.accent
+		if pal.dark {
+			hubAccentCol = pal.accent.Mix(pal.text, 0.18)
 		}
 		ui.Column().Key("wheel-hub").Style(
 			s.Position(s.Absolute), s.Left(wheelHalf-wheelHubRad+hubPad), s.Top(wheelHalf-wheelHubRad+hubPad),
 			s.Width(hubBoxSize), s.Height(hubBoxSize), s.Align(s.Center), s.Justify(s.Center), s.Gap(2),
 		).PassThrough(true).Children(func() {
 			ui.Text(w.projectName).Style(s.FontSize(12), s.FontWeight(700), s.TextColor(pal.text), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(hubBoxSize-6))
-			ui.Text(func() string { return items[activeSig.Get()].label }).Style(s.FontSize(10.5), s.FontWeight(550), s.TextColor(activeLabelCol), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(hubBoxSize-4))
+			ui.Text(func() string { return items[activeSig.Get()].label }).Style(s.FontSize(10.5), s.FontWeight(550), s.TextColor(hubAccentCol), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(hubBoxSize-4))
 			ui.Text(locales.WheelLaunch()).Style(
-				s.FontSize(9), s.FontWeight(600), s.TextColor(activeLabelCol),
-				s.Padding(1.5, 6), s.Radius(99), s.Background(func() s.Color { return activeAccent().Alpha(0.16) }), s.SingleLine(true),
+				s.FontSize(9), s.FontWeight(600), s.TextColor(hubAccentCol),
+				s.Padding(1.5, 6), s.Radius(99), s.Background(pal.accent.Alpha(0.14)), s.SingleLine(true),
 			)
 		})
 	})

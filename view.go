@@ -381,7 +381,7 @@ func iconButton(key string, svg *ui.SVG, label string, pal *palette, fn func()) 
 		style.Align(style.Center), style.Justify(style.Center),
 		style.TextColor(pal.textMuted),
 		style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
-		style.Pressed(style.Background(pal.rowHover.Alpha(0.12))),
+		style.Pressed(style.Background(pal.text.Alpha(0.10)), style.TextColor(pal.text)),
 	).Label(label).Tooltip(label)
 	b.Children(func() { ui.Icon(svg).Style(style.Width(16), style.Height(16)) })
 	b.OnClick(fn)
@@ -430,7 +430,7 @@ func (a *App) sidebar(chromeMemo *ui.Memo[chrome]) {
 		})
 		ui.Column().Key("brand").Style(style.NoShrink(true), style.Margin(-13, 0, 0, 0), style.Padding(6, 12, 8, 14), style.Gap(3), style.Align(style.Center)).DragWindow().Children(func() {
 			ui.Row().Key("wordmark").Style(style.Gap(9), style.Align(style.Center)).Children(func() {
-				ui.Icon(xviewIcon).Style(style.Width(29), style.Height(29), style.NoShrink(true), style.TextColor(pal.accent.Alpha(0.28)))
+				ui.Icon(xviewIcon).Style(style.Width(29), style.Height(29), style.NoShrink(true), style.TextColor(pal.accent.Alpha(0.85)))
 				ui.Column().Style(style.Gap(4)).Children(func() {
 					ui.Text("xview").Style(style.FontSize(22), style.FontWeight(700), style.TextColor(pal.text), style.SingleLine(true))
 					ui.Text("All In One 终端工作台").Style(style.FontSize(11), style.TextColor(pal.textMuted), style.SingleLine(true))
@@ -923,16 +923,27 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				_ = sig.matrixRev.Get()
 				return a.matrix.open && a.matrix.groupKey == key
 			}, func(active bool) {
+				hoverBg := pal.text.Alpha(0.11)
+				if !pal.dark {
+					hoverBg = pal.text.Alpha(0.085)
+				}
 				matrixBtn := ui.ButtonBase().Key("matrix").Style(
 					style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-					style.Background(pal.chip), style.TextColor(pal.textMuted),
-					style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
+					style.Background(pal.sideIconBg), style.TextColor(pal.textMuted),
+					style.BorderWidth(0.5), style.BorderColor(pal.sideCardBorder),
+					style.Hover(style.Background(hoverBg), style.TextColor(pal.text)),
+					style.Pressed(style.Background(pal.text.Alpha(0.15)), style.TextColor(pal.text)),
 				).Disabled(emptyGroup).Label(locales.MatrixToggleTip()).Tooltip(matrixTip)
 				switch {
 				case active:
-					matrixBtn.Style(style.Background(pal.accent.Alpha(0.14)), style.TextColor(pal.accent))
+					matrixBtn.Style(
+						style.Background(pal.accent.Alpha(0.16)),
+						style.BorderColor(pal.accent.Alpha(0.35)),
+						style.TextColor(pal.accent),
+						style.Hover(style.Background(pal.accent.Alpha(0.22)), style.TextColor(pal.accent)),
+					)
 				case emptyGroup:
-					matrixBtn.Style(style.Background(pal.chip.Alpha(0.5)), style.TextColor(pal.textFaint.Alpha(0.45)))
+					matrixBtn.Style(style.Background(pal.sideIconBg.Alpha(0.45)), style.BorderColor(style.Transparent), style.TextColor(pal.textFaint.Alpha(0.45)))
 				}
 				matrixBtn.Children(func() { ui.Icon(matrixIcon).Style(style.Width(13), style.Height(13)) })
 				matrixBtn.OnClick(func() {
@@ -945,17 +956,29 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				return a.wheel != nil && a.wheel.open && a.wheel.projectKey == key
 			}, func(active bool) {
 				var addEl ui.Element
+				idleBg, hoverBg, pressBg := pal.accent.Alpha(0.10), pal.accent.Alpha(0.19), pal.accent.Alpha(0.25)
+				idleBorder, hoverBorder := pal.accent.Alpha(0.22), pal.accent.Alpha(0.42)
+				if pal.dark {
+					idleBg, hoverBg, pressBg = pal.accent.Alpha(0.12), pal.accent.Alpha(0.22), pal.accent.Alpha(0.28)
+					idleBorder, hoverBorder = pal.accent.Alpha(0.26), pal.accent.Alpha(0.46)
+				}
 				add := ui.ButtonBase().Key("add").Style(
-					style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
-					style.Background(pal.chip), style.TextColor(pal.textMuted),
-					style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
+					style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+					style.Background(idleBg), style.TextColor(pal.accent),
+					style.BorderWidth(0.5), style.BorderColor(idleBorder),
+					style.Hover(style.Background(hoverBg), style.BorderColor(hoverBorder), style.TextColor(pal.accent)),
+					style.Pressed(style.Background(pressBg), style.BorderColor(hoverBorder), style.TextColor(pal.accent)),
 				).Ref(&addEl).Label(func() string {
 					_ = sig.sidebarRev.Get()
 					return locales.NewSessionIn(liveGroup().project.Name)
 				}).Tooltip(locales.ActionNewSession())
 				a.bindRef("add-"+key, add)
 				if active {
-					add.Style(style.Background(pal.accent.Alpha(0.14)), style.TextColor(pal.accent))
+					add.Style(
+						style.Background(pal.accent.Alpha(0.24)),
+						style.BorderColor(pal.accent.Alpha(0.55)),
+						style.TextColor(pal.accent),
+					)
 				}
 				add.Children(func() { ui.Icon(wheelIcon).Style(style.Width(13), style.Height(13)) })
 				add.OnClick(func() {
@@ -1283,6 +1306,13 @@ func (a *App) sessionRow(pal *palette, gh *host, groupKey string, s *proto.Sessi
 	row := ui.Row().Key(sid).Style(
 		style.Height(height), style.Padding(1, 8, 1, 1), style.Align(style.Stretch), style.Radius(radMD),
 		style.Background(bgColor.Get),
+		style.BorderWidth(0.5),
+		style.BorderColor(func() style.Color {
+			if isSelected() {
+				return pal.rowSelBorder
+			}
+			return style.Transparent
+		}),
 		style.Opacity(func() float32 {
 			_ = sig.sidebarRev.Get()
 			if h := a.hostOf(sid); h.remote() && h.conn != connReady {
@@ -1423,17 +1453,17 @@ func (a *App) sessionRow(pal *palette, gh *host, groupKey string, s *proto.Sessi
 						if glow <= 0.001 {
 							return
 						}
-						hi := glowCol.Mix(style.Hex("#ffffff"), 0.55)
-						outerAlpha, innerAlpha, fillAlpha, rimAlpha := float32(0.32), float32(0.40), float32(0.13), float32(0.75)
+						hi := glowCol.Mix(style.Hex("#ffffff"), 0.45)
+						outerAlpha, innerAlpha, fillAlpha, rimAlpha := float32(0.24), float32(0.32), float32(0.12), float32(0.68)
 						if pal.dark {
-							outerAlpha, innerAlpha, fillAlpha, rimAlpha = 0.45, 0.60, 0.18, 0.85
+							outerAlpha, innerAlpha, fillAlpha, rimAlpha = 0.32, 0.44, 0.16, 0.76
 						}
-						p.Shadow(r, 7, 0, 0, 8+4*glow, 0.5+1.0*glow, glowCol.Alpha(outerAlpha*glow))
-						p.Shadow(r, 7, 0, 0, 3+2*glow, 0.5*glow, glowCol.Alpha(innerAlpha*glow))
+						p.Shadow(r, 7, 0, 0, 7+3.5*glow, 0.5+0.8*glow, glowCol.Alpha(outerAlpha*glow))
+						p.Shadow(r, 7, 0, 0, 2.5+1.8*glow, 0.4*glow, glowCol.Alpha(innerAlpha*glow))
 						p.Fill(r, glowCol.Alpha(fillAlpha*glow), 7)
-						p.Border(r, glowCol.Alpha(rimAlpha*glow), 1.25, 7)
+						p.Border(r, glowCol.Alpha(rimAlpha*glow), 1.15, 7)
 						if spec := glow * glow; spec > 0.05 {
-							p.Border(r, hi.Alpha(0.55*spec), 0.75, 7)
+							p.Border(r, hi.Alpha(0.42*spec), 0.7, 7)
 						}
 					})
 				}

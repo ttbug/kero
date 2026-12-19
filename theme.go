@@ -76,6 +76,7 @@ type palette struct {
 	onDone    s.Color
 	danger    s.Color
 	accent    s.Color
+	onAccent  s.Color // legible foreground on accent fills
 	success   s.Color // a session running, ready or done
 
 	overlay      s.Color // behind dialogs
@@ -90,14 +91,14 @@ var lightPalette = palette{
 	text:           s.Hex("#1d1d1f"),
 	textMuted:      s.Hex("#6e6e78"),
 	textFaint:      s.Hex("#a3a3ad"),
-	rowHover:       s.RGBA(0, 0, 0, 0.04),
-	rowSelected:    s.RGBA(255, 255, 255, 0.78),
-	rowSelBorder:   s.RGBA(20, 24, 40, 0.045),
+	rowHover:       s.RGBA(20, 24, 40, 0.045),
+	rowSelected:    s.RGBA(255, 255, 255, 0.82),
+	rowSelBorder:   s.RGBA(20, 24, 40, 0.065),
 	rowShadow:      s.RGBA(20, 20, 50, 0.08),
-	sideCard:       s.RGBA(255, 255, 255, 0.38),
-	sideCardBorder: s.RGBA(20, 24, 40, 0.045),
-	sideIconBg:     s.RGBA(0, 0, 0, 0.03),
-	sideTree:       s.RGBA(0, 0, 0, 0.13),
+	sideCard:       s.RGBA(255, 255, 255, 0.46),
+	sideCardBorder: s.RGBA(20, 24, 40, 0.06),
+	sideIconBg:     s.RGBA(20, 24, 40, 0.035),
+	sideTree:       s.RGBA(20, 24, 40, 0.13),
 
 	card:          s.Hex("#ffffff"),
 	paneBg:        s.RGBA(255, 255, 255, 0.68),
@@ -120,6 +121,7 @@ var lightPalette = palette{
 	onDone:    s.Hex("#ffffff"),
 	danger:    s.Hex("#d93a35"),
 	accent:    s.Hex("#3b6cf6"),
+	onAccent:  s.Hex("#ffffff"),
 	success:   s.Hex("#1f9d55"),
 
 	overlay:      s.RGBA(10, 10, 30, 0.12),
@@ -135,12 +137,12 @@ var darkPalette = palette{
 	text:           s.Hex("#ececf0"),
 	textMuted:      s.Hex("#a9a9b4"),
 	textFaint:      s.Hex("#83838f"),
-	rowHover:       s.RGBA(255, 255, 255, 0.05),
-	rowSelected:    s.RGBA(255, 255, 255, 0.08),
-	rowSelBorder:   s.RGBA(255, 255, 255, 0.05),
+	rowHover:       s.RGBA(255, 255, 255, 0.055),
+	rowSelected:    s.RGBA(255, 255, 255, 0.085),
+	rowSelBorder:   s.RGBA(255, 255, 255, 0.08),
 	rowShadow:      s.RGBA(0, 0, 0, 0.25),
-	sideCard:       s.RGBA(255, 255, 255, 0.045),
-	sideCardBorder: s.RGBA(255, 255, 255, 0.045),
+	sideCard:       s.RGBA(24, 26, 34, 0.28),
+	sideCardBorder: s.RGBA(255, 255, 255, 0.075),
 	sideIconBg:     s.RGBA(255, 255, 255, 0.05),
 	sideTree:       s.RGBA(255, 255, 255, 0.13),
 
@@ -167,6 +169,7 @@ var darkPalette = palette{
 	onDone:    s.Hex("#161618"),
 	danger:    s.Hex("#ff6961"),
 	accent:    s.Hex("#6b93ff"),
+	onAccent:  s.Hex("#ffffff"),
 	success:   s.Hex("#4ec97a"),
 
 	overlay:      s.RGBA(0, 0, 0, 0.35),
@@ -470,6 +473,14 @@ func ghosttyLook(th *terminal.Theme) *look {
 	return l
 }
 
+// onColor picks a crisp ink or white foreground for text drawn over bg.
+func onColor(bg s.Color) s.Color {
+	if l, _, _ := oklch(bg); l > 0.68 {
+		return s.Hex("#14151a")
+	}
+	return s.Hex("#ffffff")
+}
+
 // tinted is kero's palette for the light or the dark, as a terminal
 // theme's background is, on the theme's colors: the cards its background,
 // the text its foreground, with the accent.
@@ -483,34 +494,43 @@ func tinted(th *terminal.Theme, accent s.Color) *palette {
 	p.text, p.textMuted, p.textFaint = fg, fg.Mix(bg, 0.38), fg.Mix(bg, 0.56)
 	p.done, p.onDone = fg, bg
 	p.accent = accent
+	p.onAccent = onColor(accent)
 	if p.dark {
 		p.paneBg = bg.Alpha(0.62)
 		p.cardDim = bg.Alpha(0.38)
 		p.veil = bg.Mix(s.Hex("#000000"), 0.50).Alpha(0.16)
 		p.popover = bg.Mix(white, 0.04)
 		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.64)
-		p.sideCard = fg.Alpha(0.045)
-		p.sideCardBorder = fg.Alpha(0.045)
+		p.sideCard = bg.Mix(fg, 0.04).Alpha(0.30)
+		p.sideCardBorder = fg.Alpha(0.075)
 		p.sideIconBg = fg.Alpha(0.05)
 		p.sideTree = fg.Alpha(0.14)
-		p.divider = fg.Alpha(0.045)
-		p.rowSelected = fg.Alpha(0.08)
-		p.rowSelBorder = fg.Alpha(0.05)
+		p.divider = fg.Alpha(0.05)
+		p.rowHover = fg.Alpha(0.055)
+		p.rowSelected = fg.Alpha(0.085)
+		p.rowSelBorder = fg.Alpha(0.08)
+		p.chip = fg.Alpha(0.075)
+		p.kbd = fg.Alpha(0.06)
+		p.kbdBorder = fg.Alpha(0.11)
 		p.control = fg.Alpha(0.08)
 		p.controlHover = fg.Alpha(0.13)
 	} else {
 		p.paneBg = bg.Alpha(0.70)
 		p.cardDim = bg.Alpha(0.44)
 		p.veil = bg.Alpha(0.14)
-		p.rowSelected = bg.Mix(white, 0.80).Alpha(0.80)
-		p.rowSelBorder = fg.Alpha(0.045)
+		p.rowHover = fg.Alpha(0.048)
+		p.rowSelected = bg.Mix(white, 0.82).Alpha(0.84)
+		p.rowSelBorder = fg.Alpha(0.065)
 		p.popover = bg.Mix(white, 0.6)
 		p.popoverGlass = bg.Mix(white, 0.6).Alpha(0.66)
-		p.sideCard = bg.Mix(white, 0.70).Alpha(0.40)
-		p.sideCardBorder = fg.Alpha(0.045)
+		p.sideCard = bg.Mix(white, 0.65).Alpha(0.46)
+		p.sideCardBorder = fg.Alpha(0.06)
 		p.sideIconBg = fg.Alpha(0.035)
 		p.sideTree = fg.Alpha(0.14)
-		p.divider = fg.Alpha(0.045)
+		p.divider = fg.Alpha(0.05)
+		p.chip = fg.Alpha(0.058)
+		p.kbd = fg.Alpha(0.045)
+		p.kbdBorder = fg.Alpha(0.095)
 		p.control = bg.Mix(white, 0.75).Alpha(0.88)
 		p.controlHover = bg.Mix(white, 0.90).Alpha(0.96)
 	}

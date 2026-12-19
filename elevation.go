@@ -97,10 +97,26 @@ func panedAtStyle(pal *palette, focused, multi bool) s.Attr {
 	)
 }
 
-// sideCardSurface keeps sidebar project group cards borderless with an
-// ultra-light tonal tint over the sidebar surface.
+// sideCardSurface gives sidebar project group cards a restrained 0.5px
+// hairline and soft top sheen aligned with paned cards, one tier lighter.
 func sideCardSurface(e ui.Element, pal *palette, active bool) ui.Element {
-	return e
+	border := pal.sideCardBorder
+	if pal.dark {
+		if active {
+			border = pal.text.Alpha(0.105)
+		}
+		return e.Style(
+			s.BorderWidth(0.5), s.BorderColor(border),
+			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.055), Inset: true}),
+		)
+	}
+	if active {
+		border = pal.text.Alpha(0.085)
+	}
+	return e.Style(
+		s.BorderWidth(0.5), s.BorderColor(border),
+		s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.48), Inset: true}),
+	)
 }
 
 // chosen styles the selected row of a list flatly by tonal fill alone.
@@ -199,8 +215,8 @@ func sizedButtonAt(key, label, keys string, primary bool, height, radius float32
 	bg, fg := pal.control, pal.text
 	hoverBg := pal.controlHover
 	if primary {
-		bg, fg = pal.accent, s.Hex("#ffffff")
-		hoverBg = bg.Mix(s.Hex("#ffffff"), 0.08)
+		bg, fg = pal.accent, pal.onAccent
+		hoverBg = bg.Mix(fg, 0.08)
 	}
 	pressBg := bg.Mix(s.Hex("#000000"), 0.08)
 	b := ui.ButtonBase().Key(key).Style(

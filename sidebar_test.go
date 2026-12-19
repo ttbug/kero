@@ -1333,3 +1333,70 @@ func TestSidebarHoverNoFlickerWhileAgentWorking(t *testing.T) {
 		})
 	}
 }
+
+func TestSidebarNewSessionButtonHoverStrengthens(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		theme string
+		dark  bool
+	}{
+		{"paper-dark", "paper", true},
+		{"apricot-light", "apricot", false},
+		{"meadow-dark", "meadow", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			a.set.DarkTheme = tc.theme
+			a.set.LightTheme = tc.theme
+			a.st.Projects = []proto.Project{{ID: "p1", Name: "kero", Dir: "/tmp/kero"}}
+			a.st.Sessions = []proto.Session{
+				{ID: "s1", Project: "p1", Name: "配色检查", Pane: proto.Pane{ID: "a", Shell: "zsh", Agent: "claude", Status: proto.Idle, Progress: -1}},
+			}
+			a.selected = "s1"
+
+			tt := ui.NewTester(a.view, 1100, 700)
+			tt.SetDark(tc.dark)
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			tt.Frame()
+
+			addRect, ok := tt.Find(locales.NewSessionIn("kero"))
+			if !ok {
+				t.Fatalf("missing project new-session button")
+			}
+			// Sample near top-left interior of the 22x22 button (away from the center glyph).
+			sx, sy := int(addRect.X+4), int(addRect.Y+4)
+			idlePix := tt.Image().RGBAAt(sx, sy)
+
+			tt.MoveTo(ui.Point{X: addRect.X + addRect.W/2, Y: addRect.Y + addRect.H/2})
+			tt.Frame()
+			hoverPix := tt.Image().RGBAAt(sx, sy)
+			if hoverPix == idlePix {
+				t.Fatalf("%s: add button interior pixel did not respond to hover (%v)", tc.name, idlePix)
+			}
+			// Hover should move the fill further toward pal.accent than idle (never fade weaker).
+			pal := lookNamed(tc.theme, tc.dark).pal
+			dist := func(c color.RGBA) int {
+				dr := int(c.R) - int(pal.accent.R)
+				dg := int(c.G) - int(pal.accent.G)
+				db := int(c.B) - int(pal.accent.B)
+				if dr < 0 {
+					dr = -dr
+				}
+				if dg < 0 {
+					dg = -dg
+				}
+				if db < 0 {
+					db = -db
+				}
+				return dr + dg + db
+			}
+			if dist(hoverPix) >= dist(idlePix) {
+				t.Fatalf("%s: hover fill (%v, dist=%d) should move closer to accent %v than idle (%v, dist=%d)",
+					tc.name, hoverPix, dist(hoverPix), pal.accent, idlePix, dist(idlePix))
+			}
+			shot(t, tt, "sidebar-add-hover-"+tc.name)
+		})
+	}
+}

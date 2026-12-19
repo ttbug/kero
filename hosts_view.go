@@ -202,7 +202,7 @@ func (a *App) hostNote(pal *palette, h *host) {
 func smallButton(key, label string, primary bool, pal *palette, onClick func()) {
 	bg, fg := pal.control, pal.text
 	if primary {
-		bg, fg = pal.accent, style.Hex("#ffffff")
+		bg, fg = pal.accent, pal.onAccent
 	}
 	hoverBg := bg.Mix(pal.text, 0.06)
 	b := ui.ButtonBase().Key(key).Style(

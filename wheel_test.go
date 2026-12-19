@@ -329,3 +329,65 @@ func TestWheelOpenNavigateLaunchAndDismiss(t *testing.T) {
 		t.Fatalf("Shell launch = (launched=%t, project=%q, cmd=%v), want (true, p1, nil)", launched, gotProject, gotCmd)
 	}
 }
+
+func TestWheelFollowsThemeSwitchAndHarmonizedPalette(t *testing.T) {
+	// Tinted themes derive chip, rowHover, kbd, sideCard, and legible onAccent.
+	apricotDark := lookNamed("apricot", true).pal
+	if apricotDark.chip == darkPalette.chip || apricotDark.rowHover == darkPalette.rowHover || apricotDark.kbd == darkPalette.kbd {
+		t.Fatalf("apricot dark failed to tint interactive tokens: chip=%v rowHover=%v kbd=%v", apricotDark.chip, apricotDark.rowHover, apricotDark.kbd)
+	}
+	if apricotDark.onAccent == lightPalette.onAccent {
+		t.Fatalf("bright apricot dark accent %v should pick dark onAccent, got %v", apricotDark.accent, apricotDark.onAccent)
+	}
+	mistLight := lookNamed("mist", false).pal
+	if mistLight.onAccent != lightPalette.onAccent {
+		t.Fatalf("medium mist light accent %v should keep white onAccent, got %v", mistLight.accent, mistLight.onAccent)
+	}
+
+	// Open wheel reacts live when switching between themes.
+	a := testApp(t)
+	a.local().conn = connReady
+	a.st = proto.State{
+		Projects: []proto.Project{{ID: "p1", Name: "kero", Dir: "/tmp/kero"}},
+		Sessions: []proto.Session{
+			{ID: "s1", Project: "p1", Name: "配色调优", Pane: proto.Pane{ID: "pn1", Shell: "zsh", Agent: "claude", Status: proto.Idle, Progress: -1}},
+		},
+	}
+	a.selected = "s1"
+
+	tt := ui.NewTester(a.view, 1100, 700)
+	a.set.DarkTheme = "paper"
+	a.set.LightTheme = "apricot"
+	tt.SetDark(true)
+	tt.Frame()
+
+	addLabel := locales.NewSessionIn("kero")
+	if err := tt.Click(addLabel); err != nil {
+		t.Fatalf("click add button failed: %v", err)
+	}
+	tt.Frame()
+	shot(t, tt, "wheel-theme-paper-dark")
+
+	cx, cy := wheelCenter(a.wheel.anchorX, a.wheel.anchorY, 1100, 700)
+	paperTrack := tt.Image().RGBAAt(int(cx), int(cy+60))
+
+	a.set.DarkTheme = "apricot"
+	a.looks()
+	bumpSig(a.signals().themeRev)
+	tt.Frame()
+	shot(t, tt, "wheel-theme-apricot-dark")
+	apricotTrack := tt.Image().RGBAAt(int(cx), int(cy+60))
+	if apricotTrack == paperTrack {
+		t.Fatalf("open wheel did not repaint on theme switch: paper=%v apricot=%v", paperTrack, apricotTrack)
+	}
+
+	a.set.DarkTheme = "TokyoNight Moon"
+	a.looks()
+	bumpSig(a.signals().themeRev)
+	tt.Frame()
+	shot(t, tt, "wheel-theme-tokyonight-dark")
+
+	tt.SetDark(false)
+	tt.Frame()
+	shot(t, tt, "wheel-theme-apricot-light")
+}

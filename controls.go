@@ -136,7 +136,7 @@ func popup[T comparable](key string, value *T, options []T, label func(T) string
 				item.Style(
 					style.Height(menuItemH), style.Padding(0, 12, 0, 6), style.Gap(5), style.Radius(radSM), style.Align(style.Center),
 					style.TextColor(pal.text),
-					style.Focused(style.Background(pal.accent), style.TextColor(style.Hex("#ffffff"))),
+					style.Focused(style.Background(pal.accent), style.TextColor(pal.onAccent)),
 				).Children(func() {
 					ui.Icon(checkIcon).Style(
 						style.Width(12), style.Height(12), style.NoShrink(true),
@@ -193,7 +193,7 @@ func menuItem(item ui.Element, label string, current bool, pal *palette) {
 	item.Style(
 		style.Height(menuItemH), style.Padding(0, 12, 0, 6), style.Gap(5), style.Radius(radSM), style.Align(style.Center),
 		style.TextColor(pal.text),
-		style.Focused(style.Background(pal.accent), style.TextColor(style.Hex("#ffffff"))),
+		style.Focused(style.Background(pal.accent), style.TextColor(pal.onAccent)),
 	).Children(func() {
 		mark := ui.Icon(checkIcon).Style(style.Width(12), style.Height(12), style.NoShrink(true))
 		if !current {
@@ -208,7 +208,7 @@ func menuRow(item ui.Element, label string, current bool, highlighted func() boo
 		style.Height(menuItemH), style.Padding(0, 12, 0, 6), style.Gap(5), style.Radius(radSM), style.Align(style.Center),
 		style.TextColor(func() style.Color {
 			if highlighted() {
-				return style.Hex("#ffffff")
+				return pal.onAccent
 			}
 			return pal.text
 		}),
