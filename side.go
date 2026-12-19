@@ -65,10 +65,12 @@ type sideState struct {
 	// cf is the Changes tab's for this frame, which the sidebar's tree
 	// and the viewer's diffs share (changesFrameOf).
 	cf *changesFrame
-	// theme is the diffs' colors, made again only as the window's
-	// appearance or the terminals' themes change.
-	theme    *editor.Theme
-	themeKey string
+	// theme is the editors' colors, and diffTheme is DiffView's, made again
+	// only as the window's appearance or the terminals' themes change.
+	theme        *editor.Theme
+	themeKey     string
+	diffTheme    *editor.Theme
+	diffThemeKey string
 }
 
 // sideView is what a session's viewer shows: the diffs of Changes, or a
@@ -1595,18 +1597,49 @@ func (a *App) diffColors(pal *palette) (added, removed, modified style.Color) {
 	return t.Palette[2], t.Palette[1], t.Palette[3]
 }
 
-// codeTheme is the diffs' colors: the card's, with the diff colors.
+// editorBaseTheme returns a ui.Theme matching dark so editor syntax tokens
+// follow the active palette polarity even when a Ghostty theme differs from the
+// OS appearance.
+func editorBaseTheme(c *ui.Context, dark bool) *ui.Theme {
+	base := c.Theme()
+	if base == nil || base.Dark != dark {
+		if dark {
+			return ui.DarkTheme()
+		}
+		return ui.LightTheme()
+	}
+	return base
+}
+
+// codeTheme is the editors' colors over translucent card surfaces.
 func (a *App) codeTheme(pal *palette) *editor.Theme {
 	c := ui.Current()
 	added, removed, modified := a.diffColors(pal)
-	key := fmt.Sprint(pal.dark, added, removed, modified)
+	key := fmt.Sprint(pal.dark, pal.text, added, removed, modified)
 	if a.side.theme == nil || a.side.themeKey != key {
-		t := editor.DefaultTheme(c.Theme())
+		t := editor.DefaultTheme(editorBaseTheme(c, pal.dark))
 		t.Background, t.Text = style.Transparent, pal.text
 		t.Added, t.Deleted, t.Modified = added, removed, modified
 		a.side.theme, a.side.themeKey = t, key
 	}
 	return a.side.theme
+}
+
+// diffTheme is the diffs' colors with an opaque card background. MyGo's
+// editor.Theme.diff treats Background.A == 0 as white (#ffffff) and mixes line
+// tints against it in Oklab, which washes dark-mode diffs into unreadable pale
+// red/green bands; using pal.card preserves proper dark/light tint contrast.
+func (a *App) diffTheme(pal *palette) *editor.Theme {
+	c := ui.Current()
+	added, removed, modified := a.diffColors(pal)
+	key := fmt.Sprint(pal.dark, pal.card, pal.text, added, removed, modified)
+	if a.side.diffTheme == nil || a.side.diffThemeKey != key {
+		t := editor.DefaultTheme(editorBaseTheme(c, pal.dark))
+		t.Background, t.Text = pal.card, pal.text
+		t.Added, t.Deleted, t.Modified = added, removed, modified
+		a.side.diffTheme, a.side.diffThemeKey = t, key
+	}
+	return a.side.diffTheme
 }
 
 // sideMessage says why the view shows nothing.
@@ -1734,7 +1767,7 @@ func (a *App) diffOptions(pal *palette, s *proto.Session, sf *sideFile, width fl
 	d.FitContent = true
 	d.Wrap = a.set.WrapLines
 	d.Font = editor.Font{Family: a.termFamily(), Size: max(a.set.FontSize-1, 10)}
-	d.Theme = a.codeTheme(pal)
+	d.Theme = a.diffTheme(pal)
 	d.Layout = editor.DiffUnified
 	if a.diffSplit(width) {
 		d.Layout = editor.DiffSplit

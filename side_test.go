@@ -671,3 +671,267 @@ func TestChangesOpenFileIsOfThisMachineOnly(t *testing.T) {
 		t.Error("a remote host's changes show a button that opens this machine's file of the same path")
 	}
 }
+
+func TestDiffThemeContrastAndRendering(t *testing.T) {
+	luma := func(c style.Color) float64 {
+		return 0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)
+	}
+
+	t.Run("theme invariants", func(t *testing.T) {
+		a := testApp(t)
+		type checkCase struct {
+			name        string
+			osDark      bool
+			lightTheme  string
+			darkTheme   string
+			wantPalDark bool
+		}
+		cases := []checkCase{
+			{name: "paper-light", osDark: false, lightTheme: "paper", darkTheme: "paper", wantPalDark: false},
+			{name: "paper-dark", osDark: true, lightTheme: "paper", darkTheme: "paper", wantPalDark: true},
+			{name: "plain-light", osDark: false, lightTheme: "plain", darkTheme: "plain", wantPalDark: false},
+			{name: "plain-dark", osDark: true, lightTheme: "plain", darkTheme: "plain", wantPalDark: true},
+			{name: "mist-light", osDark: false, lightTheme: "mist", darkTheme: "mist", wantPalDark: false},
+			{name: "mist-dark", osDark: true, lightTheme: "mist", darkTheme: "mist", wantPalDark: true},
+			{name: "ghostty-dark-on-light-os", osDark: false, lightTheme: "TokyoNight Moon", darkTheme: "paper", wantPalDark: true},
+		}
+		for _, tc := range cases {
+			a.set.LightTheme = tc.lightTheme
+			a.set.DarkTheme = tc.darkTheme
+			a.looks()
+			var gotDiff, gotCode *editor.Theme
+			var gotPal *palette
+			tt := ui.NewTester(func() {
+				c := ui.Current()
+				ui.DynamicOn(func() string {
+					return fmt.Sprintf("%t:%d", c.Theme().Dark, a.signals().themeRev.Get())
+				}, func(_ string) {
+					gotPal = a.palette()
+					gotDiff = a.diffTheme(gotPal)
+					gotCode = a.codeTheme(gotPal)
+				})
+			}, 400, 200)
+			tt.SetDark(tc.osDark)
+			a.syncUI()
+			tt.Frame()
+			tt.Frame()
+
+			if gotPal.dark != tc.wantPalDark {
+				t.Fatalf("%s: pal.dark = %v, want %v", tc.name, gotPal.dark, tc.wantPalDark)
+			}
+			if gotDiff.Background != gotPal.card || gotDiff.Background.A != 255 {
+				t.Errorf("%s: diffTheme.Background = %+v, want opaque pal.card %+v", tc.name, gotDiff.Background, gotPal.card)
+			}
+			if gotDiff.Text != gotPal.text {
+				t.Errorf("%s: diffTheme.Text = %+v, want pal.text %+v", tc.name, gotDiff.Text, gotPal.text)
+			}
+			if gotCode.Background != style.Transparent || gotCode.Background.A != 0 {
+				t.Errorf("%s: codeTheme.Background = %+v, want transparent", tc.name, gotCode.Background)
+			}
+			kwL := luma(gotDiff.Tokens[editor.TokenKeyword].Color)
+			strL := luma(gotDiff.Tokens[editor.TokenString].Color)
+			if tc.wantPalDark {
+				if kwL < 120 || strL < 120 {
+					t.Errorf("%s: expected light syntax tokens for dark palette, got keyword=%.1f string=%.1f", tc.name, kwL, strL)
+				}
+			} else {
+				if kwL > 135 || strL > 135 {
+					t.Errorf("%s: expected dark syntax tokens for light palette, got keyword=%.1f string=%.1f", tc.name, kwL, strL)
+				}
+			}
+		}
+
+		// Switching between two dark themes with different card colors must refresh the cached diffTheme.
+		a.set.LightTheme = "paper"
+		a.set.DarkTheme = "paper"
+		a.looks()
+		var gotDiff *editor.Theme
+		var gotPal *palette
+		tt := ui.NewTester(func() {
+			ui.Effect(func() {
+				_ = a.signals().themeRev.Get()
+				gotPal = a.palette()
+				gotDiff = a.diffTheme(gotPal)
+			})
+		}, 400, 200)
+		tt.SetDark(true)
+		a.syncUI()
+		tt.Frame()
+		tt.Frame()
+		paperCard := gotPal.card
+		if gotDiff.Background != paperCard {
+			t.Fatalf("paper dark diffTheme.Background = %+v, want %+v", gotDiff.Background, paperCard)
+		}
+
+		a.set.DarkTheme = "TokyoNight Moon"
+		a.looks()
+		a.syncUI()
+		tt.Frame()
+		tt.Frame()
+		tokyoCard := gotPal.card
+		if tokyoCard == paperCard {
+			t.Fatal("expected TokyoNight Moon card color to differ from paper dark")
+		}
+		if gotDiff.Background != tokyoCard {
+			t.Errorf("TokyoNight Moon diffTheme.Background = %+v, want updated card %+v", gotDiff.Background, tokyoCard)
+		}
+	})
+
+	renderCases := []struct {
+		name       string
+		dark       bool
+		lightTheme string
+		darkTheme  string
+		shotName   string
+	}{
+		{name: "paper-dark", dark: true, lightTheme: "paper", darkTheme: "paper", shotName: "diff-readability-dark"},
+		{name: "tokyonight-dark", dark: true, lightTheme: "paper", darkTheme: "TokyoNight Moon", shotName: "diff-readability-tokyonight"},
+		{name: "paper-light", dark: false, lightTheme: "paper", darkTheme: "paper", shotName: "diff-readability-light"},
+	}
+
+	oldSrc := strings.Join([]string{
+		"/// The branch a whole group shares, lifted off its rows and onto its header.",
+		"struct SharedGit {",
+		"    status: crate::terminal::git_status::GitStatus,",
+		"}",
+		"",
+		"fn header_layout(avail: f32, name: &str, shared_git: Option<&SharedGit>) -> f32 {",
+		"    let branch_gap = measure_text(&ts, &meta_font, header_size, \" \");",
+		"    let git_want = shared_git.as_ref().map(|shared| {",
+		"        branch_gap",
+		"            + BRANCH_CHROME",
+		"            + measure_text(&ts, &meta_font, header_size, &shared.status.branch)",
+		"    });",
+		"    let name_avail = header_name_avail(avail, git_want);",
+		"    let label = elide_label(&ts, &header_font, header_name_size, &name, name_avail);",
+		"    let name_w = measure_text(&ts, &header_font, header_name_size, &label);",
+		"    name_w",
+		"}",
+	}, "\n") + "\n"
+
+	newSrc := strings.Join([]string{
+		"/// Git status shared by every row in a group, used to suppress redundant",
+		"/// per-row branch lines and drive the group's `Files & Diff` row.",
+		"struct SharedGit {",
+		"    status: crate::terminal::git_status::GitStatus,",
+		"}",
+		"",
+		"fn header_layout(avail: f32, name: &str, shared_git: Option<&SharedGit>) -> f32 {",
+		"    let label = elide_label(&ts, &header_font, header_name_size, &name, avail);",
+		"    let name_w = measure_text(&ts, &header_font, header_name_size, &label);",
+		"    name_w",
+		"}",
+	}, "\n") + "\n"
+
+	for _, rc := range renderCases {
+		t.Run(rc.name, func(t *testing.T) {
+			a := testApp(t)
+			a.prefs.Side = ""
+			a.set.DiffLayout = "split"
+			a.set.LightTheme = rc.lightTheme
+			a.set.DarkTheme = rc.darkTheme
+			a.looks()
+
+			s := &a.st.Sessions[0]
+			g := &proto.GitInfo{Root: "/tmp/demo", Branch: "main", Default: "main", Files: 1, Added: 3, Removed: 8}
+			s.Panes[0].Git, s.Panes[1].Git = g, g
+			ch := &a.side.changes
+			scope := changesScope(&s.Panes[0], git.BaseHead)
+			ch.base, ch.scope, ch.stamp = git.BaseHead, scope, gitStamp(g)
+			f := proto.GitFile{Path: "sidebar/group_header.rs", Status: "modified", Added: 3, Removed: 8}
+			ch.res = &proto.GitChanges{Root: g.Root, Files: []proto.GitFile{f}}
+			ch.fetched = time.Now()
+			ch.files = map[string]*sideFile{}
+			sf := &sideFile{pane: "a", base: git.BaseHead, scope: scope, f: f}
+			a.showText(sf, proto.GitText{Old: oldSrc, New: newSrc, Hash: "h1"})
+			ch.files[scope+"|"+f.Path] = sf
+
+			var card ui.Rect
+			tt := ui.NewTester(func() {
+				a.view()
+				ui.AfterFrame(func() {
+					card = a.elRef("side-card").Bounds()
+				})
+			}, 1280, 720)
+			tt.SetDark(rc.dark)
+			tt.Frame()
+			if err := tt.Click("Files & Diff"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+			tt.Frame()
+
+			shot(t, tt, rc.shotName)
+
+			if card.W <= 0 || card.H <= 0 {
+				t.Fatalf("side-card bounds invalid: %+v", card)
+			}
+			img := tt.Image()
+			scaleX := float32(img.Bounds().Dx()) / 1280
+			scaleY := float32(img.Bounds().Dy()) / 720
+			x0 := int((card.X + 8) * scaleX)
+			x1 := int((card.X + card.W - 8) * scaleX)
+			y0 := int((card.Y + headerH + stickyH + 8) * scaleY)
+			y1 := int((card.Y + card.H - 12) * scaleY)
+			mid := (x0 + x1) / 2
+
+			var total, pale, leftDel, rightAdd int
+			for y := y0; y < y1; y++ {
+				for x := x0; x < x1; x++ {
+					px := img.RGBAAt(x, y)
+					r, gr, b := int(px.R), int(px.G), int(px.B)
+					total++
+					if r > 210 && gr > 200 && b > 200 {
+						pale++
+					}
+					if x < mid {
+						if rc.dark {
+							if r > gr+8 && r < 140 && gr < 100 && b < 100 {
+								leftDel++
+							}
+						} else {
+							if r > 220 && r > gr+5 {
+								leftDel++
+							}
+						}
+					} else {
+						if rc.dark {
+							if gr > r+8 && gr < 140 && r < 100 && b < 100 {
+								rightAdd++
+							}
+						} else {
+							if gr > 220 && gr > r+5 {
+								rightAdd++
+							}
+						}
+					}
+				}
+			}
+			if total == 0 {
+				t.Fatal("sampled 0 pixels inside diff viewer")
+			}
+			if rc.dark {
+				paleRatio := float64(pale) / float64(total)
+				if paleRatio > 0.05 {
+					t.Errorf("%s: pale background wash detected in dark mode: %d/%d (%.2f%%)", rc.name, pale, total, paleRatio*100)
+				}
+				if leftDel == 0 {
+					t.Errorf("%s: no dark reddish deleted-line pixels found in left half", rc.name)
+				}
+				if rightAdd == 0 {
+					t.Errorf("%s: no dark greenish added-line pixels found in right half", rc.name)
+				}
+			} else {
+				if leftDel == 0 {
+					t.Errorf("%s: no soft light-reddish deleted-line pixels found in left half", rc.name)
+				}
+				if rightAdd == 0 {
+					t.Errorf("%s: no soft light-greenish added-line pixels found in right half", rc.name)
+				}
+			}
+			t.Logf("%s: total=%d pale=%d leftDel=%d rightAdd=%d", rc.name, total, pale, leftDel, rightAdd)
+		})
+	}
+}
