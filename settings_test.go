@@ -28,6 +28,7 @@ func TestSettingsPages(t *testing.T) {
 		"general": "Restore sessions after a restart", "appearance": "Translucent window", "terminal": "Line height",
 		"shell": "Scrollback", "notifications": "A session needs me", "keyboard": "Split Right",
 		"agents": "Let commands drive this window", "hosts": "Experimental", "advanced": "Background service",
+		"channels": "QQ Bot",
 	}
 	for _, p := range settingsPages {
 		if p.id == "notifications" {

@@ -116,6 +116,7 @@ type App struct {
 	applied      settings.Settings // set, as last applied and saved
 	setWin       *mygo.Window      // the Settings window, while open
 	ss           settingsState
+	qq           qqSettings
 	selected     string
 	terms        map[string]*termEntry
 	webs         map[string]*webEntry // browser panes' pages, by pane
@@ -224,6 +225,7 @@ func newApp() *App {
 	a.applied = a.set.Clone()
 	a.selected = a.prefs.Selected
 	a.hosts = []*host{{conn: connConnecting}}
+	a.initQQ()
 	return a
 }
 

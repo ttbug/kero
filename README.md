@@ -14,6 +14,8 @@ Run Claude Code, Codex, a dev server or a test watcher each in its own session. 
 
 Download Kero from the [releases page](https://github.com/egoist/kero/releases), then choose **Kero › Install Command Line Tool…** to put `kero` on your `PATH`.
 
+To chat with an existing agent from an official QQ bot, open **Settings › Channels › QQ Bot** and scan a QR code or enter your bot credentials. The CLI remains available as `kero qq --project <name|id>`. See the [QQ bridge setup guide](docs/zh/qq-bot.md) for pairing, persistent bindings and limitations.
+
 ```sh
 kero new -n fix-login -- claude
 ```

@@ -33,6 +33,34 @@ func (d *Daemon) call(c *controlConn, method string, raw json.RawMessage) (any, 
 	case "state":
 		return d.state(), nil
 
+	case "agent.input":
+		var p proto.AgentInputParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.agentIO(p.Target, &p)
+
+	case "agent.read":
+		var p proto.AgentTarget
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.agentIO(p, nil)
+
+	case "agent.turn.begin":
+		var p proto.AgentTarget
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.agentTurn(p, nil)
+
+	case "agent.turn.read":
+		var p proto.AgentTurnParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return d.agentTurn(p.Target, &p)
+
 	case "subscribe", "watch":
 		// A watcher, as kero events, hears what an app does but is no app
 		// (Daemon.watchers). The first state goes out under the lock the

@@ -24,6 +24,7 @@ type searchEntry struct {
 // language the app shows, as their rows are.
 func settingsIndex() []searchEntry {
 	entries := []searchEntry{
+		{"channels", locales.QqTitle(), "qq bot channel qrcode qr appid appsecret pairing 渠道 机器人 扫码 配对"},
 		{"general", locales.SetNewSessionsStartIn(), "new-session-directory folder current project home custom tab"},
 		{"general", locales.SetSessionName(), "session-name title sidebar focused lead folder pane"},
 		{"general", locales.SetSidebarRows(), "sidebar-rows compact detailed status message branch two lines"},

@@ -82,6 +82,7 @@ Usage:
       --once                      exit after the first event (1 if the
                                   target closes or the timeout comes first)
       -t, --timeout <dur>         stop watching after this long
+  kero qq --project <name|id>   connect an official QQ bot (kero qq --help)
   kero status [target] [--json]
   kero diff [target] [--turn | --branch] [path…]
                                 the changes in the pane's git worktree, as
@@ -180,7 +181,7 @@ ambiguous one), 4 kerod unreachable.
 // Commands lists the subcommands, which main sends here.
 var Commands = []string{"ls", "list", "new", "split", "send", "key", "prompt", "read", "capture", "wait", "events", "status", "diff",
 	"history", "resume", "rename", "focus", "close", "kill", "restart", "notify", "report", "projects", "skill", "hook", "daemon", "do", "actions", "config",
-	"browser", "hosts", "clients", "__bridge", "-H", "--host", "help", "--help", "-h", "version", "--version"}
+	"browser", "hosts", "clients", "qq", "__bridge", "-H", "--host", "help", "--help", "-h", "version", "--version"}
 
 // IsCommand reports whether an argument starts a command of the CLI, as
 // main tells them from the app's.
@@ -338,6 +339,8 @@ func run(args []string, host string) error {
 		return hookCmd(args)
 	case "config":
 		return configCmd(args)
+	case "qq":
+		return qqCmd(args)
 	}
 	if cmd == "ls" || cmd == "list" {
 		f, err := parse(args, nil, map[string]string{"json": "json", "j": "json", "all": "all", "a": "all"})

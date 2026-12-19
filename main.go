@@ -126,6 +126,7 @@ func runApp() {
 	// Windows leaves an icon in the notification area after its app until
 	// the pointer passes over it.
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		a.qq.channel.Stop()
 		if a.tray != nil {
 			a.tray.Destroy()
 		}
@@ -143,6 +144,7 @@ func runApp() {
 		a.idleTime = mygo.Power.IdleTime
 		go a.watchReturn()
 		a.connect()
+		a.restoreQQ()
 		a.syncHosts()
 		go a.watchConfig()
 	})

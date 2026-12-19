@@ -52,6 +52,7 @@ var settingsPages = []settingsPage{
 	{"notifications", locales.PageNotifications, glyph("f7-bell"), false},
 	{"keyboard", locales.PageKeyboard, glyph("f7-keyboard"), false},
 	{"agents", locales.PageAgents, glyph("f7-sparkles"), false},
+	{"channels", locales.PageChannels, hostIcon, false},
 	{"hosts", locales.PageHosts, hostIcon, true},
 	{"advanced", locales.PageAdvanced, glyph("f7-slider-horizontal-3"), false},
 }
@@ -412,6 +413,8 @@ func (a *App) settingsView() {
 									a.keyboardPage(pal)
 								case "agents":
 									a.agentsPage(pal)
+								case "channels":
+									a.channelsPage(pal)
 								case "hosts":
 									a.hostsPage(pal)
 								case "advanced":

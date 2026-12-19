@@ -36,6 +36,546 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// QqQRCode says "QQ binding QR code"
+// in the language the app shows.
+func QqQRCode() string {
+	return Catalog.Say("qqQRCode", nil)
+}
+
+// QqQRCode says "QQ binding QR code"
+// in the language of msgs.
+func (msgs Messages) QqQRCode() string {
+	return Catalog.Format(msgs.locale, "qqQRCode", nil)
+}
+
+// QqStatusStopping says "Disconnecting"
+// in the language the app shows.
+func QqStatusStopping() string {
+	return Catalog.Say("qqStatusStopping", nil)
+}
+
+// QqStatusStopping says "Disconnecting"
+// in the language of msgs.
+func (msgs Messages) QqStatusStopping() string {
+	return Catalog.Format(msgs.locale, "qqStatusStopping", nil)
+}
+
+// PageChannels says "Channels"
+// in the language the app shows.
+func PageChannels() string {
+	return Catalog.Say("pageChannels", nil)
+}
+
+// PageChannels says "Channels"
+// in the language of msgs.
+func (msgs Messages) PageChannels() string {
+	return Catalog.Format(msgs.locale, "pageChannels", nil)
+}
+
+// QqTitle says "QQ Bot"
+// in the language the app shows.
+func QqTitle() string {
+	return Catalog.Say("qqTitle", nil)
+}
+
+// QqTitle says "QQ Bot"
+// in the language of msgs.
+func (msgs Messages) QqTitle() string {
+	return Catalog.Format(msgs.locale, "qqTitle", nil)
+}
+
+// QqDescription says "Chat with your coding agents from a private QQ conversation."
+// in the language the app shows.
+func QqDescription() string {
+	return Catalog.Say("qqDescription", nil)
+}
+
+// QqDescription says "Chat with your coding agents from a private QQ conversation."
+// in the language of msgs.
+func (msgs Messages) QqDescription() string {
+	return Catalog.Format(msgs.locale, "qqDescription", nil)
+}
+
+// QqScan says "Scan QR Code"
+// in the language the app shows.
+func QqScan() string {
+	return Catalog.Say("qqScan", nil)
+}
+
+// QqScan says "Scan QR Code"
+// in the language of msgs.
+func (msgs Messages) QqScan() string {
+	return Catalog.Format(msgs.locale, "qqScan", nil)
+}
+
+// QqManual says "Manual Setup"
+// in the language the app shows.
+func QqManual() string {
+	return Catalog.Say("qqManual", nil)
+}
+
+// QqManual says "Manual Setup"
+// in the language of msgs.
+func (msgs Messages) QqManual() string {
+	return Catalog.Format(msgs.locale, "qqManual", nil)
+}
+
+// QqScanHint says "Scan with mobile QQ and confirm bot access. Select a project before enabling."
+// in the language the app shows.
+func QqScanHint() string {
+	return Catalog.Say("qqScanHint", nil)
+}
+
+// QqScanHint says "Scan with mobile QQ and confirm bot access. Select a project before enabling."
+// in the language of msgs.
+func (msgs Messages) QqScanHint() string {
+	return Catalog.Format(msgs.locale, "qqScanHint", nil)
+}
+
+// QqStartScan says "Show QR Code"
+// in the language the app shows.
+func QqStartScan() string {
+	return Catalog.Say("qqStartScan", nil)
+}
+
+// QqStartScan says "Show QR Code"
+// in the language of msgs.
+func (msgs Messages) QqStartScan() string {
+	return Catalog.Format(msgs.locale, "qqStartScan", nil)
+}
+
+// QqWaitingScan says "Waiting for QQ confirmation. Expired codes refresh automatically."
+// in the language the app shows.
+func QqWaitingScan() string {
+	return Catalog.Say("qqWaitingScan", nil)
+}
+
+// QqWaitingScan says "Waiting for QQ confirmation. Expired codes refresh automatically."
+// in the language of msgs.
+func (msgs Messages) QqWaitingScan() string {
+	return Catalog.Format(msgs.locale, "qqWaitingScan", nil)
+}
+
+// QqScanFailed says "QR connection failed. Try again or use manual setup."
+// in the language the app shows.
+func QqScanFailed() string {
+	return Catalog.Say("qqScanFailed", nil)
+}
+
+// QqScanFailed says "QR connection failed. Try again or use manual setup."
+// in the language of msgs.
+func (msgs Messages) QqScanFailed() string {
+	return Catalog.Format(msgs.locale, "qqScanFailed", nil)
+}
+
+// QqAppID says "AppID"
+// in the language the app shows.
+func QqAppID() string {
+	return Catalog.Say("qqAppID", nil)
+}
+
+// QqAppID says "AppID"
+// in the language of msgs.
+func (msgs Messages) QqAppID() string {
+	return Catalog.Format(msgs.locale, "qqAppID", nil)
+}
+
+// QqAppSecret says "AppSecret"
+// in the language the app shows.
+func QqAppSecret() string {
+	return Catalog.Say("qqAppSecret", nil)
+}
+
+// QqAppSecret says "AppSecret"
+// in the language of msgs.
+func (msgs Messages) QqAppSecret() string {
+	return Catalog.Format(msgs.locale, "qqAppSecret", nil)
+}
+
+// QqSecretHint says "Stored in the system credential store. Leave blank to keep the saved secret."
+// in the language the app shows.
+func QqSecretHint() string {
+	return Catalog.Say("qqSecretHint", nil)
+}
+
+// QqSecretHint says "Stored in the system credential store. Leave blank to keep the saved secret."
+// in the language of msgs.
+func (msgs Messages) QqSecretHint() string {
+	return Catalog.Format(msgs.locale, "qqSecretHint", nil)
+}
+
+// QqOwner says "Authorized QQ user_openid"
+// in the language the app shows.
+func QqOwner() string {
+	return Catalog.Say("qqOwner", nil)
+}
+
+// QqOwner says "Authorized QQ user_openid"
+// in the language of msgs.
+func (msgs Messages) QqOwner() string {
+	return Catalog.Format(msgs.locale, "qqOwner", nil)
+}
+
+// QqOwnerHint says "Optional OpenID, not a QQ number. Leave blank to pair using a local code."
+// in the language the app shows.
+func QqOwnerHint() string {
+	return Catalog.Say("qqOwnerHint", nil)
+}
+
+// QqOwnerHint says "Optional OpenID, not a QQ number. Leave blank to pair using a local code."
+// in the language of msgs.
+func (msgs Messages) QqOwnerHint() string {
+	return Catalog.Format(msgs.locale, "qqOwnerHint", nil)
+}
+
+// QqProject says "Allowed Projects"
+// in the language the app shows.
+func QqProject() string {
+	return Catalog.Say("qqProject", nil)
+}
+
+// QqProject says "Allowed Projects"
+// in the language of msgs.
+func (msgs Messages) QqProject() string {
+	return Catalog.Format(msgs.locale, "qqProject", nil)
+}
+
+// QqCurrentProject says "Current Project"
+// in the language the app shows.
+func QqCurrentProject() string {
+	return Catalog.Say("qqCurrentProject", nil)
+}
+
+// QqCurrentProject says "Current Project"
+// in the language of msgs.
+func (msgs Messages) QqCurrentProject() string {
+	return Catalog.Format(msgs.locale, "qqCurrentProject", nil)
+}
+
+// QqChooseProject says "Choose a local project"
+// in the language the app shows.
+func QqChooseProject() string {
+	return Catalog.Say("qqChooseProject", nil)
+}
+
+// QqChooseProject says "Choose a local project"
+// in the language of msgs.
+func (msgs Messages) QqChooseProject() string {
+	return Catalog.Format(msgs.locale, "qqChooseProject", nil)
+}
+
+// QqSave says "Test and Save"
+// in the language the app shows.
+func QqSave() string {
+	return Catalog.Say("qqSave", nil)
+}
+
+// QqSave says "Test and Save"
+// in the language of msgs.
+func (msgs Messages) QqSave() string {
+	return Catalog.Format(msgs.locale, "qqSave", nil)
+}
+
+// QqSaved says "Credentials verified and saved securely. Enable the channel to connect."
+// in the language the app shows.
+func QqSaved() string {
+	return Catalog.Say("qqSaved", nil)
+}
+
+// QqSaved says "Credentials verified and saved securely. Enable the channel to connect."
+// in the language of msgs.
+func (msgs Messages) QqSaved() string {
+	return Catalog.Format(msgs.locale, "qqSaved", nil)
+}
+
+// QqSaveFailed says "Could not verify or save credentials. Check the bot settings and system credential store."
+// in the language the app shows.
+func QqSaveFailed() string {
+	return Catalog.Say("qqSaveFailed", nil)
+}
+
+// QqSaveFailed says "Could not verify or save credentials. Check the bot settings and system credential store."
+// in the language of msgs.
+func (msgs Messages) QqSaveFailed() string {
+	return Catalog.Format(msgs.locale, "qqSaveFailed", nil)
+}
+
+// QqInvalid says "Enter AppID and AppSecret, or scan a QR code first."
+// in the language the app shows.
+func QqInvalid() string {
+	return Catalog.Say("qqInvalid", nil)
+}
+
+// QqInvalid says "Enter AppID and AppSecret, or scan a QR code first."
+// in the language of msgs.
+func (msgs Messages) QqInvalid() string {
+	return Catalog.Format(msgs.locale, "qqInvalid", nil)
+}
+
+// QqLoadFailed says "Could not read the saved channel configuration or credentials."
+// in the language the app shows.
+func QqLoadFailed() string {
+	return Catalog.Say("qqLoadFailed", nil)
+}
+
+// QqLoadFailed says "Could not read the saved channel configuration or credentials."
+// in the language of msgs.
+func (msgs Messages) QqLoadFailed() string {
+	return Catalog.Format(msgs.locale, "qqLoadFailed", nil)
+}
+
+// QqEnable says "Enable Channel"
+// in the language the app shows.
+func QqEnable() string {
+	return Catalog.Say("qqEnable", nil)
+}
+
+// QqEnable says "Enable Channel"
+// in the language of msgs.
+func (msgs Messages) QqEnable() string {
+	return Catalog.Format(msgs.locale, "qqEnable", nil)
+}
+
+// QqDisable says "Disable Channel"
+// in the language the app shows.
+func QqDisable() string {
+	return Catalog.Say("qqDisable", nil)
+}
+
+// QqDisable says "Disable Channel"
+// in the language of msgs.
+func (msgs Messages) QqDisable() string {
+	return Catalog.Format(msgs.locale, "qqDisable", nil)
+}
+
+// QqPairAgain says "Pair Again"
+// in the language the app shows.
+func QqPairAgain() string {
+	return Catalog.Say("qqPairAgain", nil)
+}
+
+// QqPairAgain says "Pair Again"
+// in the language of msgs.
+func (msgs Messages) QqPairAgain() string {
+	return Catalog.Format(msgs.locale, "qqPairAgain", nil)
+}
+
+// QqPairTitle says "Authorize Your QQ Account"
+// in the language the app shows.
+func QqPairTitle() string {
+	return Catalog.Say("qqPairTitle", nil)
+}
+
+// QqPairTitle says "Authorize Your QQ Account"
+// in the language of msgs.
+func (msgs Messages) QqPairTitle() string {
+	return Catalog.Format(msgs.locale, "qqPairTitle", nil)
+}
+
+// QqPairHint says "Send the following command in a private chat with the bot within 10 minutes. Keep the code private."
+// in the language the app shows.
+func QqPairHint() string {
+	return Catalog.Say("qqPairHint", nil)
+}
+
+// QqPairHint says "Send the following command in a private chat with the bot within 10 minutes. Keep the code private."
+// in the language of msgs.
+func (msgs Messages) QqPairHint() string {
+	return Catalog.Format(msgs.locale, "qqPairHint", nil)
+}
+
+// QqScopeHint says "Select local projects. Use /projects and /project in QQ to list and switch; desktop focus is unchanged. Disable the c…"
+// in the language the app shows.
+func QqScopeHint() string {
+	return Catalog.Say("qqScopeHint", nil)
+}
+
+// QqScopeHint says "Select local projects. Use /projects and /project in QQ to list and switch; desktop focus is unchanged. Disable the c…"
+// in the language of msgs.
+func (msgs Messages) QqScopeHint() string {
+	return Catalog.Format(msgs.locale, "qqScopeHint", nil)
+}
+
+// QqBinding says "Session Binding"
+// in the language the app shows.
+func QqBinding() string {
+	return Catalog.Say("qqBinding", nil)
+}
+
+// QqBinding says "Session Binding"
+// in the language of msgs.
+func (msgs Messages) QqBinding() string {
+	return Catalog.Format(msgs.locale, "qqBinding", nil)
+}
+
+// QqChooseSession says "Choose an Agent pane"
+// in the language the app shows.
+func QqChooseSession() string {
+	return Catalog.Say("qqChooseSession", nil)
+}
+
+// QqChooseSession says "Choose an Agent pane"
+// in the language of msgs.
+func (msgs Messages) QqChooseSession() string {
+	return Catalog.Format(msgs.locale, "qqChooseSession", nil)
+}
+
+// QqBind says "Bind Session"
+// in the language the app shows.
+func QqBind() string {
+	return Catalog.Say("qqBind", nil)
+}
+
+// QqBind says "Bind Session"
+// in the language of msgs.
+func (msgs Messages) QqBind() string {
+	return Catalog.Format(msgs.locale, "qqBind", nil)
+}
+
+// QqUnbind says "Unbind"
+// in the language the app shows.
+func QqUnbind() string {
+	return Catalog.Say("qqUnbind", nil)
+}
+
+// QqUnbind says "Unbind"
+// in the language of msgs.
+func (msgs Messages) QqUnbind() string {
+	return Catalog.Format(msgs.locale, "qqUnbind", nil)
+}
+
+// QqNoBinding says "No session bound"
+// in the language the app shows.
+func QqNoBinding() string {
+	return Catalog.Say("qqNoBinding", nil)
+}
+
+// QqNoBinding says "No session bound"
+// in the language of msgs.
+func (msgs Messages) QqNoBinding() string {
+	return Catalog.Format(msgs.locale, "qqNoBinding", nil)
+}
+
+// QqStatusStopped says "Disabled"
+// in the language the app shows.
+func QqStatusStopped() string {
+	return Catalog.Say("qqStatusStopped", nil)
+}
+
+// QqStatusStopped says "Disabled"
+// in the language of msgs.
+func (msgs Messages) QqStatusStopped() string {
+	return Catalog.Format(msgs.locale, "qqStatusStopped", nil)
+}
+
+// QqStatusConnecting says "Connecting"
+// in the language the app shows.
+func QqStatusConnecting() string {
+	return Catalog.Say("qqStatusConnecting", nil)
+}
+
+// QqStatusConnecting says "Connecting"
+// in the language of msgs.
+func (msgs Messages) QqStatusConnecting() string {
+	return Catalog.Format(msgs.locale, "qqStatusConnecting", nil)
+}
+
+// QqStatusOnline says "Online"
+// in the language the app shows.
+func QqStatusOnline() string {
+	return Catalog.Say("qqStatusOnline", nil)
+}
+
+// QqStatusOnline says "Online"
+// in the language of msgs.
+func (msgs Messages) QqStatusOnline() string {
+	return Catalog.Format(msgs.locale, "qqStatusOnline", nil)
+}
+
+// QqStatusReconnecting says "Reconnecting"
+// in the language the app shows.
+func QqStatusReconnecting() string {
+	return Catalog.Say("qqStatusReconnecting", nil)
+}
+
+// QqStatusReconnecting says "Reconnecting"
+// in the language of msgs.
+func (msgs Messages) QqStatusReconnecting() string {
+	return Catalog.Format(msgs.locale, "qqStatusReconnecting", nil)
+}
+
+// QqStatusFailed says "Connection Failed"
+// in the language the app shows.
+func QqStatusFailed() string {
+	return Catalog.Say("qqStatusFailed", nil)
+}
+
+// QqStatusFailed says "Connection Failed"
+// in the language of msgs.
+func (msgs Messages) QqStatusFailed() string {
+	return Catalog.Format(msgs.locale, "qqStatusFailed", nil)
+}
+
+// QqOperationFailed says "Operation failed. Check the channel status and system credential store."
+// in the language the app shows.
+func QqOperationFailed() string {
+	return Catalog.Say("qqOperationFailed", nil)
+}
+
+// QqOperationFailed says "Operation failed. Check the channel status and system credential store."
+// in the language of msgs.
+func (msgs Messages) QqOperationFailed() string {
+	return Catalog.Format(msgs.locale, "qqOperationFailed", nil)
+}
+
+// QqSelectProjectFirst says "Save bot credentials and select a local project first."
+// in the language the app shows.
+func QqSelectProjectFirst() string {
+	return Catalog.Say("qqSelectProjectFirst", nil)
+}
+
+// QqSelectProjectFirst says "Save bot credentials and select a local project first."
+// in the language of msgs.
+func (msgs Messages) QqSelectProjectFirst() string {
+	return Catalog.Format(msgs.locale, "qqSelectProjectFirst", nil)
+}
+
+// QqRemember says "Remember Paired User"
+// in the language the app shows.
+func QqRemember() string {
+	return Catalog.Say("qqRemember", nil)
+}
+
+// QqRemember says "Remember Paired User"
+// in the language of msgs.
+func (msgs Messages) QqRemember() string {
+	return Catalog.Format(msgs.locale, "qqRemember", nil)
+}
+
+// QqRemembered says "The paired user is remembered for future connections."
+// in the language the app shows.
+func QqRemembered() string {
+	return Catalog.Say("qqRemembered", nil)
+}
+
+// QqRemembered says "The paired user is remembered for future connections."
+// in the language of msgs.
+func (msgs Messages) QqRemembered() string {
+	return Catalog.Format(msgs.locale, "qqRemembered", nil)
+}
+
+// QqAutoConnect says "An enabled channel reconnects when the app starts. Closing Settings keeps it running."
+// in the language the app shows.
+func QqAutoConnect() string {
+	return Catalog.Say("qqAutoConnect", nil)
+}
+
+// QqAutoConnect says "An enabled channel reconnects when the app starts. Closing Settings keeps it running."
+// in the language of msgs.
+func (msgs Messages) QqAutoConnect() string {
+	return Catalog.Format(msgs.locale, "qqAutoConnect", nil)
+}
+
 // EndedUngrouped says "Ungrouped"
 // in the language the app shows.
 func EndedUngrouped() string {
