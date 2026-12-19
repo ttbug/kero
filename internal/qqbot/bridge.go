@@ -33,7 +33,10 @@ type Control struct {
 	Ref    string
 	Unbind bool
 }
-type BridgeState struct{ Owner, Project, BoundPane, BoundLabel, Problem string }
+type BridgeState struct {
+	Owner, Project, BoundPane, BoundLabel, Problem, DeliveryProblem string
+	PairExpired                                                     bool
+}
 
 type binding struct {
 	Target proto.AgentTarget
@@ -41,29 +44,31 @@ type binding struct {
 }
 
 type turn struct {
-	Binding  binding // Immutable: switching the binding cannot redirect a reply.
-	Message  Incoming
-	Started  time.Time
-	Activity int64
-	SawWork  bool
-	Stable   time.Time
-	Status   proto.Status
-	Cursor   proto.AgentTurnCursor
-	Prompt   string
+	Binding   binding // Immutable: switching the binding cannot redirect a reply.
+	Message   Incoming
+	Started   time.Time
+	Activity  int64
+	SawWork   bool
+	Stable    time.Time
+	IdleSince time.Time
+	Status    proto.Status
+	Cursor    proto.AgentTurnCursor
+	Prompt    string
 }
 
 // Bridge is owned by a single event loop. No message handler spawns a task
 // that might race a later /bind or bypass the busy guard.
 type Bridge struct {
-	rpc         RPC
-	out         Messenger
-	cfg         Config
-	bound       *binding
-	pending     map[string]*turn
-	seen        map[string]time.Time
-	pairedUntil time.Time
-	now         func() time.Time
-	problem     string
+	rpc             RPC
+	out             Messenger
+	cfg             Config
+	bound           *binding
+	pending         map[string]*turn
+	seen            map[string]time.Time
+	pairedUntil     time.Time
+	now             func() time.Time
+	problem         string
+	deliveryProblem string
 }
 
 func PairCode() string { return rand.Text() }
@@ -96,10 +101,26 @@ func (b *Bridge) Run(ctx context.Context, messages <-chan Incoming) error {
 	}
 }
 
-func (b *Bridge) reply(ctx context.Context, msg Incoming, seq int, text string) {
-	if err := b.out.Reply(ctx, msg.Author.User, msg.ID, seq, cleanText(text)); err != nil && b.cfg.Log != nil {
-		b.cfg.Log("QQ 回复发送失败；任务不会重发，可使用 /read 查看结果。")
+func (b *Bridge) reply(ctx context.Context, msg Incoming, seq int, text string) bool {
+	if err := b.out.Reply(ctx, msg.Author.User, msg.ID, seq, cleanText(text)); err != nil {
+		b.deliveryProblem = "QQ 回复发送失败；任务不会重发，可使用 /read 查看结果。"
+		if b.cfg.Log != nil {
+			b.cfg.Log(b.deliveryProblem)
+		}
+		return false
 	}
+	return true
+}
+
+func (b *Bridge) replyTurnResult(ctx context.Context, msg Incoming, label, answer string) bool {
+	parts := splitTurnReply(label, answer, 3)
+	for i, part := range parts {
+		if !b.reply(ctx, msg, 2+i, part) {
+			return false
+		}
+	}
+	b.deliveryProblem = ""
+	return true
 }
 
 func (b *Bridge) Handle(ctx context.Context, msg Incoming) {
@@ -116,13 +137,16 @@ func (b *Bridge) Handle(ctx context.Context, msg Incoming) {
 	if err != nil || now.Sub(stamp) > 5*time.Minute || stamp.Sub(now) > time.Minute {
 		return
 	}
-	text := strings.TrimSpace(msg.Content)
+	raw := strings.ReplaceAll(strings.ReplaceAll(msg.Content, "\r\n", "\n"), "\r", "\n")
+	text := strings.TrimSpace(raw)
 	if b.cfg.Owner == "" {
 		if now.After(b.pairedUntil) || text != "/pair "+b.cfg.PairCode || msg.Type != 0 || len(msg.Attachments) != 0 {
 			return
 		}
-		b.cfg.Owner, b.cfg.PairCode = msg.Author.User, ""
-		b.reply(ctx, msg, 1, "已配对。使用 /sessions 查看会话，再用 /bind <会话或窗格ID> 绑定。")
+		b.cfg.Owner, b.cfg.PairCode, b.problem = msg.Author.User, "", ""
+		if b.reply(ctx, msg, 1, "已配对。使用 /sessions 查看会话，再用 /bind <会话或窗格ID> 绑定。") {
+			b.deliveryProblem = ""
+		}
 		return
 	}
 	if msg.Author.User != b.cfg.Owner {
@@ -160,7 +184,10 @@ func (b *Bridge) Handle(ctx context.Context, msg Incoming) {
 	}
 	if text == "/unbind" {
 		b.bound = nil
-		b.reply(ctx, msg, 1, "已解除绑定。已发送的任务继续执行，结果仍标注原会话。")
+		b.problem = ""
+		if b.reply(ctx, msg, 1, "已解除绑定。已发送的任务继续执行，结果仍标注原会话。") {
+			b.deliveryProblem = ""
+		}
 		return
 	}
 	var st proto.State
@@ -251,7 +278,10 @@ func (b *Bridge) Handle(ctx context.Context, msg Incoming) {
 			return
 		}
 		b.bound = &next
-		b.reply(ctx, msg, 1, "已绑定「"+next.Label+"」。后续普通消息直接发送到该会话，直到重新绑定或解除绑定。")
+		b.problem = ""
+		if b.reply(ctx, msg, 1, "已绑定「"+next.Label+"」。后续普通消息直接发送到该会话，直到重新绑定或解除绑定。") {
+			b.deliveryProblem = ""
+		}
 		return
 	}
 	if b.bound == nil {
@@ -273,7 +303,16 @@ func (b *Bridge) Handle(ctx context.Context, msg Incoming) {
 		if err := b.rpc.Call("agent.input", proto.AgentInputParams{Target: current.Target, Interrupt: true}, nil); err != nil {
 			b.reply(ctx, msg, 1, "中断未送达，请检查会话是否仍有效。")
 		} else {
-			b.reply(ctx, msg, 1, "已向「"+current.Label+"」发送 Ctrl+C。")
+			if t := b.pending[p.ID]; t != nil {
+				if p.Status == proto.Idle {
+					delete(b.pending, p.ID)
+				} else {
+					t.SawWork = true
+				}
+			}
+			if b.reply(ctx, msg, 1, "已向「"+current.Label+"」发送 Ctrl+C。") {
+				b.deliveryProblem = ""
+			}
 		}
 		return
 	}
@@ -305,11 +344,18 @@ func (b *Bridge) Handle(ctx context.Context, msg Incoming) {
 		return
 	}
 	b.pending[p.ID] = &turn{Binding: current, Message: msg, Started: now, Activity: p.Activity, Status: p.Status, Cursor: cursor, Prompt: text}
-	b.reply(ctx, msg, 1, "已发送至「"+current.Label+"」，等待结果。")
+	if b.reply(ctx, msg, 1, "已发送至「"+current.Label+"」，等待结果。") {
+		b.deliveryProblem = ""
+	}
 }
 
 func (b *Bridge) Poll(ctx context.Context) {
 	defer b.notify("")
+	now := b.now()
+	if b.cfg.Owner == "" && b.cfg.PairCode != "" && now.After(b.pairedUntil) {
+		b.cfg.PairCode = ""
+		b.problem = "配对码已过期，请重新配对。"
+	}
 	if len(b.pending) == 0 && b.bound == nil {
 		return
 	}
@@ -320,7 +366,6 @@ func (b *Bridge) Poll(ctx context.Context) {
 	if b.bound != nil && !bindingExists(st, *b.bound) {
 		b.bound = nil
 	}
-	now := b.now()
 	for id, t := range b.pending {
 		if now.Sub(t.Started) > 55*time.Minute {
 			delete(b.pending, id)
@@ -339,35 +384,44 @@ func (b *Bridge) Poll(ctx context.Context) {
 		if p.Status == proto.Working || p.Status == proto.Waiting {
 			t.SawWork = true
 			t.Stable = time.Time{}
+			t.IdleSince = time.Time{}
 			continue
 		}
 		if !t.SawWork && p.Activity <= t.Activity {
 			continue
 		}
+		if t.IdleSince.IsZero() {
+			t.IdleSince = now
+		}
 		if t.Activity != p.Activity || t.Status != p.Status || t.Stable.IsZero() {
 			t.Activity, t.Status, t.Stable = p.Activity, p.Status, now
-			continue
 		}
-		if now.Sub(t.Stable) < 2*time.Second {
+		idleStable := now.Sub(t.Stable) >= 2*time.Second
+		idleFallback := now.Sub(t.IdleSince) >= 4*time.Second
+		if !idleStable && !idleFallback {
 			continue
 		}
 		var result proto.AgentTurnResult
 		err := b.rpc.Call("agent.turn.read", proto.AgentTurnParams{Target: t.Binding.Target, Cursor: t.Cursor, Prompt: t.Prompt}, &result)
-		if err == nil && !result.Ready && now.Sub(t.Stable) < 10*time.Second {
+		waitDone := (idleStable && now.Sub(t.Stable) >= 10*time.Second) || now.Sub(t.IdleSince) >= 15*time.Second
+		if err == nil && !result.Ready && !waitDone {
 			continue // The transcript writer may lag behind the terminal.
 		}
 		delete(b.pending, id)
 		if err != nil || !result.Ready || strings.TrimSpace(result.Text) == "" {
+			var reason string
+			if err != nil {
+				reason = "「" + t.Binding.Label + "」自动读取本轮回答失败：" + err.Error()
+			} else {
+				reason = "「" + t.Binding.Label + "」自动读取本轮回答失败：等待超时后仍未检测到最终回答。"
+			}
+			b.deliveryProblem = reason
 			if b.cfg.Log != nil {
-				if err != nil {
-					b.cfg.Log("「" + t.Binding.Label + "」自动读取本轮回答失败：" + err.Error())
-				} else {
-					b.cfg.Log("「" + t.Binding.Label + "」自动读取本轮回答失败：等待超时后仍未检测到最终回答。")
-				}
+				b.cfg.Log(reason)
 			}
 			b.reply(ctx, t.Message, 2, "「"+t.Binding.Label+"」无法可靠读取本轮最终回答。请在本机查看，或用 /read 查看终端快照；未回传历史内容。")
 		} else {
-			b.reply(ctx, t.Message, 2, "「"+t.Binding.Label+"」\n"+result.Text)
+			b.replyTurnResult(ctx, t.Message, t.Binding.Label, result.Text)
 		}
 	}
 }
@@ -379,7 +433,13 @@ func (b *Bridge) notify(problem string) {
 	if problem != "" {
 		b.problem = problem
 	}
-	st := BridgeState{Owner: b.cfg.Owner, Project: b.cfg.Project, Problem: b.problem}
+	st := BridgeState{
+		Owner:           b.cfg.Owner,
+		Project:         b.cfg.Project,
+		Problem:         b.problem,
+		DeliveryProblem: b.deliveryProblem,
+		PairExpired:     b.cfg.Owner == "" && b.cfg.PairCode == "",
+	}
 	if b.bound != nil {
 		st.BoundPane, st.BoundLabel = b.bound.Target.Pane, b.bound.Label
 	}
@@ -488,6 +548,9 @@ func resolveBinding(st proto.State, project, ref string) (binding, error) {
 			}
 		}
 		if len(candidates) == 0 {
+			if s.ID == ref && len(s.Panes) > 0 {
+				return binding{}, errors.New("目标缺少运行中的 Agent 或可靠对话 ID。请先在本机启动 Agent，并检查 Kero hooks。")
+			}
 			continue
 		}
 		if len(candidates) != 1 {
@@ -520,14 +583,83 @@ func bindingExists(st proto.State, bound binding) bool {
 	return p.ID != "" && p.Status != proto.Exited && p.Agent == bound.Target.AgentSession.Agent && p.WorkDir() == bound.Target.Dir && p.AgentSession != nil && *p.AgentSession == bound.Target.AgentSession
 }
 
-func cleanText(text string) string {
-	text = strings.Map(func(r rune) rune {
+func stripControls(text string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return -1
 		}
 		return r
-	}, text)
-	runes := []rune(strings.TrimSpace(text))
+	}, text))
+}
+
+func splitTurnReply(label, answer string, maxParts int) []string {
+	const limit = 1800
+	if maxParts < 1 {
+		maxParts = 1
+	}
+	header := "「" + stripControls(label) + "」\n"
+	cleaned := stripControls(answer)
+	if cleaned == "" {
+		return []string{header + "暂无输出。"}
+	}
+	full := []rune(header + cleaned)
+	if len(full) <= limit {
+		return []string{string(full)}
+	}
+	const notice = "\n［内容过长，已省略中间部分；可在本机查看全文］\n"
+	body := []rune(cleaned)
+	var parts []string
+	offset := 0
+	for i := 0; i < maxParts; i++ {
+		h := header
+		if i > 0 {
+			h = fmt.Sprintf("「%s」（续 %d/%d）\n", stripControls(label), i+1, maxParts)
+		}
+		budget := max(1, limit-len([]rune(h)))
+		remaining := len(body) - offset
+		if remaining <= budget {
+			parts = append(parts, h+string(body[offset:]))
+			break
+		}
+		if i == maxParts-1 {
+			noticeRunes := []rune(notice)
+			tailBudget := max(1, budget-len(noticeRunes))
+			if remaining > tailBudget {
+				parts = append(parts, h+notice+string(body[len(body)-tailBudget:]))
+			} else {
+				parts = append(parts, h+string(body[offset:]))
+			}
+			break
+		}
+		cut := offset + budget
+		searchStart := max(offset+1, cut-300)
+		for j := cut - 1; j >= searchStart; j-- {
+			if body[j] == '\n' {
+				cut = j + 1
+				break
+			}
+		}
+		parts = append(parts, h+strings.TrimRight(string(body[offset:cut]), "\n"))
+		offset = cut
+		for offset < len(body) && body[offset] == '\n' {
+			offset++
+		}
+		if offset >= len(body) {
+			break
+		}
+	}
+	if len(parts) > 1 && len(parts) < maxParts {
+		for i := 1; i < len(parts); i++ {
+			oldHead := fmt.Sprintf("「%s」（续 %d/%d）\n", stripControls(label), i+1, maxParts)
+			newHead := fmt.Sprintf("「%s」（续 %d/%d）\n", stripControls(label), i+1, len(parts))
+			parts[i] = newHead + strings.TrimPrefix(parts[i], oldHead)
+		}
+	}
+	return parts
+}
+
+func cleanText(text string) string {
+	runes := []rune(stripControls(text))
 	if len(runes) > 1800 {
 		// Keep the source label and newest output, within one passive reply.
 		n := slices.Index(runes, '\n')

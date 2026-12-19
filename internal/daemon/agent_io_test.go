@@ -365,3 +365,87 @@ func TestAgentTurnFreshAntigravityTranscript(t *testing.T) {
 		t.Fatalf("unexpected fresh antigravity reply: %+v", got)
 	}
 }
+
+func TestAgentTurnAntigravityPrefersFullTranscript(t *testing.T) {
+	shell, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh unavailable")
+	}
+	dir := t.TempDir()
+	agyBin := filepath.Join(dir, "agy")
+	if err := os.WriteFile(agyBin, []byte("#!/bin/sh\nwhile IFS= read -r line; do :; done\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", dir)
+	p := testPane(t)
+	d := p.d
+	d.panes = map[string]*pane{p.info.ID: p}
+	d.sessions = []*session{{id: "s", project: "repo", panes: []*pane{p}}}
+	proc, err := startPTY(ptyOptions{Path: shell, Args: []string{"sh", "-c", `set -m; "$1"`, "sh", agyBin}, Dir: dir, Env: []string{"TERM=xterm-256color"}, Cols: 96, Rows: 28})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { proc.Kill() })
+	const sessionID = "c6bf6f87-c329-49f9-9a8e-d9e4ggf69d85"
+	p.mu.Lock()
+	p.proc = proc
+	p.shellPID = proc.PID()
+	p.info.Agent = "antigravity"
+	p.info.Dir = dir
+	p.info.AgentSession = &proto.AgentSession{Agent: "antigravity", ID: sessionID}
+	p.mu.Unlock()
+	go p.pump(proc)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		p.mu.Lock()
+		_, _, agent, _, _ := p.foregroundProgramLocked()
+		p.mu.Unlock()
+		if agent == "antigravity" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("test agy did not enter foreground")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	logDir := filepath.Join(dir, ".gemini", "antigravity-cli", "brain", sessionID, ".system_generated", "logs")
+	if err := os.MkdirAll(logDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	// Compact transcript is truncated; full transcript holds the intact prompt and answer.
+	compact := `{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nhello...\n</USER_REQUEST>","truncated_fields":["content"]}` + "\n" +
+		`{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"truncated...","truncated_fields":["content"]}` + "\n"
+	if err := os.WriteFile(filepath.Join(logDir, "transcript.jsonl"), []byte(compact), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(logDir, "transcript_full.jsonl"), []byte("{\"step_index\":0,\"source\":\"SYSTEM_SDK\",\"type\":\"SYSTEM_MESSAGE\",\"status\":\"DONE\",\"content\":\"init\"}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	target := proto.AgentTarget{Project: "repo", Session: "s", Pane: p.info.ID, Dir: dir, AgentSession: proto.AgentSession{Agent: "antigravity", ID: sessionID}}
+	cli := &controlConn{done: make(chan struct{})}
+	raw, _ := json.Marshal(target)
+	res, err := d.call(cli, "agent.turn.begin", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor := res.(proto.AgentTurnCursor)
+	f, err := os.OpenFile(filepath.Join(logDir, "transcript_full.jsonl"), os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(`{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nhello full prompt\n</USER_REQUEST>"}` + "\n" +
+		`{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"full intact answer"}` + "\n")
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = json.Marshal(proto.AgentTurnParams{Target: target, Cursor: cursor, Prompt: "hello full prompt"})
+	res, err = d.call(cli, "agent.turn.read", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.(proto.AgentTurnResult)
+	if !got.Ready || got.Text != "full intact answer" {
+		t.Fatalf("expected full transcript reply, got %+v", got)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo"
 
@@ -29,6 +30,7 @@ type qqSettings struct {
 	channel   *qqbot.Channel
 	store     qqSecrets
 	loadError bool
+	restoring atomic.Bool
 	test      func(context.Context, qqbot.Credentials) error
 	scan      func(context.Context, func([]byte)) (qqbot.Credentials, error)
 }
@@ -102,7 +104,14 @@ func (a *App) restoreQQ() {
 	if !meta.Enabled {
 		return
 	}
+	if st := a.qq.channel.Snapshot().Connection; st != "stopped" && st != "failed" {
+		return
+	}
+	if !a.qq.restoring.CompareAndSwap(false, true) {
+		return
+	}
 	go func() {
+		defer a.qq.restoring.Store(false)
 		creds, err := a.qq.credentials(meta)
 		if err != nil {
 			a.qq.channel.Fail("无法读取系统凭据库中的 QQ 凭据，请在渠道设置重新配置。")

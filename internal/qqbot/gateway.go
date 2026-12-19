@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync/atomic"
 	"time"
 
@@ -39,6 +40,13 @@ type gateway struct {
 	session string
 	seq     atomic.Int64
 	log     func(string)
+	status  func(string)
+}
+
+func (g *gateway) setStatus(s string) {
+	if g.status != nil {
+		g.status(s)
+	}
 }
 
 func (a *API) Listen(ctx context.Context, messages chan<- Incoming, log func(string)) error {
@@ -46,24 +54,8 @@ func (a *API) Listen(ctx context.Context, messages chan<- Incoming, log func(str
 }
 
 func (a *API) ListenStatus(ctx context.Context, messages chan<- Incoming, log func(string), status func(string)) error {
-	if status != nil {
-		status("connecting")
-	}
-	previousLog := log
-	log = func(message string) {
-		if previousLog != nil {
-			previousLog(message)
-		}
-		if status != nil {
-			switch message {
-			case "QQ 已连接，可以在单聊中使用。", "QQ 连接已恢复。":
-				status("online")
-			case "QQ 连接已断开，正在重连。":
-				status("reconnecting")
-			}
-		}
-	}
-	g := &gateway{api: a, log: log}
+	g := &gateway{api: a, log: log, status: status}
+	g.setStatus("connecting")
 	g.seq.Store(-1)
 	delay := time.Second
 	for ctx.Err() == nil {
@@ -74,7 +66,7 @@ func (a *API) ListenStatus(ctx context.Context, messages chan<- Incoming, log fu
 		}
 		var failure *apiError
 		if errors.As(err, &failure) {
-			if failure.status == 403 || failure.code == 100007 || failure.code == 100016 || failure.code == 10004 {
+			if failure.status == http.StatusUnauthorized || failure.status == http.StatusForbidden || failure.code == 100007 || failure.code == 100016 || failure.code == 10004 {
 				return failure
 			}
 			if log != nil {
@@ -97,6 +89,7 @@ func (a *API) ListenStatus(ctx context.Context, messages chan<- Incoming, log fu
 		if time.Since(started) > time.Minute {
 			delay = time.Second
 		}
+		g.setStatus("reconnecting")
 		if log != nil {
 			log("QQ 连接已断开，正在重连。")
 		}
@@ -149,9 +142,11 @@ func (g *gateway) connect(ctx context.Context, messages chan<- Incoming) error {
 	}
 	op := 2
 	auth := map[string]any{"token": "QQBot " + token, "intents": 1 << 25, "shard": []int{0, 1}}
-	if g.session != "" {
+	if g.session != "" && g.seq.Load() >= 0 {
 		op = 6
 		auth = map[string]any{"token": "QQBot " + token, "session_id": g.session, "seq": g.seq.Load()}
+	} else {
+		g.session = ""
 	}
 	if err := writePayload(ctx, c, op, auth); err != nil {
 		return err
@@ -187,6 +182,9 @@ func (g *gateway) connect(ctx context.Context, messages chan<- Incoming) error {
 		}
 		switch p.Op {
 		case 0:
+			if p.Seq != nil {
+				g.seq.Store(*p.Seq)
+			}
 			switch p.Type {
 			case "READY":
 				var ready struct {
@@ -196,26 +194,28 @@ func (g *gateway) connect(ctx context.Context, messages chan<- Incoming) error {
 					return errors.New("invalid QQ ready")
 				}
 				g.session = ready.Session
+				g.setStatus("online")
 				if g.log != nil {
 					g.log("QQ 已连接，可以在单聊中使用。")
 				}
 			case "RESUMED":
+				g.setStatus("online")
 				if g.log != nil {
 					g.log("QQ 连接已恢复。")
 				}
 			case "C2C_MESSAGE_CREATE":
 				var msg Incoming
 				if json.Unmarshal(p.Data, &msg) != nil {
-					return errors.New("invalid QQ private message")
+					if g.log != nil {
+						g.log("已忽略格式异常的 QQ 单聊事件。")
+					}
+					continue
 				}
 				select {
 				case messages <- msg:
 				case <-ctx.Done():
 					return ctx.Err()
 				}
-			}
-			if p.Seq != nil {
-				g.seq.Store(*p.Seq)
 			}
 		case 1:
 			var seq any

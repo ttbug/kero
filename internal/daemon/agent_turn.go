@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"kero/internal/proto"
@@ -17,6 +18,47 @@ const maxAgentTurnBytes = 8 << 20
 
 func structuredTurnAgent(agent string) bool {
 	return agent == "codex" || agent == "claude" || agent == "antigravity"
+}
+
+func turnTranscriptPath(agent, id string) string {
+	if agent == "antigravity" && id != "" && agentSessionRe.MatchString(id) {
+		if path, _, err := findTranscript(id, filepath.Join(proto.Home(), ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs", "transcript_full.jsonl")); err == nil {
+			return path
+		}
+	}
+	return transcriptPath(agent, id)
+}
+
+func isCodexSystemUserItem(text string) bool {
+	for _, prefix := range []string{
+		"<environment_context>",
+		"<permissions instructions>",
+		"<collaboration_mode>",
+		"<INSTRUCTIONS>",
+		"<user_instructions>",
+		"# AGENTS.md instructions",
+		"<turn_aborted>",
+	} {
+		if strings.HasPrefix(text, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasClaudeToolResult(raw json.RawMessage) bool {
+	var parts []struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(raw, &parts) != nil {
+		return false
+	}
+	for _, part := range parts {
+		if part.Type == "tool_result" {
+			return true
+		}
+	}
+	return false
 }
 
 func extractAntigravityUserPrompt(raw string) string {
@@ -35,7 +77,7 @@ func (d *Daemon) agentTurn(target proto.AgentTarget, params *proto.AgentTurnPara
 	if _, _, _, err := d.prepareAgentIO(target, nil); err != nil {
 		return nil, err
 	}
-	path := transcriptPath(target.AgentSession.Agent, target.AgentSession.ID)
+	path := turnTranscriptPath(target.AgentSession.Agent, target.AgentSession.ID)
 	var result any
 	var err error
 	if params == nil {
@@ -169,6 +211,7 @@ func parseAgentTurn(agent string, data []byte, prompt string) (proto.AgentTurnRe
 		var e struct {
 			Type      string          `json:"type"`
 			Subtype   string          `json:"subtype"`
+			Source    string          `json:"source"`
 			Status    string          `json:"status"`
 			UUID      string          `json:"uuid"`
 			Parent    string          `json:"parentUuid"`
@@ -235,7 +278,11 @@ func parseAgentTurn(agent string, data []byte, prompt string) (proto.AgentTurnRe
 				}
 			} else if e.Type == "response_item" {
 				if p.Role == "user" {
-					if turnID == "" || responseUser || strings.TrimSpace(extractJSONTextContent(p.Content)) != prompt {
+					text := strings.TrimSpace(extractJSONTextContent(p.Content))
+					if isCodexSystemUserItem(text) {
+						continue
+					}
+					if turnID == "" || responseUser || text != prompt {
 						return empty, ambiguous
 					}
 					responseUser, matched = true, true
@@ -257,7 +304,8 @@ func parseAgentTurn(agent string, data []byte, prompt string) (proto.AgentTurnRe
 				continue
 			}
 			text := strings.TrimSpace(extractJSONTextContent(e.Message.Content))
-			if e.Type == "user" && !e.IsMeta && text != "" {
+			isToolResult := e.Type == "user" && hasClaudeToolResult(e.Message.Content)
+			if e.Type == "user" && !e.IsMeta && !isToolResult && text != "" {
 				if matched {
 					if claudeFinal {
 						if ans := claudeAnswer(); ans != "" {
@@ -296,7 +344,7 @@ func parseAgentTurn(agent string, data []byte, prompt string) (proto.AgentTurnRe
 			if text != "" {
 				claudeMsgTexts[msgKey] = append(claudeMsgTexts[msgKey], text)
 			}
-			if e.Message.Stop == "end_turn" || e.Message.Stop == "stop_sequence" {
+			if e.Message.Stop == "end_turn" || e.Message.Stop == "stop_sequence" || e.Message.Stop == "max_tokens" {
 				claudeFinal, claudeFinalID = true, msgKey
 			} else if e.Message.Stop == "tool_use" {
 				claudeFinal, claudeFinalID = false, ""
@@ -346,7 +394,7 @@ func parseAgentTurn(agent string, data []byte, prompt string) (proto.AgentTurnRe
 					agyFinal, agyAnswer = false, ""
 				}
 			case "SYSTEM_MESSAGE":
-				if matched && agyFinal {
+				if matched && agyFinal && e.Source != "SYSTEM_SDK" {
 					agyFinal, agyAnswer = false, ""
 				}
 			}

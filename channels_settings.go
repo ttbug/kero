@@ -107,6 +107,34 @@ func (a *App) channelsPage(pal *palette) {
 		return false
 	}
 	blocked := func() bool { return busy.Get() || active() }
+	validProjectScope := func(ids []string) bool {
+		if len(ids) == 0 {
+			return false
+		}
+		all := a.projectsOf(a.local())
+		for _, id := range ids {
+			if !slices.ContainsFunc(all, func(p proto.Project) bool { return p.ID == id }) {
+				return false
+			}
+		}
+		return true
+	}
+	bindablePaneIDs := func() []string {
+		_ = a.signals().sidebarRev.Get()
+		targetProject := cmp.Or(state.Get().Project, meta.Get().Project)
+		ids := []string{""}
+		for _, s := range a.sessionsOf(a.local()) {
+			if s.Project != targetProject {
+				continue
+			}
+			for _, p := range s.Panes {
+				if p.Agent != "" && p.Status != proto.Exited && p.WorkDir() != "" && p.AgentSession != nil && p.AgentSession.ID != "" && p.AgentSession.Agent == p.Agent {
+					ids = append(ids, p.ID)
+				}
+			}
+		}
+		return ids
+	}
 	// The form is retained while connection snapshots arrive: typing is never
 	// interrupted by a broad settings revision or a network heartbeat.
 	settingsGroup(pal, locales.QqTitle(), locales.QqDescription(), func() {
@@ -160,7 +188,7 @@ func (a *App) channelsPage(pal *palette) {
 							}
 							cancel()
 							post(func() {
-								if err == nil {
+								if err == nil && (!mounted || gen == generation) {
 									q.meta = saved
 									q.channel.ClearFailure()
 								}
@@ -194,6 +222,9 @@ func (a *App) channelsPage(pal *palette) {
 					creds := qqbot.Credentials{AppID: strings.TrimSpace(appID.Peek()), Secret: secret.Peek()}
 					old := meta.Peek()
 					proj, who := slices.Clone(projects.Peek()), strings.TrimSpace(owner.Peek())
+					if creds.AppID != old.AppID && old.AppID != "" && who == old.Owner && who != "" {
+						who = ""
+					}
 					path := qqChannelPath()
 					if creds.AppID == "" || (creds.Secret == "" && (creds.AppID != old.AppID || old.CredentialRef == "")) {
 						notice.Set(locales.QqInvalid())
@@ -216,7 +247,7 @@ func (a *App) channelsPage(pal *palette) {
 						}
 						cancel()
 						post(func() {
-							if err == nil {
+							if err == nil && (!mounted || gen == generation) {
 								q.meta = saved
 								q.channel.ClearFailure()
 							}
@@ -229,6 +260,7 @@ func (a *App) channelsPage(pal *palette) {
 								return
 							}
 							meta.Set(saved)
+							owner.Set(saved.Owner)
 							secret.Set("")
 							notice.Set(locales.QqSaved())
 						})
@@ -250,7 +282,7 @@ func (a *App) channelsPage(pal *palette) {
 					}
 				}
 				return items
-			}, func(p proto.Project) string { return p.ID }, func(p proto.Project) {
+			}, func(p proto.Project) string { return p.ID + "\x00" + p.Name }, func(p proto.Project) {
 				checked := ui.NewSignal(slices.Contains(projects.Peek(), p.ID))
 				label := p.ID
 				if p.Name != "" {
@@ -270,20 +302,10 @@ func (a *App) channelsPage(pal *palette) {
 			ui.Text(locales.QqOwnerHint()).Style(style.FontSize(12), style.TextColor(pal.textMuted))
 			ui.Row().Style(style.Gap(8)).Children(func() {
 				fieldButton("qq-enable", locales.QqEnable(), true, pal, func() {
-					next := meta.Peek().WithProjects(projects.Peek())
+					prev := meta.Peek()
+					next := prev.WithProjects(projects.Peek())
 					next.Owner, next.Enabled = strings.TrimSpace(owner.Peek()), true
-					valid := len(next.Projects) > 0
-					for _, id := range next.Projects {
-						found := false
-						for _, p := range a.projectsOf(a.local()) {
-							if p.ID == id {
-								found = true
-								break
-							}
-						}
-						valid = valid && found
-					}
-					if !valid || next.CredentialRef == "" {
+					if !validProjectScope(next.Projects) || next.CredentialRef == "" {
 						notice.Set(locales.QqSelectProjectFirst())
 						return
 					}
@@ -291,11 +313,15 @@ func (a *App) channelsPage(pal *palette) {
 					path := qqChannelPath()
 					go func() {
 						creds, err := q.credentials(next)
+						saved := false
 						if err == nil {
 							err = qqbot.SaveChannel(path, next)
+							saved = err == nil
 						}
 						if err == nil {
-							err = q.channel.Start(next, creds)
+							if err = q.channel.Start(next, creds); err != nil && saved {
+								_ = qqbot.SaveChannel(path, prev)
+							}
 						}
 						post(func() {
 							if err == nil {
@@ -339,10 +365,11 @@ func (a *App) channelsPage(pal *palette) {
 					}()
 				}).Disabled(func() bool { return busy.Get() || (!active() && !meta.Get().Enabled) })
 				fieldButton("qq-pair-again", locales.QqPairAgain(), false, pal, func() {
-					next := meta.Peek()
+					prev := meta.Peek()
+					next := prev.WithProjects(projects.Peek())
 					next.Owner = ""
 					next.Enabled = true
-					if next.CredentialRef == "" || next.Project == "" {
+					if next.CredentialRef == "" || !validProjectScope(next.Projects) {
 						notice.Set(locales.QqSelectProjectFirst())
 						return
 					}
@@ -356,11 +383,15 @@ func (a *App) channelsPage(pal *palette) {
 						if err == nil {
 							creds, err = q.credentials(next)
 						}
+						saved := false
 						if err == nil {
 							err = qqbot.SaveChannel(path, next)
+							saved = err == nil
 						}
 						if err == nil {
-							err = q.channel.Start(next, creds)
+							if err = q.channel.Start(next, creds); err != nil && saved {
+								_ = qqbot.SaveChannel(path, prev)
+							}
 						}
 						post(func() {
 							if err == nil {
@@ -428,24 +459,17 @@ func (a *App) channelsPage(pal *palette) {
 						break
 					}
 				}
-				return locales.QqCurrentProject() + "：" + cmp.Or(name, locales.QqChooseProject())
+				return locales.QqCurrentProject(cmp.Or(name, locales.QqChooseProject()))
 			}).Key("qq-current-project").Style(style.FontSize(12), style.TextColor(pal.textMuted))
 			ui.Text(func() string { return cmp.Or(state.Get().BoundLabel, locales.QqNoBinding()) }).Key("qq-binding").Style(style.FontSize(13), style.TextColor(pal.text))
-			ui.SelectNamed(pane, func() []string {
-				_ = a.signals().sidebarRev.Get()
-				ids := []string{""}
-				for _, s := range a.sessionsOf(a.local()) {
-					if s.Project != cmp.Or(state.Get().Project, meta.Get().Project) {
-						continue
-					}
-					for _, p := range s.Panes {
-						if p.Agent != "" {
-							ids = append(ids, p.ID)
-						}
-					}
+			ui.Watch(func() string {
+				return strings.Join(bindablePaneIDs(), "\x00")
+			}, func(_, _ string) {
+				if cur := pane.Peek(); cur != "" && !slices.Contains(bindablePaneIDs(), cur) {
+					pane.Set("")
 				}
-				return ids
-			}, func(id string) string {
+			})
+			ui.SelectNamed(pane, bindablePaneIDs, func(id string) string {
 				if id == "" {
 					return locales.QqChooseSession()
 				}

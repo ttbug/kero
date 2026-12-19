@@ -508,3 +508,129 @@ func TestCleanTextUTF8AndTerminalControls(t *testing.T) {
 		t.Fatal("invalid output truncation")
 	}
 }
+
+func TestBridgeLineEndingNormalization(t *testing.T) {
+	b, f, out, _ := bridgeFixture(t)
+	now := b.now()
+	b.Handle(context.Background(), incoming("1", "owner", "/bind a", now))
+	b.Handle(context.Background(), incoming("2", "owner", "line1\r\nline2\rline3", now))
+	if len(f.inputs) != 1 || f.inputs[0].Text != "line1\nline2\nline3" {
+		t.Fatalf("CRLF/CR message rejected or not normalized: inputs=%+v replies=%+v", f.inputs, out.replies)
+	}
+}
+
+func TestBridgePollDoesNotStarveOnIdleActivityRedraws(t *testing.T) {
+	b, f, out, send := bridgeFixture(t)
+	send("/bind a")
+	send("check")
+	p := &f.state.Sessions[0].Panes[0]
+	p.Activity++
+	// Simulate a TUI redrawing once per second while remaining idle.
+	now := b.now()
+	for i := 1; i <= 5; i++ {
+		now = now.Add(time.Second)
+		p.Activity++
+		b.now = func() time.Time { return now }
+		b.Poll(context.Background())
+	}
+	if len(f.turns) == 0 || len(b.pending) != 0 {
+		t.Fatalf("poll starved despite remaining idle: turns=%d pending=%d", len(f.turns), len(b.pending))
+	}
+	if !strings.Contains(out.replies[len(out.replies)-1].text, "result for pa") {
+		t.Fatalf("missing turn result: %+v", out.replies[len(out.replies)-1])
+	}
+}
+
+func TestBridgeInterruptClearsIdlePending(t *testing.T) {
+	b, f, _, send := bridgeFixture(t)
+	send("/bind a")
+	send("compact-like")
+	if len(b.pending) != 1 {
+		t.Fatal("expected pending task")
+	}
+	send("/interrupt")
+	if len(b.pending) != 0 {
+		t.Fatalf("idle pending was not cleared after interrupt: %d", len(b.pending))
+	}
+	if len(f.inputs) != 2 || !f.inputs[1].Interrupt {
+		t.Fatalf("interrupt not sent: %+v", f.inputs)
+	}
+}
+
+func TestSplitTurnReplyAndMultiPartDelivery(t *testing.T) {
+	// 2-part split preserves beginning and end without truncation.
+	two := strings.Repeat("甲", 1000) + "\n" + strings.Repeat("乙", 1200)
+	parts := splitTurnReply("src", two, 3)
+	if len(parts) != 2 || !strings.HasPrefix(parts[0], "「src」\n甲") || !strings.HasPrefix(parts[1], "「src」（续 2/2）\n") || !strings.HasSuffix(parts[1], "乙") {
+		t.Fatalf("unexpected 2-part split: count=%d", len(parts))
+	}
+	for i, part := range parts {
+		if len([]rune(part)) > 1800 {
+			t.Fatalf("part %d exceeded 1800 runes: %d", i, len([]rune(part)))
+		}
+	}
+	// >3 parts uses seq=2,3,4 with head chunks and tail summary on last chunk.
+	huge := "HEAD_START\n" + strings.Repeat("中", 6000) + "\nTAIL_END"
+	parts = splitTurnReply("src", huge, 3)
+	if len(parts) != 3 || !strings.Contains(parts[0], "HEAD_START") || !strings.Contains(parts[2], "省略中间部分") || !strings.HasSuffix(parts[2], "TAIL_END") {
+		t.Fatalf("unexpected 3-part truncation: count=%d", len(parts))
+	}
+	for i, part := range parts {
+		if len([]rune(part)) > 1800 {
+			t.Fatalf("huge part %d exceeded 1800 runes: %d", i, len([]rune(part)))
+		}
+	}
+	b, _, out, send := bridgeFixture(t)
+	send("/bind a")
+	msg := incoming("multi", "owner", "long prompt", b.now())
+	if !b.replyTurnResult(context.Background(), msg, "src", huge) {
+		t.Fatal("replyTurnResult failed")
+	}
+	got := out.replies[len(out.replies)-3:]
+	if got[0].seq != 2 || got[1].seq != 3 || got[2].seq != 4 {
+		t.Fatalf("unexpected msg_seq sequence: %d,%d,%d", got[0].seq, got[1].seq, got[2].seq)
+	}
+}
+
+func TestBridgePairExpiryAndProblemClearing(t *testing.T) {
+	f := &fakeRPC{}
+	f.state.Sessions = []proto.Session{{ID: "a", Project: "repo", Name: "Session a", Panes: []proto.Pane{{ID: "pa", Agent: "codex", Dir: "/repo", Status: proto.Idle, AgentSession: &proto.AgentSession{Agent: "codex", ID: "thread-a"}}}}}
+	out := &fakeMessenger{}
+	var states []BridgeState
+	b, err := New(f, out, Config{Project: "repo", PairCode: "code123", Changed: func(st BridgeState) { states = append(states, st) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	b.now = func() time.Time { return now }
+	b.pairedUntil = now.Add(10 * time.Minute)
+	now = now.Add(11 * time.Minute)
+	b.Poll(context.Background())
+	if b.cfg.PairCode != "" || len(states) == 0 || !states[len(states)-1].PairExpired || states[len(states)-1].Problem == "" {
+		t.Fatalf("pair expiry not published: code=%q states=%+v", b.cfg.PairCode, states)
+	}
+	// Successful reply after a delivery failure clears DeliveryProblem.
+	b.cfg.Owner = "owner"
+	b.problem = "old problem"
+	out.fail = true
+	b.Handle(context.Background(), incoming("1", "owner", "/bind a", now))
+	if b.deliveryProblem == "" {
+		t.Fatal("expected deliveryProblem on reply failure")
+	}
+	out.fail = false
+	b.Handle(context.Background(), incoming("2", "owner", "/bind a", now))
+	if b.deliveryProblem != "" || b.problem != "" {
+		t.Fatalf("problems not cleared on success: problem=%q delivery=%q", b.problem, b.deliveryProblem)
+	}
+}
+
+func TestBridgeBindShellSessionReportsMissingAgent(t *testing.T) {
+	_, f, out, send := bridgeFixture(t)
+	f.state.Sessions[0].Panes[0].Agent = ""
+	f.state.Sessions[0].Panes[0].AgentSession = nil
+	send("/bind a")
+	got := out.replies[len(out.replies)-1].text
+	if !strings.Contains(got, "缺少运行中的 Agent") {
+		t.Fatalf("expected missing-agent error, got %q", got)
+	}
+}

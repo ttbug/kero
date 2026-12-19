@@ -395,6 +395,7 @@ func (a *App) connected(h *host, gen int, rc *remote.Conn, cl *client.Client, er
 	h.daemonApp, h.daemonFP = cl.Welcome.App, cl.Welcome.Build
 	if !h.remote() {
 		relaunchForKerod(h.daemonApp)
+		a.restoreQQ()
 	}
 	cl.OnEvent(func(m proto.Message) { a.update(func() { a.event(h, cl, m) }) })
 	cl.Go("subscribe", nil, nil)

@@ -19,6 +19,7 @@ func TestAgentTurnTranscriptBoundaries(t *testing.T) {
 		ready, fail              bool
 	}{
 		{"codex final", "codex", start + user + final + done, "new answer", true, false},
+		{"codex ignores system user wrappers", "codex", start + `{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for repo\nrules"}]}}` + "\n" + `{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>\n<cwd>/repo</cwd>\n</environment_context>"}]}}` + "\n" + user + final + done, "new answer", true, false},
 		{"completion carries answer", "codex", start + user + done, "new answer", true, false},
 		{"commentary is not final", "codex", start + user + `{"type":"response_item","payload":{"role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"working"}]}}` + "\n", "", false, false},
 		{"unfinished final", "codex", start + user + final, "", false, false},
@@ -32,6 +33,8 @@ func TestAgentTurnTranscriptBoundaries(t *testing.T) {
 		{"claude tool is not final", "claude", `{"type":"user","uuid":"u","message":{"role":"user","content":"hello"}}` + "\n" + `{"type":"assistant","uuid":"a","parentUuid":"u","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"text","text":"working"}]}}` + "\n", "", false, false},
 		{"claude wrong branch", "claude", `{"type":"user","uuid":"u","message":{"content":"hello"}}` + "\n" + `{"type":"assistant","uuid":"a","parentUuid":"other","message":{"stop_reason":"end_turn","content":"wrong"}}` + "\n", "", false, true},
 		{"claude tool roundtrip", "claude", `{"type":"user","uuid":"u","message":{"content":"hello"}}` + "\n" + `{"type":"assistant","uuid":"tool","parentUuid":"u","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"call"}]}}` + "\n" + `{"type":"user","uuid":"result","parentUuid":"tool","message":{"content":[{"type":"tool_result","tool_use_id":"call","content":"private tool output"}]}}` + "\n" + `{"type":"assistant","uuid":"final","parentUuid":"result","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"new answer"}]}}` + "\n", "new answer", true, false},
+		{"claude tool result with text reminder", "claude", `{"type":"user","uuid":"u","message":{"content":"hello"}}` + "\n" + `{"type":"assistant","uuid":"tool","parentUuid":"u","message":{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"call"}]}}` + "\n" + `{"type":"user","uuid":"result","parentUuid":"tool","message":{"content":[{"type":"tool_result","tool_use_id":"call","content":"private tool output"},{"type":"text","text":"<system-reminder>note</system-reminder>"}]}}` + "\n" + `{"type":"assistant","uuid":"final","parentUuid":"result","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"new answer"}]}}` + "\n", "new answer", true, false},
+		{"claude max tokens final", "claude", `{"type":"user","uuid":"u","message":{"role":"user","content":"hello"}}` + "\n" + `{"type":"assistant","uuid":"a","parentUuid":"u","message":{"role":"assistant","stop_reason":"max_tokens","content":[{"type":"text","text":"truncated answer"}]}}` + "\n", "truncated answer", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "transcript.jsonl")
@@ -223,6 +226,22 @@ func TestAgentTurnAntigravityRealFormatAndFreshTranscript(t *testing.T) {
 	}
 	if got, err := readAgentTurn("antigravity", path, cursor, "check status"); err != nil || !got.Ready || got.Text != "all checks passed" {
 		t.Fatalf("expected final answer, got %+v, %v", got, err)
+	}
+
+	// 3b. SYSTEM_SDK after final PLANNER_RESPONSE preserves answer; SYSTEM wakeup resets it.
+	postSDK := `{"step_index":11,"source":"SYSTEM_SDK","type":"SYSTEM_MESSAGE","status":"DONE","content":"post hook"}` + "\n"
+	if err := os.WriteFile(path, []byte(full+postSDK), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readAgentTurn("antigravity", path, cursor, "check status"); err != nil || !got.Ready || got.Text != "all checks passed" {
+		t.Fatalf("SYSTEM_SDK cleared final answer: %+v, %v", got, err)
+	}
+	postWake := `{"step_index":11,"source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE","content":"wakeup"}` + "\n"
+	if err := os.WriteFile(path, []byte(full+postWake), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readAgentTurn("antigravity", path, cursor, "check status"); err != nil || got.Ready {
+		t.Fatalf("SYSTEM wakeup did not reset final answer: %+v, %v", got, err)
 	}
 
 	// 4. Subsequent local user turn does not contaminate the completed turn.

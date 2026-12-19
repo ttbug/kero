@@ -17,7 +17,7 @@
   "qqOwner": "授权用户 user_openid",
   "qqOwnerHint": "选填 OpenID，并非 QQ 号码；留空时通过本机配对码授权。",
   "qqProject": "允许访问的项目",
-  "qqCurrentProject": "当前项目",
+  "qqCurrentProject": "当前项目：{project}",
   "qqChooseProject": "选择本机项目",
   "qqSave": "测试并保存",
   "qqSaved": "凭据已验证并安全保存，启用渠道后开始连接。",

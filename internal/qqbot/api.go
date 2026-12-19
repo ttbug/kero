@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -101,7 +102,9 @@ func (a *API) request(ctx context.Context, method, path, token string, body, out
 		// Do not surface server-supplied messages which may echo credentials/content.
 		if token != "" && resp.StatusCode == http.StatusUnauthorized {
 			a.mu.Lock()
-			a.token = ""
+			if a.token == token {
+				a.token = ""
+			}
 			a.mu.Unlock()
 		}
 		return &apiError{status: resp.StatusCode, code: status.Code}
@@ -114,15 +117,30 @@ func (a *API) request(ctx context.Context, method, path, token string, body, out
 	return nil
 }
 
-func (a *API) gateway(ctx context.Context) (string, error) {
+func (a *API) withTokenRetry(ctx context.Context, fn func(token string) error) error {
 	token, err := a.accessToken(ctx)
 	if err != nil {
-		return "", err
+		return err
 	}
+	err = fn(token)
+	var failure *apiError
+	if errors.As(err, &failure) && failure.status == http.StatusUnauthorized {
+		token, err = a.accessToken(ctx)
+		if err != nil {
+			return err
+		}
+		return fn(token)
+	}
+	return err
+}
+
+func (a *API) gateway(ctx context.Context) (string, error) {
 	var res struct {
 		URL string `json:"url"`
 	}
-	if err := a.request(ctx, "GET", "/gateway", token, nil, &res); err != nil {
+	if err := a.withTokenRetry(ctx, func(token string) error {
+		return a.request(ctx, "GET", "/gateway", token, nil, &res)
+	}); err != nil {
 		return "", err
 	}
 	u, err := url.Parse(res.URL)
@@ -133,11 +151,9 @@ func (a *API) gateway(ctx context.Context) (string, error) {
 }
 
 func (a *API) Reply(ctx context.Context, user, message string, seq int, text string) error {
-	token, err := a.accessToken(ctx)
-	if err != nil {
-		return err
-	}
-	return a.request(ctx, "POST", "/v2/users/"+url.PathEscape(user)+"/messages", token, map[string]any{
-		"msg_type": 0, "content": text, "msg_id": message, "msg_seq": seq,
-	}, nil)
+	return a.withTokenRetry(ctx, func(token string) error {
+		return a.request(ctx, "POST", "/v2/users/"+url.PathEscape(user)+"/messages", token, map[string]any{
+			"msg_type": 0, "content": text, "msg_id": message, "msg_seq": seq,
+		}, nil)
+	})
 }

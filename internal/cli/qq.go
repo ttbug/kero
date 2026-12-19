@@ -36,8 +36,8 @@ func qqCmd(args []string) error {
 	if f.vals["project"] == "" || len(f.pos) != 0 || len(f.rest) != 0 {
 		return usageErr("%s", qqUsage)
 	}
-	appID, secret := os.Getenv("KERO_QQ_APP_ID"), os.Getenv("KERO_QQ_APP_SECRET")
-	if strings.TrimSpace(appID) == "" || strings.TrimSpace(secret) == "" {
+	appID, secret := qqCredentials()
+	if appID == "" || secret == "" {
 		return usageErr("set KERO_QQ_APP_ID and KERO_QQ_APP_SECRET in the environment")
 	}
 	c, err := client.Connect(true)
@@ -66,7 +66,7 @@ func qqCmd(args []string) error {
 	if cfg.PairCode != "" {
 		fmt.Fprintf(os.Stdout, "请在 QQ 私聊机器人发送：/pair %s（10 分钟内有效，请勿分享）\n", cfg.PairCode)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), qqSignals()...)
 	defer stop()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -109,4 +109,8 @@ func qqProject(st proto.State, ref string) (proto.Project, error) {
 		return proto.Project{}, usageErr("project %q is missing or ambiguous; use an exact ID from kero projects --json", ref)
 	}
 	return found[0], nil
+}
+
+func qqCredentials() (string, string) {
+	return strings.TrimSpace(os.Getenv("KERO_QQ_APP_ID")), strings.TrimSpace(os.Getenv("KERO_QQ_APP_SECRET"))
 }

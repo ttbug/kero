@@ -254,3 +254,75 @@ func TestChannelCancellationUnblocksDaemonHandshake(t *testing.T) {
 		t.Fatal("a cancelled handshake reported a connection failure")
 	}
 }
+
+func TestChannelDialRetriesWhenSocketAppearsShortly(t *testing.T) {
+	dir, err := os.MkdirTemp("", "qqr-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	path := filepath.Join(dir, "d.sock")
+	t.Setenv("KERO_SOCKET", path)
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		ln, err := net.Listen("unix", path)
+		if err != nil {
+			return
+		}
+		defer ln.Close()
+		conn, err := ln.Accept()
+		if err == nil {
+			<-done
+			conn.Close()
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	d := &channelDialer{ctx: ctx}
+	conn, err := d.Dial()
+	if err != nil {
+		t.Fatalf("dialer did not retry for late socket: %v", err)
+	}
+	conn.Close()
+}
+
+type lateStatusAPI struct {
+	ready  chan struct{}
+	status func(string)
+}
+
+func (a *lateStatusAPI) Reply(context.Context, string, string, int, string) error { return nil }
+func (a *lateStatusAPI) ListenStatus(ctx context.Context, _ chan<- Incoming, _ func(string), status func(string)) error {
+	a.status = status
+	status("online")
+	close(a.ready)
+	<-ctx.Done()
+	// Simulate a late status callback arriving during shutdown.
+	status("reconnecting")
+	return nil
+}
+
+func TestChannelIgnoresLateStatusDuringStop(t *testing.T) {
+	c := NewChannel()
+	c.connect = func(context.Context) (channelConnection, error) {
+		return &channelTestConn{closed: make(chan struct{})}, nil
+	}
+	api := &lateStatusAPI{ready: make(chan struct{})}
+	c.api = func(Credentials) channelTransport { return api }
+	if err := c.Start(ChannelConfig{Project: "repo", Owner: "owner"}, Credentials{AppID: "app", Secret: "fixture-secret"}); err != nil {
+		t.Fatal(err)
+	}
+	<-api.ready
+	waitChannel(t, c, func(s ChannelState) bool { return s.Connection == "online" })
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := c.StopAndWait(ctx); err != nil {
+		t.Fatal(err)
+	}
+	api.status("online")
+	if st := c.Snapshot(); st.Connection != "stopped" {
+		t.Fatalf("late status overwrote stopped state: %+v", st)
+	}
+}

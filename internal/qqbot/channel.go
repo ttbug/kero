@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"kero/internal/client"
@@ -102,10 +103,9 @@ func SaveChannel(path string, c ChannelConfig) error {
 }
 
 type ChannelState struct {
-	Revision        uint64
-	Connection      string
-	PairCode        string
-	DeliveryProblem string
+	Revision   uint64
+	Connection string
+	PairCode   string
 	BridgeState
 }
 
@@ -145,14 +145,28 @@ type channelDialer struct {
 }
 
 func (d *channelDialer) Dial() (net.Conn, error) {
-	conn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(d.ctx, "unix", proto.SocketPath())
-	if err != nil {
-		return nil, err
+	var lastErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		conn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(d.ctx, "unix", proto.SocketPath())
+		if err == nil {
+			d.conn = conn
+			conn.SetDeadline(time.Now().Add(10 * time.Second))
+			go func() { <-d.ctx.Done(); conn.Close() }()
+			return conn, nil
+		}
+		lastErr = err
+		if d.ctx.Err() != nil || !(errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED)) || attempt == 4 {
+			return nil, err
+		}
+		timer := time.NewTimer(200 * time.Millisecond)
+		select {
+		case <-d.ctx.Done():
+			timer.Stop()
+			return nil, d.ctx.Err()
+		case <-timer.C:
+		}
 	}
-	d.conn = conn
-	conn.SetDeadline(time.Now().Add(10 * time.Second))
-	go func() { <-d.ctx.Done(); conn.Close() }()
-	return conn, nil
+	return nil, lastErr
 }
 func openChannelConnection(ctx context.Context) (channelConnection, error) {
 	d := &channelDialer{ctx: ctx}
@@ -250,7 +264,7 @@ func (c *Channel) Start(cfg ChannelConfig, creds Credentials) error {
 		bridge, err := New(conn, api, Config{Project: cfg.Project, Projects: cfg.Projects, Owner: cfg.Owner, PairCode: state.PairCode, Controls: controls, Changed: func(st BridgeState) {
 			c.change(func(s *ChannelState) {
 				s.BridgeState = st
-				if st.Owner != "" {
+				if st.Owner != "" || st.PairExpired {
 					s.PairCode = ""
 				}
 			})
@@ -269,9 +283,11 @@ func (c *Channel) Start(cfg ChannelConfig, creds Credentials) error {
 		lost := make(chan struct{}, 1)
 		go func() {
 			result <- api.ListenStatus(ctx, messages, nil, func(status string) {
-				if ctx.Err() == nil {
-					c.change(func(s *ChannelState) { s.Connection = status })
-				}
+				c.change(func(s *ChannelState) {
+					if !c.stopping && ctx.Err() == nil {
+						s.Connection = status
+					}
+				})
 			})
 			cancel()
 		}()

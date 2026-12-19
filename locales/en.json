@@ -17,7 +17,7 @@
   "qqOwner": "Authorized QQ user_openid",
   "qqOwnerHint": "Optional OpenID, not a QQ number. Leave blank to pair using a local code.",
   "qqProject": "Allowed Projects",
-  "qqCurrentProject": "Current Project",
+  "qqCurrentProject": "Current Project: {project}",
   "qqChooseProject": "Choose a local project",
   "qqSave": "Test and Save",
   "qqSaved": "Credentials verified and saved securely. Enable the channel to connect.",

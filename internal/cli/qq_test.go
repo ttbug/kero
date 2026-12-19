@@ -28,4 +28,13 @@ func TestQQCommandValidationAndProjectScope(t *testing.T) {
 	if p, err := qqProject(st, "two"); err != nil || p.ID != "two" {
 		t.Fatal("exact project ID not resolved")
 	}
+	t.Setenv("KERO_QQ_APP_ID", "  app-id \n")
+	t.Setenv("KERO_QQ_APP_SECRET", "\tsecret-val  ")
+	id, secret := qqCredentials()
+	if id != "app-id" || secret != "secret-val" {
+		t.Fatalf("credentials not trimmed: %q %q", id, secret)
+	}
+	if len(qqSignals()) == 0 {
+		t.Fatal("qqSignals returned empty list")
+	}
 }

@@ -17,7 +17,7 @@
   "qqOwner": "許可する QQ user_openid",
   "qqOwnerHint": "QQ 番号ではなく OpenID です。空欄の場合はペアリングコードで承認します。",
   "qqProject": "許可するプロジェクト",
-  "qqCurrentProject": "現在のプロジェクト",
+  "qqCurrentProject": "現在のプロジェクト：{project}",
   "qqChooseProject": "ローカルプロジェクトを選択",
   "qqSave": "テストして保存",
   "qqSaved": "資格情報を検証し安全に保存しました。有効にすると接続を開始します。",

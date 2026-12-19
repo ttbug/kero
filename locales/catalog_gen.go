@@ -240,16 +240,16 @@ func (msgs Messages) QqProject() string {
 	return Catalog.Format(msgs.locale, "qqProject", nil)
 }
 
-// QqCurrentProject says "Current Project"
+// QqCurrentProject says "Current Project: {project}"
 // in the language the app shows.
-func QqCurrentProject() string {
-	return Catalog.Say("qqCurrentProject", nil)
+func QqCurrentProject(project string) string {
+	return Catalog.Say("qqCurrentProject", map[string]any{"project": project})
 }
 
-// QqCurrentProject says "Current Project"
+// QqCurrentProject says "Current Project: {project}"
 // in the language of msgs.
-func (msgs Messages) QqCurrentProject() string {
-	return Catalog.Format(msgs.locale, "qqCurrentProject", nil)
+func (msgs Messages) QqCurrentProject(project string) string {
+	return Catalog.Format(msgs.locale, "qqCurrentProject", map[string]any{"project": project})
 }
 
 // QqChooseProject says "Choose a local project"

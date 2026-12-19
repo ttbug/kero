@@ -144,7 +144,6 @@ func runApp() {
 		a.idleTime = mygo.Power.IdleTime
 		go a.watchReturn()
 		a.connect()
-		a.restoreQQ()
 		a.syncHosts()
 		go a.watchConfig()
 	})

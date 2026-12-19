@@ -85,3 +85,72 @@ func TestTokenNumericExpiryAndInvalidResponses(t *testing.T) {
 		})
 	}
 }
+
+func TestAPI401RetriesOnceAndPreservesNewerToken(t *testing.T) {
+	tokenSeq := 0
+	replyCalls := 0
+	gatewayCalls := 0
+	var srvURL string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/app/getAppAccessToken":
+			tokenSeq++
+			tok := "stale"
+			if tokenSeq > 1 {
+				tok = "fresh"
+			}
+			json.NewEncoder(w).Encode(map[string]any{"access_token": tok, "expires_in": 7200})
+		case "/v2/users/owner/messages":
+			replyCalls++
+			if r.Header.Get("Authorization") != "QQBot fresh" {
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"code":401}`))
+				return
+			}
+			w.Write([]byte(`{"id":"sent"}`))
+		case "/gateway":
+			gatewayCalls++
+			if r.Header.Get("Authorization") != "QQBot fresh" {
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"code":401}`))
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]string{"url": "ws" + strings.TrimPrefix(srvURL, "http") + "/ws"})
+		}
+	}))
+	defer srv.Close()
+	srvURL = srv.URL
+	a := NewAPI("app", "secret")
+	a.base = srv.URL
+	if err := a.Reply(context.Background(), "owner", "m1", 1, "hello"); err != nil {
+		t.Fatalf("Reply did not retry on 401: %v", err)
+	}
+	if replyCalls != 2 || tokenSeq != 2 {
+		t.Fatalf("unexpected reply/token calls: replies=%d tokens=%d", replyCalls, tokenSeq)
+	}
+	// A 401 using an older token must not clear a newer token already stored.
+	a.mu.Lock()
+	a.token = "newer"
+	a.expires = time.Now().Add(time.Hour)
+	a.mu.Unlock()
+	if err := a.request(context.Background(), "POST", "/v2/users/owner/messages", "stale", map[string]any{}, nil); err == nil {
+		t.Fatal("expected 401 error")
+	}
+	a.mu.Lock()
+	gotToken := a.token
+	a.mu.Unlock()
+	if gotToken != "newer" {
+		t.Fatalf("stale 401 cleared newer token: %q", gotToken)
+	}
+	// Gateway discovery also retries once on 401.
+	tokenSeq = 0
+	a.mu.Lock()
+	a.token = ""
+	a.mu.Unlock()
+	if _, err := a.gateway(context.Background()); err != nil {
+		t.Fatalf("gateway did not retry on 401: %v", err)
+	}
+	if gatewayCalls != 2 {
+		t.Fatalf("unexpected gateway calls: %d", gatewayCalls)
+	}
+}

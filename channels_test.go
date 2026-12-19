@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -265,5 +266,200 @@ func TestQQSettingsMultipleProjectsPersistAndKeepSelection(t *testing.T) {
 				t.Fatal("revoked project remained authorized")
 			}
 		})
+	}
+}
+
+func TestQQSettingsProjectLabelRenameAndManualAppIDSwitchClearsOwner(t *testing.T) {
+	a := testApp(t)
+	a.qq.meta = qqbot.ChannelConfig{AppID: "old-app", CredentialRef: "qqbot-old", Project: "p1", Projects: []string{"p1"}, Owner: "old-owner"}
+	store := &fakeQQSecrets{values: map[string][]byte{"qqbot-old": []byte(`{"appId":"old-app","appSecret":"old-secret"}`)}}
+	a.qq.store = store
+	a.qq.test = func(context.Context, qqbot.Credentials) error { return nil }
+	a.ss.page = "channels"
+	tt := ui.NewTester(a.settingsView, 820, 1280)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText("demo · p1") {
+		t.Fatalf("expected initial project label, got %q", tt.Texts())
+	}
+	// Rename project and confirm checkbox label updates dynamically.
+	a.st.Projects[0].Name = "Renamed Demo"
+	bumpSig(a.signals().sidebarRev)
+	tt.Frame()
+	if !tt.HasText("Renamed Demo · p1") {
+		t.Fatalf("renamed project label not updated, got %q", tt.Texts())
+	}
+	// Switching AppID with the untouched old owner clears owner on save.
+	if err := tt.Click(locales.QqAppID()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Type("new-app")
+	if err := tt.Click(locales.QqAppSecret()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("new-secret")
+	if err := tt.Click(locales.QqSave()); err != nil {
+		t.Fatal(err)
+	}
+	waitQQView(t, tt, func() bool { return a.qq.meta.AppID == "new-app" })
+	if a.qq.meta.Owner != "" {
+		t.Fatalf("switching AppID retained old bot owner: %q", a.qq.meta.Owner)
+	}
+}
+
+func holdFakeKerod(t *testing.T) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "kero-qq-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(dir, "d.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		os.RemoveAll(dir)
+		t.Fatal(err)
+	}
+	t.Setenv("KERO_SOCKET", sock)
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		close(done)
+		ln.Close()
+		os.RemoveAll(dir)
+	})
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				<-done
+				c.Close()
+			}(conn)
+		}
+	}()
+}
+
+func TestQQSettingsEnableRollbackAndPairAgainUsesCurrentScope(t *testing.T) {
+	holdFakeKerod(t)
+	a := testApp(t)
+	a.st.Projects = append(a.st.Projects, proto.Project{ID: "p2", Name: "Second", Dir: "/tmp/second"})
+	prev := qqbot.ChannelConfig{AppID: "app", CredentialRef: "qqbot-ref", Project: "p1", Projects: []string{"p1"}, Owner: "owner", Enabled: false}
+	a.qq.meta = prev
+	if err := qqbot.SaveChannel(qqChannelPath(), prev); err != nil {
+		t.Fatal(err)
+	}
+	store := &fakeQQSecrets{values: map[string][]byte{"qqbot-ref": []byte(`{"appId":"app","appSecret":"secret"}`)}}
+	a.qq.store = store
+	a.ss.page = "channels"
+	tt := ui.NewTester(a.settingsView, 820, 1280)
+	defer tt.Close()
+	tt.Frame()
+	// Start the channel without pumping a UI frame so Enable invokes Start and fails.
+	if err := a.qq.channel.Start(prev, qqbot.Credentials{AppID: "app", Secret: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = a.qq.channel.StopAndWait(ctx)
+	}()
+	if err := tt.Click(locales.QqEnable()); err != nil {
+		t.Fatal(err)
+	}
+	waitQQView(t, tt, func() bool { return tt.HasText(locales.QqOperationFailed()) })
+	loaded, err := qqbot.LoadChannel(qqChannelPath())
+	if err != nil || loaded.Enabled {
+		t.Fatalf("failed Start left Enabled=true on disk: %+v %v", loaded, err)
+	}
+	// Select p2 and click Pair Again: saved scope must include p2 and clear owner.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_ = a.qq.channel.StopAndWait(ctx)
+	waitQQView(t, tt, func() bool { return a.qq.channel.Snapshot().Connection == "stopped" })
+	if err := tt.Click("Second · p2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(locales.QqPairAgain()); err != nil {
+		t.Fatal(err)
+	}
+	waitQQView(t, tt, func() bool { return a.qq.meta.Enabled && a.qq.meta.Owner == "" })
+	if !slices.Equal(a.qq.meta.Projects, []string{"p1", "p2"}) {
+		t.Fatalf("pair again ignored selected projects: %+v", a.qq.meta.Projects)
+	}
+}
+
+func TestQQSettingsPaneFilterAndResetOnClose(t *testing.T) {
+	holdFakeKerod(t)
+	a := testApp(t)
+	meta := qqbot.ChannelConfig{AppID: "app", CredentialRef: "qqbot-ref", Project: "p1", Projects: []string{"p1"}, Owner: "owner", Enabled: true}
+	a.qq.meta = meta
+	if err := a.qq.channel.Start(meta, qqbot.Credentials{AppID: "app", Secret: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = a.qq.channel.StopAndWait(ctx)
+	})
+	a.st.Sessions = []proto.Session{
+		{
+			ID: "s1", Project: "p1", Name: "Work",
+			Panes: []proto.Pane{
+				{ID: "valid", Dir: "/tmp/p1", Agent: "codex", Status: proto.Idle, AgentSession: &proto.AgentSession{Agent: "codex", ID: "t1"}},
+				{ID: "nosess", Dir: "/tmp/p1", Agent: "codex", Status: proto.Idle},
+				{ID: "exited", Dir: "/tmp/p1", Agent: "codex", Status: proto.Exited, AgentSession: &proto.AgentSession{Agent: "codex", ID: "t2"}},
+			},
+		},
+	}
+	a.ss.page = "channels"
+	tt := ui.NewTester(a.settingsView, 820, 1280)
+	defer tt.Close()
+	tt.Frame()
+	if err := tt.Click(locales.QqChooseSession()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("Work · codex · nosess") || tt.HasText("Work · codex · exited") {
+		t.Fatalf("unmatched panes appeared in bind dropdown: %q", tt.Texts())
+	}
+	if !tt.HasText("Work · codex · valid") {
+		t.Fatalf("valid pane missing from dropdown: %q", tt.Texts())
+	}
+	// Selecting the pane then closing it resets the dropdown cleanly.
+	if err := tt.Click("Work · codex · valid"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.st.Sessions[0].Panes[0].Status = proto.Exited
+	bumpSig(a.signals().sidebarRev)
+	tt.Frame()
+	if !tt.HasText(locales.QqChooseSession()) {
+		t.Fatalf("closed pane selection was not reset: %q", tt.Texts())
+	}
+}
+
+func TestRestoreQQIsIdempotent(t *testing.T) {
+	holdFakeKerod(t)
+	a := testApp(t)
+	meta := qqbot.ChannelConfig{AppID: "app", CredentialRef: "qqbot-ref", Project: "p1", Projects: []string{"p1"}, Owner: "owner", Enabled: true}
+	a.qq.meta = meta
+	store := &fakeQQSecrets{values: map[string][]byte{"qqbot-ref": []byte(`{"appId":"app","appSecret":"secret"}`)}}
+	a.qq.store = store
+	if err := a.qq.channel.Start(meta, qqbot.Credentials{AppID: "app", Secret: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = a.qq.channel.StopAndWait(ctx)
+	}()
+	// Calling restoreQQ while already active must not fail or overwrite connection state.
+	a.restoreQQ()
+	time.Sleep(50 * time.Millisecond)
+	if st := a.qq.channel.Snapshot(); st.Connection == "failed" || st.Problem != "" {
+		t.Fatalf("restoreQQ disrupted active channel: %+v", st)
 	}
 }
