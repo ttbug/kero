@@ -440,12 +440,15 @@ func (a *App) sidebar(chromeMemo *ui.Memo[chrome]) {
 		})
 	})
 
-	list := ui.ScrollView().Key("sessions").Style(style.Grow(1), style.Padding(2, 10, 16, 10)).Scrollbars(false).DragWindow()
+	ui.Column().Key("sidebar-project-header").Style(style.NoShrink(true), style.Padding(2, 10, 2, 10)).DragWindow().Children(func() {
+		a.sidebarProjectSection()
+	})
+
+	list := ui.ScrollView().Key("sessions").Style(style.Grow(1), style.MinHeight(0), style.Padding(0, 10, 16, 10)).Scrollbars(false).DragWindow()
 	list.OnWindowDoubleClick(func() {
 		a.newSession("")
 	})
 	list.Children(func() {
-		a.sidebarProjectSection()
 		type listKey struct {
 			structKey string
 			theme     uint64

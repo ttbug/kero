@@ -1474,3 +1474,93 @@ func TestSidebarProjectFolderGlassIconStates(t *testing.T) {
 		})
 	}
 }
+
+func TestSidebarProjectHeaderStaysFixedOnScroll(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
+	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+	for _, tc := range []struct {
+		name string
+		dark bool
+	}{
+		{"light", false},
+		{"dark", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			a.st.Projects = []proto.Project{
+				{ID: "p1", Name: "alpha", Dir: "/tmp/alpha"},
+				{ID: "p2", Name: "beta", Dir: "/tmp/beta"},
+				{ID: "p3", Name: "gamma", Dir: "/tmp/gamma"},
+			}
+			created := time.Now().Add(-10 * time.Minute).UnixMilli()
+			var sessions []proto.Session
+			for i := range 18 {
+				proj := a.st.Projects[i%len(a.st.Projects)].ID
+				sessions = append(sessions, proto.Session{
+					ID:      fmt.Sprintf("s%d", i+1),
+					Project: proj,
+					Name:    fmt.Sprintf("Session %02d", i+1),
+					Pane:    proto.Pane{ID: fmt.Sprintf("pane-%d", i+1), Shell: "zsh", Status: proto.Idle, Created: created},
+				})
+			}
+			a.st.Sessions = sessions
+			a.selected = "s1"
+
+			tt := ui.NewTester(a.view, 1100, 640)
+			tt.SetDark(tc.dark)
+			tt.Frame()
+			shot(t, tt, "sidebar-fixed-header-before-"+tc.name)
+
+			projLabel := strings.TrimSpace(strings.TrimSuffix(locales.SidebarProjects(len(a.st.Projects)), itoa(len(a.st.Projects))))
+			countLabel := strings.TrimSpace(strings.TrimPrefix(locales.SidebarTasks(len(a.st.Sessions)), "·"))
+
+			projBefore, ok := tt.Find(projLabel)
+			if !ok {
+				t.Fatalf("project header %q missing before scroll; texts %q", projLabel, tt.Texts())
+			}
+			countBefore, ok := tt.Find(countLabel)
+			if !ok {
+				t.Fatalf("session count %q missing before scroll; texts %q", countLabel, tt.Texts())
+			}
+			firstBefore, ok := tt.Find("Session 01")
+			if !ok {
+				t.Fatalf("first session missing before scroll; texts %q", tt.Texts())
+			}
+
+			sideW := a.prefs.SidebarWidth
+			tt.Scroll(ui.Point{X: sideW / 2, Y: 300}, 0, 260)
+			tt.Frame()
+			tt.Frame()
+			shot(t, tt, "sidebar-fixed-header-after-"+tc.name)
+
+			firstAfter, firstVisible := tt.Find("Session 01")
+			if firstVisible && firstAfter.Y >= firstBefore.Y-20 {
+				t.Fatalf("task groups did not scroll: Session 01 before=%+v after=%+v", firstBefore, firstAfter)
+			}
+
+			projAfter, ok := tt.Find(projLabel)
+			if !ok {
+				t.Fatalf("project header %q scrolled out of view; texts %q", projLabel, tt.Texts())
+			}
+			countAfter, ok := tt.Find(countLabel)
+			if !ok {
+				t.Fatalf("session count %q scrolled out of view; texts %q", countLabel, tt.Texts())
+			}
+			if math.Abs(float64(projAfter.Y-projBefore.Y)) > 0.5 || math.Abs(float64(projAfter.X-projBefore.X)) > 0.5 {
+				t.Fatalf("project header moved on scroll: before=%+v after=%+v", projBefore, projAfter)
+			}
+			if math.Abs(float64(countAfter.Y-countBefore.Y)) > 0.5 || math.Abs(float64(countAfter.X-countBefore.X)) > 0.5 {
+				t.Fatalf("session count moved on scroll: before=%+v after=%+v", countBefore, countAfter)
+			}
+
+			if err := tt.Click(countLabel); err != nil {
+				t.Fatalf("clicking fixed session count failed after scroll: %v", err)
+			}
+			tt.Frame()
+			if !a.overview.open {
+				t.Fatal("clicking fixed session count did not open overview after scroll")
+			}
+		})
+	}
+}
