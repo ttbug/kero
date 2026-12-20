@@ -760,12 +760,18 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 		}
 		return g
 	}
-	hasSelected := false
-	for _, s := range g.sessions {
-		if s.ID == a.selected {
-			hasSelected = true
+	isGroupActive := func() bool {
+		_ = sig.sidebarRev.Get()
+		_ = sig.selected.Get()
+		_ = sig.workspace.Get()
+		for _, s := range liveGroup().sessions {
+			if s.ID == a.selected {
+				return true
+			}
 		}
+		return false
 	}
+	hasSelected := isGroupActive()
 	top := float32(12)
 	if gi == 0 {
 		top = 6
@@ -850,7 +856,15 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 		})
 		hdr.Children(func() {
 			turn := ui.AnimateTo(func() float32 { return 90 * (1 - b2f(collapsed)) }, ui.Snappy)
-			ui.Icon(chevronIcon).Style(style.Width(9), style.Height(9), style.TextColor(pal.textFaint), style.NoShrink(true), style.Rotate(turn.Get))
+			ui.Icon(chevronIcon).Style(
+				style.Width(8.5), style.Height(8.5), style.NoShrink(true), style.Rotate(turn.Get),
+				style.TextColor(func() style.Color {
+					if hovered.Get() || collapsed {
+						return pal.textMuted
+					}
+					return pal.textFaint.Alpha(0.55)
+				}),
+			)
 			if renaming {
 				renameSig := ui.NewSignal(a.renameBuf)
 				in := ui.TextInputBase(renameSig)
@@ -876,7 +890,7 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				})
 				return
 			}
-			ui.Icon(folderIcon).Style(style.Width(14), style.Height(14), style.TextColor(pal.textFaint), style.NoShrink(true))
+			a.projectFolderIcon(pal, key, isGroupActive, hovered.Get, collapsed)
 			ui.Text(func() string {
 				_ = sig.sidebarRev.Get()
 				return liveGroup().project.Name
@@ -1083,6 +1097,97 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				a.handoffArrows(pal, key, handoffLinks)
 			}
 		})
+	})
+}
+
+// folderOutlinePath constructs a single clean, rounded macOS-style folder
+// silhouette with a gently sloped top-left tab inside r.
+func folderOutlinePath(r ui.Rect) *ui.Path {
+	const segs = 5
+	x0, x1 := r.X+1.2, r.X+r.W-1.2
+	yTab, yBody, y1 := r.Y+2.4, r.Y+4.3, r.Y+r.H-2.2
+	xTabEnd, xSlopeEnd := r.X+6.0, r.X+7.8
+	const rTL, rTR, rBot = float32(1.7), float32(1.7), float32(2.2)
+
+	var p ui.Path
+	arc := func(cx, cy, rad float32, a0, a1 float64) {
+		for i := 1; i <= segs; i++ {
+			a := a0 + (a1-a0)*float64(i)/segs
+			p.LineTo(cx+rad*float32(math.Cos(a)), cy+rad*float32(math.Sin(a)))
+		}
+	}
+
+	p.MoveTo(x0, yTab+rTL)
+	arc(x0+rTL, yTab+rTL, rTL, math.Pi, 1.5*math.Pi)
+	p.LineTo(xTabEnd-0.6, yTab)
+	p.LineTo(xTabEnd, yTab+0.25)
+	p.LineTo(xSlopeEnd-0.5, yBody-0.25)
+	p.LineTo(xSlopeEnd+0.1, yBody)
+	p.LineTo(x1-rTR, yBody)
+	arc(x1-rTR, yBody+rTR, rTR, -0.5*math.Pi, 0)
+	p.LineTo(x1, y1-rBot)
+	arc(x1-rBot, y1-rBot, rBot, 0, 0.5*math.Pi)
+	p.LineTo(x0+rBot, y1)
+	arc(x0+rBot, y1-rBot, rBot, 0.5*math.Pi, math.Pi)
+	p.LineTo(x0, yTab+rTL)
+	return &p
+}
+
+// projectFolderIcon renders a minimal, airy translucent outline folder icon
+// aligned with Kero's thin-stroke iconography and light glass aesthetic:
+// a single whisper-thin rounded silhouette over a barely-there tinted wash.
+func (a *App) projectFolderIcon(pal *palette, key string, activeFn, hoveredFn func() bool, collapsed bool) {
+	box := ui.Box().Key("folder-icon-"+key).Style(style.Width(15), style.Height(15), style.NoShrink(true)).PassThrough(true)
+	var isActive, isHovered bool
+	ui.Effect(func() {
+		isActive = activeFn()
+		isHovered = hoveredFn()
+		box.Repaint()
+	})
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		outline := folderOutlinePath(r)
+		var fillCol, strokeCol style.Color
+		switch {
+		case isActive:
+			fillA := float32(0.11)
+			strokeA := float32(0.84)
+			if !pal.dark {
+				fillA = 0.09
+				strokeA = 0.80
+			}
+			if collapsed {
+				fillA += 0.04
+			}
+			if isHovered {
+				fillA += 0.04
+				strokeA = min(strokeA+0.10, 0.96)
+			}
+			fillCol = pal.accent.Alpha(fillA)
+			strokeCol = pal.accent.Alpha(strokeA)
+		default:
+			base := pal.textMuted
+			if isHovered {
+				base = pal.textMuted.Mix(pal.accent, 0.35)
+			}
+			fillA := float32(0.035)
+			strokeA := float32(0.68)
+			if !pal.dark {
+				fillA = 0.03
+				strokeA = 0.62
+			}
+			if collapsed {
+				fillA += 0.025
+			}
+			if isHovered {
+				fillA += 0.035
+				strokeA += 0.14
+			}
+			fillCol = base.Alpha(fillA)
+			strokeCol = base.Alpha(strokeA)
+		}
+
+		p.FillPath(outline, fillCol)
+		p.StrokePath(outline, 1.15, strokeCol)
 	})
 }
 

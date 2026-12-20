@@ -1400,3 +1400,77 @@ func TestSidebarNewSessionButtonHoverStrengthens(t *testing.T) {
 		})
 	}
 }
+
+func TestSidebarProjectFolderGlassIconStates(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		theme string
+		dark  bool
+	}{
+		{"paper-dark", "paper", true},
+		{"paper-light", "paper", false},
+		{"apricot-dark", "apricot", true},
+		{"apricot-light", "apricot", false},
+		{"tokyonight-dark", "TokyoNight Moon", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			a.set.DarkTheme = tc.theme
+			a.set.LightTheme = tc.theme
+			a.st.Projects = []proto.Project{
+				{ID: "p1", Name: "alpha", Dir: "/tmp/alpha"},
+				{ID: "p2", Name: "beta", Dir: "/tmp/beta"},
+				{ID: "p3", Name: "gamma", Dir: "/tmp/gamma"},
+			}
+			a.st.Sessions = []proto.Session{
+				{ID: "s1", Project: "p1", Name: "活跃会话", Pane: proto.Pane{ID: "a", Shell: "zsh", Agent: "claude", Status: proto.Idle, Progress: -1}},
+				{ID: "s2", Project: "p2", Name: "展开分组", Pane: proto.Pane{ID: "b", Shell: "zsh", Agent: "codex", Status: proto.Idle, Progress: -1}},
+				{ID: "s3", Project: "p3", Name: "折叠分组", Pane: proto.Pane{ID: "c", Shell: "zsh", Status: proto.Idle, Progress: -1}},
+			}
+			a.prefs.Collapsed = map[string]bool{"p3": true}
+			a.selected = "s1"
+
+			tt := ui.NewTester(a.view, 1100, 700)
+			tt.SetDark(tc.dark)
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			tt.Frame()
+			shot(t, tt, "sidebar-folder-glass-"+tc.name)
+
+			alphaName, ok := tt.Find("alpha")
+			if !ok {
+				t.Fatal("missing alpha project header")
+			}
+			betaName, ok := tt.Find("beta")
+			if !ok {
+				t.Fatal("missing beta project header")
+			}
+			// Sample center of the 16x16 folder icon immediately left of each project name.
+			sampleIcon := func(img interface{ RGBAAt(x, y int) color.RGBA }, nameRect ui.Rect) color.RGBA {
+				cx := int(math.Round(float64(nameRect.X - 6 - 8)))
+				cy := int(math.Round(float64(nameRect.Y + nameRect.H/2 + 2)))
+				return img.RGBAAt(cx, cy)
+			}
+			img1 := tt.Image()
+			alphaActive := sampleIcon(img1, alphaName)
+			betaInactive := sampleIcon(img1, betaName)
+			if alphaActive == betaInactive {
+				t.Fatalf("%s: active folder icon %v matched inactive %v", tc.name, alphaActive, betaInactive)
+			}
+
+			// Selecting s2 in beta should reactively switch the folder tint without rebuilding the sidebar.
+			a.selectSession("s2")
+			tt.Frame()
+			img2 := tt.Image()
+			alphaAfter := sampleIcon(img2, alphaName)
+			betaAfter := sampleIcon(img2, betaName)
+			if alphaAfter == alphaActive {
+				t.Fatalf("%s: alpha folder icon did not dim after leaving project (%v)", tc.name, alphaAfter)
+			}
+			if betaAfter == betaInactive {
+				t.Fatalf("%s: beta folder icon did not highlight after selecting s2 (%v)", tc.name, betaAfter)
+			}
+		})
+	}
+}
