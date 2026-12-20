@@ -241,6 +241,7 @@
   "reviewBannerFrom": "源自 {title} ({agent})",
   "reviewBannerFromNoTitle": "源自 {agent}",
   "reviewRunning": "审查中",
+  "reviewWaiting": "等待审批",
   "reviewReady": "方案就绪",
   "reviewDelivered": "已发回",
   "reviewUnavailable": "审查暂不可用",

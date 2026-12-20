@@ -241,7 +241,9 @@ func transcriptPath(agent, id string) string {
 		}
 		path, _, err = findTranscript(id, filepath.Join(dir, "sessions", "*", "*", "*", "rollout-*"+id+".jsonl"))
 	case "antigravity":
-		path, _, err = findTranscript(id, filepath.Join(proto.Home(), ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs", "transcript.jsonl"))
+		if path, _, err = findTranscript(id, filepath.Join(proto.Home(), ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs", "transcript_full.jsonl")); err != nil {
+			path, _, err = findTranscript(id, filepath.Join(proto.Home(), ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs", "transcript.jsonl"))
+		}
 	default:
 		return ""
 	}

@@ -2760,6 +2760,18 @@ func (msgs Messages) ReviewRunning() string {
 	return Catalog.Format(msgs.locale, "reviewRunning", nil)
 }
 
+// ReviewWaiting says "Needs approval"
+// in the language the app shows.
+func ReviewWaiting() string {
+	return Catalog.Say("reviewWaiting", nil)
+}
+
+// ReviewWaiting says "Needs approval"
+// in the language of msgs.
+func (msgs Messages) ReviewWaiting() string {
+	return Catalog.Format(msgs.locale, "reviewWaiting", nil)
+}
+
 // ReviewReady says "Plan ready"
 // in the language the app shows.
 func ReviewReady() string {

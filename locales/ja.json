@@ -241,6 +241,7 @@
   "reviewBannerFrom": "元: {title} ({agent})",
   "reviewBannerFromNoTitle": "元: {agent}",
   "reviewRunning": "レビュー中",
+  "reviewWaiting": "承認待ち",
   "reviewReady": "方針確定",
   "reviewDelivered": "送信済み",
   "reviewUnavailable": "レビュー不可",

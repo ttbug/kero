@@ -64,6 +64,7 @@ type appSignals struct {
 	handoffRev      *ui.Signal[uint64]
 	reviewRev       *ui.Signal[uint64]
 	reviewReportRev *ui.Signal[uint64]
+	reviewSelRev    *ui.Signal[uint64]
 	wheelRev        *ui.Signal[uint64]
 	findRev         *ui.Signal[uint64]
 	branchRev       *ui.Signal[uint64]
@@ -117,6 +118,7 @@ func newAppSignals() *appSignals {
 		handoffRev:       ui.NewSignal[uint64](0),
 		reviewRev:        ui.NewSignal[uint64](0),
 		reviewReportRev:  ui.NewSignal[uint64](0),
+		reviewSelRev:     ui.NewSignal[uint64](0),
 		wheelRev:         ui.NewSignal[uint64](0),
 		findRev:          ui.NewSignal[uint64](0),
 		branchRev:        ui.NewSignal[uint64](0),

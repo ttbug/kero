@@ -279,17 +279,22 @@ func (a *App) openReviewPlan(s *proto.Session, paneID string) {
 				}
 				return
 			}
-			cur := a.session(sid)
-			if cur == nil {
-				return
-			}
-			if cur.Review == nil || a.selected != sid {
-				return
-			}
-			a.reviewPreview = newReviewReport(sid, paneID, res)
-			a.syncDialogs()
+			a.applyReviewPlan(sid, paneID, res)
 		})
 	}()
+}
+
+func (a *App) applyReviewPlan(sid, paneID string, res proto.ReviewPlanResult) {
+	cur := a.session(sid)
+	if cur == nil || cur.Review == nil || a.selected != sid {
+		return
+	}
+	if res.Path != "" {
+		cur.Review.PlanDoc = res.Path
+	}
+	a.reviewPreview = reopenReviewReport(a.reviewPreview, sid, paneID, res)
+	bumpSig(a.signals().reviewSelRev)
+	a.syncDialogs()
 }
 
 func (a *App) sendReviewBack(s *proto.Session, fallbackNew bool) {
@@ -394,12 +399,17 @@ func (a *App) paneReviewBanner(pal *palette, s *proto.Session, p *proto.Pane, mu
 		}
 		curPal := a.palette()
 		ready := cp.ID == r.ReviewPaneID && cp.Status == proto.Idle && cp.Agent == r.TargetAgent
+		waiting := cp.ID == r.ReviewPaneID && cp.Status == proto.Waiting && cp.Agent == r.TargetAgent
 		badge := locales.ReviewBannerBadge()
+		badgeAccent := curPal.success
 		switch {
 		case r.SentBack:
 			badge = locales.ReviewDelivered()
 		case cp.Status == proto.Working:
 			badge = locales.ReviewRunning()
+		case waiting:
+			badge = locales.ReviewWaiting()
+			badgeAccent = curPal.attention
 		case !ready:
 			badge = locales.ReviewUnavailable()
 		case r.PlanDoc != "":
@@ -413,9 +423,9 @@ func (a *App) paneReviewBanner(pal *palette, s *proto.Session, p *proto.Pane, mu
 		banner.Children(func() {
 			ui.Row().Key("row").Style(style.Height(38), style.Padding(0, 12), style.Gap(8), style.Align(style.Center), style.Background(bg)).Children(func() {
 				// Left status badge.
-				ui.Row().Key("badge").Style(style.Height(22), style.Padding(0, 8), style.Gap(5), style.Radius(6), style.Align(style.Center), style.NoShrink(true), style.Background(curPal.success.Alpha(0.14))).Children(func() {
-					ui.Icon(reviewShieldIcon).Style(style.Width(12), style.Height(12), style.TextColor(curPal.success), style.NoShrink(true))
-					ui.Text(badge).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(curPal.success), style.SingleLine(true))
+				ui.Row().Key("badge").Style(style.Height(22), style.Padding(0, 8), style.Gap(5), style.Radius(6), style.Align(style.Center), style.NoShrink(true), style.Background(badgeAccent.Alpha(0.14))).Children(func() {
+					ui.Icon(reviewShieldIcon).Style(style.Width(12), style.Height(12), style.TextColor(badgeAccent), style.NoShrink(true))
+					ui.Text(badge).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(badgeAccent), style.SingleLine(true))
 				})
 
 				// Parent source summary (clickable to jump to parent if alive).
@@ -511,16 +521,22 @@ func (a *App) paneReviewBanner(pal *palette, s *proto.Session, p *proto.Pane, mu
 						style.Height(24), style.Padding(0, 10), style.Gap(5), style.Radius(7), style.Align(style.Center), style.NoShrink(true),
 						style.Background(sendBg),
 						style.Hover(style.Background(curPal.success.Alpha(0.24))),
-					).Disabled(!ready || r.PlanDoc == "" || r.PlanDoc != a.reviewPreview.plan.Path || sid != a.reviewPreview.sid || len(a.reviewPreview.ids()) == 0).Label(locales.ReviewSendBack()).Tooltip(locales.ReviewSendBackTip())
+					).Disabled(!ready).Label(locales.ReviewSendBack()).Tooltip(locales.ReviewSendBackTip())
 					sendBtn.Children(func() {
 						ui.Icon(returnIcon).Style(style.Width(11), style.Height(11), style.TextColor(sendFg), style.NoShrink(true))
 						ui.Text(locales.ReviewSendBack()).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(sendFg), style.SingleLine(true))
 					})
 					sendBtn.OnClick(func() {
-						if cs := a.session(sid); cs != nil {
-							a.sendReviewBack(cs, false)
-							a.syncUI()
+						cs := a.session(sid)
+						if cs == nil || cs.Review == nil {
+							return
 						}
+						if cs.Review.PlanDoc == "" || cs.Review.PlanDoc != a.reviewPreview.plan.Path || sid != a.reviewPreview.sid || len(a.reviewPreview.ids()) == 0 {
+							a.openReviewPlan(cs, pid)
+							return
+						}
+						a.sendReviewBack(cs, false)
+						a.syncUI()
 					})
 				})
 			})

@@ -962,6 +962,42 @@ func TestRunHookSilentReviewInjection(t *testing.T) {
 	if strings.Contains(resumeOut.HookSpecificOutput.AdditionalContext, "<review_context") {
 		t.Fatalf("resume unexpectedly re-injected review context:\n%s", resumeOut.HookSpecificOutput.AdditionalContext)
 	}
+
+	// 3. KERO_REVIEW_DOC env fallback injects review_context on startup if session is not yet in state,
+	//    and still skips on resume.
+	t.Setenv("KERO_SESSION", "s-not-yet-in-state")
+	t.Setenv("KERO_REVIEW_DOC", docPath)
+	out.Reset()
+	if err := runHook([]string{"claude"}, strings.NewReader(`{"hook_event_name":"SessionStart","session_id":"c-rev-2","cwd":"/repo","source":"startup"}`), &out); err != nil {
+		t.Fatalf("claude env fallback hook: %v", err)
+	}
+	var envOut struct {
+		HookSpecificOutput struct {
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &envOut); err != nil {
+		t.Fatalf("invalid env fallback JSON (%v): %s", err, out.String())
+	}
+	if !strings.Contains(envOut.HookSpecificOutput.AdditionalContext, "<review_context") ||
+		!strings.Contains(envOut.HookSpecificOutput.AdditionalContext, "重点检查锁顺序") {
+		t.Fatalf("env fallback missing review context:\n%s", envOut.HookSpecificOutput.AdditionalContext)
+	}
+	out.Reset()
+	if err := runHook([]string{"claude"}, strings.NewReader(`{"hook_event_name":"SessionStart","session_id":"c-rev-2","cwd":"/repo","source":"resume"}`), &out); err != nil {
+		t.Fatalf("claude env fallback resume hook: %v", err)
+	}
+	var envResumeOut struct {
+		HookSpecificOutput struct {
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &envResumeOut); err != nil {
+		t.Fatalf("invalid env resume JSON (%v): %s", err, out.String())
+	}
+	if strings.Contains(envResumeOut.HookSpecificOutput.AdditionalContext, "<review_context") {
+		t.Fatalf("env fallback unexpectedly injected on resume:\n%s", envResumeOut.HookSpecificOutput.AdditionalContext)
+	}
 }
 
 // A test binary is no kerod: started as one, it would run the tests

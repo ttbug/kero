@@ -577,17 +577,13 @@ func (a *App) sidebarStructKey() string {
 		if collapsed {
 			return
 		}
-		liveIDs := make(map[string]bool, len(g.sessions))
-		for _, s := range g.sessions {
-			liveIDs[s.ID] = true
-		}
+		isChild, _ := reviewChildMask(g.sessions)
 		for i, s := range g.sessions {
-			isChild := s.Review != nil && s.Review.Parent != "" && liveIDs[s.Review.Parent]
 			expanded := len(s.Panes) > 1 && a.prefs.Expanded[s.ID]
 			b.WriteString(",S:")
 			b.WriteString(s.ID)
 			b.WriteByte(':')
-			b.WriteString(strconv.FormatBool(isChild))
+			b.WriteString(strconv.FormatBool(isChild[i]))
 			b.WriteByte(':')
 			b.WriteString(strconv.FormatBool(expanded))
 			if expanded {
@@ -635,19 +631,30 @@ func (a *App) sidebarStructKey() string {
 	return b.String()
 }
 
+func reviewChildMask(sessions []*proto.Session) ([]bool, map[string]int) {
+	isChild := make([]bool, len(sessions))
+	counts := make(map[string]int)
+	curParent := ""
+	for i, s := range sessions {
+		if s.Review != nil && s.Review.Parent != "" && s.Review.Parent == curParent {
+			isChild[i] = true
+			counts[curParent]++
+			continue
+		}
+		curParent = s.ID
+	}
+	return isChild, counts
+}
+
 func (a *App) groupWorkingKey(h *host, key string) string {
 	g, ok := a.findGroup(h, key)
 	if !ok || len(g.sessions) == 0 {
 		return ""
 	}
-	liveIDs := make(map[string]bool, len(g.sessions))
-	for _, s := range g.sessions {
-		liveIDs[s.ID] = true
-	}
+	isChild, _ := reviewChildMask(g.sessions)
 	var b strings.Builder
-	for _, s := range g.sessions {
-		isChild := s.Review != nil && s.Review.Parent != "" && liveIDs[s.Review.Parent]
-		if s.Status == proto.Working && !isChild {
+	for i, s := range g.sessions {
+		if s.Status == proto.Working && !isChild[i] {
 			if b.Len() > 0 {
 				b.WriteByte(',')
 			}
@@ -668,14 +675,10 @@ func (a *App) groupWorkingLayout(h *host, key string, detailed bool) (workingY [
 		rowHt = rowH2
 		midOff = 25
 	}
-	liveIDs := make(map[string]bool, len(g.sessions))
-	for _, s := range g.sessions {
-		liveIDs[s.ID] = true
-	}
+	isChild, _ := reviewChildMask(g.sessions)
 	curY := float32(5)
-	for _, s := range g.sessions {
-		isChild := s.Review != nil && s.Review.Parent != "" && liveIDs[s.Review.Parent]
-		if s.Status == proto.Working && !isChild {
+	for i, s := range g.sessions {
+		if s.Status == proto.Working && !isChild[i] {
 			if pulses == nil {
 				pulses = make(map[string]treePulse)
 			}
@@ -1019,18 +1022,7 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 			rowHt = rowH2
 			iconOffTop = 12
 		}
-		liveIDs := make(map[string]bool, len(g.sessions))
-		for _, s := range g.sessions {
-			liveIDs[s.ID] = true
-		}
-		reviewCounts := make(map[string]int)
-		isChild := make([]bool, len(g.sessions))
-		for i, s := range g.sessions {
-			if s.Review != nil && s.Review.Parent != "" && liveIDs[s.Review.Parent] {
-				isChild[i] = true
-				reviewCounts[s.Review.Parent]++
-			}
-		}
+		isChild, reviewCounts := reviewChildMask(g.sessions)
 		iconTopY := make([]float32, len(g.sessions))
 		iconBotY := make([]float32, len(g.sessions))
 		curY := float32(5)

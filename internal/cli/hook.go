@@ -201,16 +201,20 @@ func hookContext(c *client.Client, pane, sid string, away, isResume bool) string
 			"and tells the user what you are doing.", sid, pane)
 	}
 	if c == nil {
+		appendEnvReviewContext(&b, away, isResume)
 		return b.String()
 	}
 	var st proto.State
 	if c.Call("state", nil, &st) != nil {
+		appendEnvReviewContext(&b, away, isResume)
 		return b.String()
 	}
+	foundSession := false
 	for _, s := range st.Sessions {
 		if s.ID != sid || len(s.Panes) == 0 {
 			continue
 		}
+		foundSession = true
 		switch {
 		case s.AgentNamed:
 			fmt.Fprintf(&b, " This conversation named the session %q: leave its name alone.", s.Name)
@@ -223,12 +227,28 @@ func hookContext(c *client.Client, pane, sid string, away, isResume bool) string
 			}
 		}
 		if !isResume && s.Review != nil && s.Review.Silent && s.Review.Doc != "" && s.Panes[0].ID == pane {
-			if doc := readHandoffDocForHook(s.Review.Doc); doc != "" {
-				fmt.Fprintf(&b, "\n\n<review_context path=%q mode=%q>\nYou are running an independent quality review for a parent session. Read this review context carefully. In this first turn, output an overall verdict and a prioritized P0/P1/P2 fix plan ONLY. Do NOT modify project files or run Git write commands.\n\n%s\n</review_context>", s.Review.Doc, s.Review.Mode, doc)
-			}
+			appendReviewContext(&b, s.Review.Doc, s.Review.Mode)
 		}
 	}
+	if !foundSession {
+		appendEnvReviewContext(&b, away, isResume)
+	}
 	return b.String()
+}
+
+func appendEnvReviewContext(b *strings.Builder, away, isResume bool) {
+	if away || isResume {
+		return
+	}
+	if docPath := strings.TrimSpace(os.Getenv("KERO_REVIEW_DOC")); docPath != "" {
+		appendReviewContext(b, docPath, "plan_first")
+	}
+}
+
+func appendReviewContext(b *strings.Builder, docPath, mode string) {
+	if doc := readHandoffDocForHook(docPath); doc != "" {
+		fmt.Fprintf(b, "\n\n<review_context path=%q mode=%q>\nYou are running an independent quality review for a parent session. Read this review context carefully. In this first turn, output an overall verdict and a prioritized P0/P1/P2 fix plan ONLY. Do NOT modify project files or run Git write commands.\n\n%s\n</review_context>", docPath, mode, doc)
+	}
 }
 
 func readHandoffDocForHook(path string) string {

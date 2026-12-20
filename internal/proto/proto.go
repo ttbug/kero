@@ -411,6 +411,9 @@ func (r *ReviewInfo) MatchesSource(p *Pane) bool {
 	if p.AgentSession == nil {
 		return r.SourceAgentSessionID == ""
 	}
+	if r.SourceAgentSessionID == "" {
+		return p.AgentSession.Agent == r.SourceAgent
+	}
 	return p.AgentSession.Agent == r.SourceAgent && p.AgentSession.ID == r.SourceAgentSessionID
 }
 

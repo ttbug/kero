@@ -181,6 +181,36 @@ func extractTranscriptAssistantAfter(agent, path string, offset int64) string {
 	return latestAssistantText(agent, path, offset, nil)
 }
 
+type assistantLineParser struct {
+	agent          string
+	claudeMsgTexts map[string][]string
+	lineNo         int
+}
+
+func newAssistantLineParser(agent string) *assistantLineParser {
+	p := &assistantLineParser{agent: agent}
+	if agent == "claude" {
+		p.claudeMsgTexts = map[string][]string{}
+	}
+	return p
+}
+
+func (p *assistantLineParser) parse(line []byte) string {
+	p.lineNo++
+	if p.agent != "claude" {
+		return parseAssistantMessageLine(p.agent, line)
+	}
+	id, text := parseClaudeAssistantLine(line)
+	if text == "" {
+		return ""
+	}
+	if id == "" {
+		id = fmt.Sprintf("#%d", p.lineNo)
+	}
+	p.claudeMsgTexts[id] = append(p.claudeMsgTexts[id], text)
+	return strings.TrimSpace(strings.Join(p.claudeMsgTexts[id], "\n"))
+}
+
 func latestAssistantText(agent, path string, offset int64, extract func(string) string) string {
 	if path == "" {
 		return ""
@@ -201,12 +231,13 @@ func latestAssistantText(agent, path string, offset int64, extract func(string) 
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64<<10), 8<<20)
 	var latest string
+	assistant := newAssistantLineParser(agent)
 	for sc.Scan() {
 		line := bytes.TrimSpace(sc.Bytes())
 		if len(line) == 0 {
 			continue
 		}
-		if msg := parseAssistantMessageLine(agent, line); msg != "" {
+		if msg := assistant.parse(line); msg != "" {
 			if extract != nil {
 				msg = extract(msg)
 			}
@@ -234,6 +265,7 @@ func extractTranscriptFallback(agent, path string) (string, string) {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 64<<10), 8<<20)
 	var lastUser, lastAssistant string
+	assistant := newAssistantLineParser(agent)
 	for sc.Scan() {
 		line := bytes.TrimSpace(sc.Bytes())
 		if len(line) == 0 {
@@ -242,7 +274,7 @@ func extractTranscriptFallback(agent, path string) (string, string) {
 		if u := parseUserMessageLine(agent, line); u != "" {
 			lastUser = u
 		}
-		if a := parseAssistantMessageLine(agent, line); a != "" {
+		if a := assistant.parse(line); a != "" {
 			lastAssistant = a
 		}
 	}
@@ -265,19 +297,35 @@ func extractTranscriptFallback(agent, path string) (string, string) {
 	return out, "transcript-fallback"
 }
 
+func parseClaudeAssistantLine(line []byte) (string, string) {
+	var e struct {
+		Type      string `json:"type"`
+		UUID      string `json:"uuid"`
+		Sidechain bool   `json:"isSidechain"`
+		Message   struct {
+			ID      string          `json:"id"`
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &e) != nil || e.Sidechain {
+		return "", ""
+	}
+	if e.Type != "assistant" && e.Message.Role != "assistant" {
+		return "", ""
+	}
+	id := e.Message.ID
+	if id == "" {
+		id = e.UUID
+	}
+	return id, strings.TrimSpace(extractJSONTextContent(e.Message.Content))
+}
+
 func parseAssistantMessageLine(agent string, line []byte) string {
 	switch agent {
 	case "claude":
-		var e struct {
-			Type    string `json:"type"`
-			Message struct {
-				Role    string          `json:"role"`
-				Content json.RawMessage `json:"content"`
-			} `json:"message"`
-		}
-		if json.Unmarshal(line, &e) == nil && (e.Type == "assistant" || e.Message.Role == "assistant") {
-			return strings.TrimSpace(extractJSONTextContent(e.Message.Content))
-		}
+		_, text := parseClaudeAssistantLine(line)
+		return text
 	case "codex":
 		var e struct {
 			Type    string          `json:"type"`
@@ -317,12 +365,14 @@ func parseAssistantMessageLine(agent string, line []byte) string {
 		}
 	case "antigravity":
 		var e struct {
-			Type    string          `json:"type"`
-			Role    string          `json:"role"`
-			Text    string          `json:"text"`
-			Content json.RawMessage `json:"content"`
-			Parts   json.RawMessage `json:"parts"`
-			Message struct {
+			Type      string          `json:"type"`
+			Status    string          `json:"status"`
+			Role      string          `json:"role"`
+			Text      string          `json:"text"`
+			Content   json.RawMessage `json:"content"`
+			Parts     json.RawMessage `json:"parts"`
+			ToolCalls json.RawMessage `json:"tool_calls"`
+			Message   struct {
 				Role    string          `json:"role"`
 				Content json.RawMessage `json:"content"`
 				Parts   json.RawMessage `json:"parts"`
@@ -332,6 +382,19 @@ func parseAssistantMessageLine(agent string, line []byte) string {
 			} `json:"plannerResponse"`
 		}
 		if json.Unmarshal(line, &e) == nil {
+			if e.Type == "PLANNER_RESPONSE" {
+				if e.Status != "" && e.Status != "DONE" {
+					return ""
+				}
+				var calls []json.RawMessage
+				if len(bytes.TrimSpace(e.ToolCalls)) > 0 && json.Unmarshal(e.ToolCalls, &calls) == nil && len(calls) > 0 {
+					return ""
+				}
+				if t := strings.TrimSpace(extractJSONTextContent(e.Content)); t != "" {
+					return t
+				}
+				return ""
+			}
 			if strings.TrimSpace(e.PlannerResponse.Response) != "" {
 				return strings.TrimSpace(e.PlannerResponse.Response)
 			}
@@ -359,13 +422,14 @@ func parseUserMessageLine(agent string, line []byte) string {
 	switch agent {
 	case "claude":
 		var e struct {
-			Type    string `json:"type"`
-			Message struct {
+			Type      string `json:"type"`
+			Sidechain bool   `json:"isSidechain"`
+			Message   struct {
 				Role    string          `json:"role"`
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		}
-		if json.Unmarshal(line, &e) == nil && (e.Type == "user" || e.Message.Role == "user") {
+		if json.Unmarshal(line, &e) == nil && !e.Sidechain && (e.Type == "user" || e.Message.Role == "user") {
 			return strings.TrimSpace(extractJSONTextContent(e.Message.Content))
 		}
 	case "codex":
@@ -422,6 +486,12 @@ func parseUserMessageLine(agent string, line []byte) string {
 			} `json:"userInput"`
 		}
 		if json.Unmarshal(line, &e) == nil {
+			if e.Type == "USER_INPUT" {
+				if t := extractAntigravityUserPrompt(extractJSONTextContent(e.Content)); t != "" {
+					return t
+				}
+				return ""
+			}
 			if strings.TrimSpace(e.UserInput.UserResponse) != "" {
 				return strings.TrimSpace(e.UserInput.UserResponse)
 			}

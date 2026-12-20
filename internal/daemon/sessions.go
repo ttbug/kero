@@ -325,6 +325,12 @@ func (d *Daemon) startPane(sid string, p proto.CreateParams, dir string) (*pane,
 
 // create starts a session, or a pane of one with p.Split.
 func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
+	return d.createSession(p, nil)
+}
+
+// createSession starts a new session and optionally runs configure under d.mu
+// before inserting the session into d.sessions and broadcasting state.
+func (d *Daemon) createSession(p proto.CreateParams, configure func(s *session, pn *pane)) (proto.Session, error) {
 	d.mu.Lock()
 	if d.ending {
 		// The daemon is shutting down: a session made now would go
@@ -382,6 +388,9 @@ func (d *Daemon) create(p proto.CreateParams) (proto.Session, error) {
 		pn.close()
 		d.removeWorktree(wt)
 		return proto.Session{}, errors.New("kerod is shutting down")
+	}
+	if configure != nil {
+		configure(s, pn)
 	}
 	i := len(d.sessions)
 	if p.Before != "" {
@@ -588,11 +597,24 @@ func (d *Daemon) move(p proto.MoveParams) error {
 		return fmt.Errorf("no session %s", p.ID)
 	}
 	old := s.project
-	if p.Project != "" {
-		s.project = d.projectFor(p.Project, "")
-	}
 	i := slices.Index(d.sessions, s)
-	d.sessions = slices.Delete(d.sessions, i, i+1)
+	end := i + 1
+	for end < len(d.sessions) {
+		child := d.sessions[end]
+		if child.project == old && child.review != nil && child.review.Parent == s.id {
+			end++
+			continue
+		}
+		break
+	}
+	block := slices.Clone(d.sessions[i:end])
+	if p.Project != "" {
+		target := d.projectFor(p.Project, "")
+		for _, item := range block {
+			item.project = target
+		}
+	}
+	d.sessions = slices.Delete(d.sessions, i, end)
 	// Index counts the project's sessions: insert before the one there.
 	at, n := len(d.sessions), 0
 	for j, o := range d.sessions {
@@ -606,13 +628,20 @@ func (d *Daemon) move(p proto.MoveParams) error {
 		n++
 		at = j + 1
 	}
-	d.sessions = slices.Insert(d.sessions, at, s)
+	d.sessions = slices.Insert(d.sessions, at, block...)
 	if old != s.project {
 		d.dropEmptyLocked(old)
 	}
-	lead := focusedLocked(s)
+	var leads []*pane
+	if p.Project != "" {
+		for _, item := range block {
+			if lead := focusedLocked(item); lead != nil {
+				leads = append(leads, lead)
+			}
+		}
+	}
 	d.mu.Unlock()
-	if p.Project != "" && lead != nil {
+	for _, lead := range leads {
 		// The user put the session there: the shell's directory alone
 		// shouldn't undo it.
 		lead.settleFollow()

@@ -318,6 +318,7 @@
   "reviewBannerFrom": "From {title} ({agent})",
   "reviewBannerFromNoTitle": "From {agent}",
   "reviewRunning": "Reviewing",
+  "reviewWaiting": "Needs approval",
   "reviewReady": "Plan ready",
   "reviewDelivered": "Plan sent",
   "reviewUnavailable": "Reviewer unavailable",

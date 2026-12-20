@@ -589,3 +589,206 @@ func TestReviewLastParentHasNoDanglingTrunk(t *testing.T) {
 	tt.Frame()
 	shot(t, tt, "review-last-parent-light")
 }
+
+func TestReviewWaitingBannerAndReportSelectionPersistence(t *testing.T) {
+	a := testApp(t)
+	a.local().conn = connReady
+	dir := t.TempDir()
+	now := time.Now().UnixMilli()
+
+	planFile := filepath.Join(dir, "plan-r1.md")
+	planResult := proto.ReviewPlanResult{
+		Path:    planFile,
+		Verdict: "Needs fixes",
+		Issues: []proto.ReviewIssue{
+			{ID: "P0-01", Status: "open", Title: "Fix race condition", Detail: "Guard shared map"},
+			{ID: "P1-02", Status: "open", Title: "Handle nil slice", Detail: "Check bounds"},
+		},
+	}
+	var freshNext bool
+	planCalled := make(chan proto.ReviewPlanParams, 4)
+	cl, stop := projectClient(t, func(method string, raw json.RawMessage) (any, error) {
+		if method == "review.plan" {
+			var p proto.ReviewPlanParams
+			_ = json.Unmarshal(raw, &p)
+			planCalled <- p
+			res := planResult
+			res.Fresh = freshNext
+			if freshNext {
+				res.Path = filepath.Join(dir, "plan-r1-v2.md")
+			}
+			return res, nil
+		}
+		return true, nil
+	})
+	a.local().cl = cl
+	defer stop()
+
+	parent := proto.Session{
+		ID:      "s1",
+		Project: "p1",
+		Name:    "parent-task",
+		Focus:   "p1",
+		Panes: []proto.Pane{{
+			ID: "p1", Shell: "zsh", Dir: dir, Agent: "codex", Process: "codex",
+			Status: proto.Idle, Progress: -1, Created: now - 180000, Activity: now - 30000,
+			Cols: 100, Rows: 30,
+		}},
+	}
+	parent.Pane = parent.Panes[0]
+
+	child := proto.Session{
+		ID:      "r1",
+		Project: "p1",
+		Review: &proto.ReviewInfo{
+			Parent:       "s1",
+			SourcePaneID: "p1",
+			ReviewPaneID: "p2",
+			SourceDir:    dir,
+			Mode:         "plan_first",
+			PlanDoc:      planFile,
+			SourceAgent:  "codex",
+			TargetAgent:  "claude",
+			SourceTitle:  "parent-task",
+		},
+		Focus: "p2",
+		Panes: []proto.Pane{{
+			ID: "p2", Shell: "zsh", Dir: dir, Agent: "claude", Process: "claude",
+			Status: proto.Waiting, Progress: -1, Created: now - 60000, Activity: now - 5000,
+			Cols: 100, Rows: 30,
+		}},
+	}
+	child.Pane = child.Panes[0]
+
+	a.st = proto.State{
+		Projects: []proto.Project{{ID: "p1", Name: "kero", Dir: dir}},
+		Sessions: []proto.Session{parent, child},
+	}
+	a.selected = "r1"
+	a.terms["p1"], a.terms["p2"] = &termEntry{}, &termEntry{}
+
+	tt := ui.NewTester(a.view, 1180, 660)
+	tt.SetDark(true)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+
+	// 1. Waiting reviewer shows ReviewWaiting badge instead of ReviewUnavailable.
+	if !tt.HasText(locales.ReviewWaiting()) {
+		t.Fatalf("expected %q when reviewer is Waiting; texts=%q", locales.ReviewWaiting(), tt.Texts())
+	}
+	if tt.HasText(locales.ReviewUnavailable()) {
+		t.Fatalf("unexpected %q when reviewer is Waiting", locales.ReviewUnavailable())
+	}
+	shot(t, tt, "review-waiting-banner-dark")
+	tt.SetDark(false)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	shot(t, tt, "review-waiting-banner-light")
+
+	// 2. Switch reviewer to Idle with no PlanDoc yet: clicking SendBack opens the plan picker via review.plan
+	//    and optimistically records PlanDoc so checkboxes/send are enabled immediately.
+	a.st.Sessions[1].Status = proto.Idle
+	a.st.Sessions[1].Panes[0].Status = proto.Idle
+	a.st.Sessions[1].Review.PlanDoc = ""
+	a.syncUI()
+	tt.Frame()
+	if err := tt.Click(locales.ReviewSendBack()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-planCalled:
+		if got.ID != "r1" {
+			t.Fatalf("review.plan params = %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("clicking SendBack with empty PlanDoc did not trigger review.plan")
+	}
+	// testApp leaves a.win nil so a.update is a no-op; apply the RPC result directly on the UI thread.
+	a.applyReviewPlan("r1", "p2", planResult)
+	a.syncUI()
+	tt.Frame()
+	if !a.reviewPreview.open {
+		t.Fatal("expected report dialog open after applyReviewPlan")
+	}
+	if a.st.Sessions[1].Review.PlanDoc != planFile {
+		t.Fatalf("PlanDoc = %q, want %q", a.st.Sessions[1].Review.PlanDoc, planFile)
+	}
+
+	// Close with 0 issues checked; clicking SendBack again when PlanDoc is set and 0 checked opens review.plan.
+	if err := tt.Click(locales.CommonClose()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.reviewPreview.open {
+		t.Fatal("expected report dialog closed")
+	}
+	if err := tt.Click(locales.ReviewSendBack()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-planCalled:
+		if got.ID != "r1" {
+			t.Fatalf("review.plan params (0 checked) = %+v", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("clicking SendBack with PlanDoc set and 0 checked did not trigger review.plan")
+	}
+	a.applyReviewPlan("r1", "p2", planResult)
+	a.syncUI()
+	tt.Frame()
+	if !a.reviewPreview.open {
+		t.Fatal("expected report dialog reopened after 0-checked SendBack")
+	}
+
+	if err := tt.Click("P0-01  Fix race condition"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !slices.Equal(a.reviewPreview.ids(), []string{"P0-01"}) {
+		t.Fatalf("checked ids = %v, want [P0-01]", a.reviewPreview.ids())
+	}
+	if !tt.HasText(locales.ReviewSendSelected() + " (1)") {
+		t.Fatalf("missing updated send count; texts=%q", tt.Texts())
+	}
+
+	// Close report dialog; reopening same unchanged plan (!Fresh) preserves checked items.
+	if err := tt.Click(locales.CommonClose()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.reviewPreview.open {
+		t.Fatal("expected report dialog closed")
+	}
+	reopened := reopenReviewReport(a.reviewPreview, "r1", "p2", planResult)
+	if !slices.Equal(reopened.ids(), []string{"P0-01"}) {
+		t.Fatalf("reopening unchanged plan lost selection: %v", reopened.ids())
+	}
+	// A fresh plan resets selection.
+	freshPlan := planResult
+	freshPlan.Fresh = true
+	freshPlan.Path = filepath.Join(dir, "plan-r1-v2.md")
+	reset := reopenReviewReport(reopened, "r1", "p2", freshPlan)
+	if len(reset.ids()) != 0 {
+		t.Fatalf("fresh plan should clear selection, got %v", reset.ids())
+	}
+}
+
+func TestReviewDetachedChildHasNoBrokenTree(t *testing.T) {
+	parent := &proto.Session{ID: "p1"}
+	other := &proto.Session{ID: "s2"}
+	child := &proto.Session{ID: "r1", Review: &proto.ReviewInfo{Parent: "p1"}}
+
+	// Contiguous: child is nested under parent.
+	mask, counts := reviewChildMask([]*proto.Session{parent, child, other})
+	if !slices.Equal(mask, []bool{false, true, false}) || counts["p1"] != 1 {
+		t.Fatalf("contiguous mask=%v counts=%v", mask, counts)
+	}
+
+	// Detached: child is NOT marked as nested under unrelated 'other'.
+	mask, counts = reviewChildMask([]*proto.Session{parent, other, child})
+	if !slices.Equal(mask, []bool{false, false, false}) || len(counts) != 0 {
+		t.Fatalf("detached mask=%v counts=%v", mask, counts)
+	}
+}

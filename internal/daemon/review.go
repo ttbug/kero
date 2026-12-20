@@ -117,7 +117,7 @@ func (d *Daemon) review(p proto.ReviewParams) (proto.Session, error) {
 	afterID := d.reviewInsertAfterLocked(sid)
 	d.mu.Unlock()
 
-	info, err := d.create(proto.CreateParams{
+	info, err := d.createSession(proto.CreateParams{
 		Project: project,
 		Dir:     src.dir,
 		Command: cmd,
@@ -125,35 +125,31 @@ func (d *Daemon) review(p proto.ReviewParams) (proto.Session, error) {
 		After:   afterID,
 		Cols:    p.Cols,
 		Rows:    p.Rows,
+	}, func(ns *session, pn *pane) {
+		ns.agentNamed = false
+		ns.review = &proto.ReviewInfo{
+			Parent:               sid,
+			SourcePaneID:         sourcePaneID,
+			SourceAgentSessionID: src.id,
+			SourceDir:            src.dir,
+			ReviewPaneID:         pn.info.ID,
+			Mode:                 reviewModePlanFirst,
+			Doc:                  docPath,
+			Silent:               silent,
+			Scope:                scope,
+			SourceAgent:          src.agent,
+			TargetAgent:          p.Agent,
+			SourceTitle:          src.title,
+		}
+		d.clearPendingReviewLocked(sid, hadReview)
 	})
 	if err != nil {
 		return info, err
 	}
+	completed = true
 	if agentUsesDeferredPrompt(p.Agent) && len(info.Panes) > 0 {
 		go d.deliverInitialPrompt(info.Panes[0].ID, p.Agent, prompt)
 	}
-
-	d.mu.Lock()
-	if ns := d.findSessionLocked(info.ID); ns != nil {
-		ns.agentNamed = false
-		ns.review = &proto.ReviewInfo{
-			Parent:       sid,
-			SourcePaneID: sourcePaneID, SourceAgentSessionID: src.id, SourceDir: src.dir,
-			ReviewPaneID: info.Panes[0].ID,
-			Mode:         reviewModePlanFirst,
-			Doc:          docPath,
-			Silent:       silent,
-			Scope:        scope,
-			SourceAgent:  src.agent,
-			TargetAgent:  p.Agent,
-			SourceTitle:  src.title,
-		}
-		info = d.sessionInfo(ns)
-	}
-	d.clearPendingReviewLocked(sid, hadReview)
-	completed = true
-	d.mu.Unlock()
-	d.changed()
 	d.log.Printf("session %s reviews %s's task in session %s with %s (silent=%v mode=%s)",
 		info.ID, src.agent, sid, p.Agent, silent, summaryMode)
 	return info, nil
@@ -350,6 +346,7 @@ func (d *Daemon) reviewSendBack(p proto.ReviewSendBackParams) (res proto.ReviewS
 	projDir := d.projectDirLocked(project)
 	s.reviewSending = true
 	d.mu.Unlock()
+	var fallbackAgent string
 	defer func() {
 		d.mu.Lock()
 		s.reviewSending = false
@@ -357,6 +354,17 @@ func (d *Daemon) reviewSendBack(p proto.ReviewSendBackParams) (res proto.ReviewS
 			s.review.FixDoc = res.PlanDoc
 			s.review.SentBack = true
 			s.review.SentPlans = append(s.review.SentPlans, p.PlanDoc)
+			if res.CreatedNew && res.Session != nil && len(res.Session.Panes) > 0 {
+				s.review.Parent = res.Session.ID
+				s.review.SourcePaneID = res.Session.Panes[0].ID
+				s.review.SourceAgentSessionID = ""
+				if fallbackAgent != "" {
+					s.review.SourceAgent = fallbackAgent
+				}
+				if res.Session.Name != "" {
+					s.review.SourceTitle = res.Session.Name
+				}
+			}
 		}
 		d.mu.Unlock()
 		d.changed()
@@ -415,7 +423,8 @@ func (d *Daemon) reviewSendBack(p proto.ReviewSendBackParams) (res proto.ReviewS
 	if !slices.Contains(proto.HandoffAgents, agent) {
 		agent = meta.TargetAgent
 	}
-	info, err := d.create(proto.CreateParams{Project: project, Name: meta.SourceTitle, Dir: meta.SourceDir, Command: handoffCommand(agent, prompt), After: s.id, Cols: p.Cols, Rows: p.Rows})
+	fallbackAgent = agent
+	info, err := d.create(proto.CreateParams{Project: project, Name: meta.SourceTitle, Dir: meta.SourceDir, Command: handoffCommand(agent, prompt), Before: s.id, Cols: p.Cols, Rows: p.Rows})
 	if err != nil {
 		return res, err
 	}
