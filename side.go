@@ -1143,6 +1143,47 @@ func (a *App) changesViewer(pal *palette, s *proto.Session, width float32) {
 		rows, heads := buildRows()
 		cf.rows, cf.heads = rows, heads
 
+		heldOpacity := ui.AnimateTo(func() float32 {
+			_ = a.signals().sideRev.Get()
+			return 1 - 0.45*b2f(cf.held)
+		}, ui.Animation{Duration: 120 * time.Millisecond})
+		if a.side.workspace && len(displayed) == 1 {
+			cf.ls = nil
+			if a.side.cf != nil && a.side.cf.scope == scope {
+				a.side.cf.ls = nil
+			}
+			f := displayed[0]
+			ui.Effect(func() {
+				_ = a.signals().sideRev.Get()
+				if !cf.held {
+					a.syncFiles(scope, cf.pane, res.Root, displayed)
+				}
+				r, h := buildRows()
+				cf.rows, cf.heads = r, h
+				if a.side.cf != nil && a.side.cf.scope == scope {
+					a.side.cf.ls, a.side.cf.rows, a.side.cf.heads = nil, r, h
+				}
+			})
+			box := ui.Column().Key("files-"+scope).Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Align(style.Stretch), style.Opacity(heldOpacity.Get))
+			box.Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.NoShrink(true), style.Align(style.Stretch)).
+					Material(frostedSurface{blur: 12, tint: curPal.popoverGlass, opaque: curPal.card}).Children(func() {
+					a.fileHeader(curPal, scope, res.Root, f, nil, cf.remote)
+				})
+				ui.Show(func() bool {
+					_ = a.signals().sideRev.Get()
+					return ch.files[scope+"|"+f.Path] != nil && !a.fileCollapsed(scope, f)
+				}, func() {
+					curS := a.session(sid)
+					if curS == nil {
+						curS = cur
+					}
+					a.fileDiff(a.palette(), curS, scope, f, width, false)
+				})
+			})
+			return
+		}
+
 		rowsFn := func() []changeRow {
 			_ = a.signals().sideRev.Get()
 			if !cf.held {
@@ -1152,10 +1193,6 @@ func (a *App) changesViewer(pal *palette, s *proto.Session, width float32) {
 			cf.rows, cf.heads = r, h
 			return r
 		}
-		heldOpacity := ui.AnimateTo(func() float32 {
-			_ = a.signals().sideRev.Get()
-			return 1 - 0.45*b2f(cf.held)
-		}, ui.Animation{Duration: 120 * time.Millisecond})
 		box := ui.Row().Key("files-"+scope).Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch), style.Opacity(heldOpacity.Get))
 		box.Children(func() {
 			ls := ui.List(rowsFn, func(r changeRow) changeKey {
@@ -1167,7 +1204,7 @@ func (a *App) changesViewer(pal *palette, s *proto.Session, width float32) {
 					curS = cur
 				}
 				if r.diff {
-					a.fileDiff(rowPal, curS, scope, r.f, width)
+					a.fileDiff(rowPal, curS, scope, r.f, width, true)
 					return
 				}
 				gap := float32(sectionGap)
@@ -1351,10 +1388,14 @@ func (a *App) foldAllButton(pal *palette, scope string, files []proto.GitFile) {
 
 // fileDiff is a changed file's diff, under its header, or why it shows
 // none.
-func (a *App) fileDiff(pal *palette, s *proto.Session, scope string, f proto.GitFile, width float32) {
+func (a *App) fileDiff(pal *palette, s *proto.Session, scope string, f proto.GitFile, width float32, fitContent bool) {
 	sid := s.ID
 	ch := &a.side.changes
-	ui.Column().Style(style.Width(style.Fill), style.Align(style.Stretch), style.Padding(4, 0, sectionGap, 0)).Children(func() {
+	col := ui.Column().Style(style.Width(style.Fill), style.Align(style.Stretch), style.Padding(4, 0, sectionGap, 0))
+	if !fitContent {
+		col.Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Width(style.Fill), style.Align(style.Stretch), style.Padding(4, 0, 0, 0))
+	}
+	col.Children(func() {
 		ui.DynamicOn(func() string {
 			_ = a.signals().sideRev.Get()
 			sf := ch.files[scope+"|"+f.Path]
@@ -1390,7 +1431,7 @@ func (a *App) fileDiff(pal *palette, s *proto.Session, scope string, f proto.Git
 				if cur == nil {
 					cur = s
 				}
-				a.diffOptions(curPal, cur, sf, width)
+				a.diffOptions(curPal, cur, sf, width, fitContent)
 				ui.Effect(func() {
 					_ = a.signals().themeRev.Get()
 					_ = a.signals().settingsRev.Get()
@@ -1400,10 +1441,13 @@ func (a *App) fileDiff(pal *palette, s *proto.Session, scope string, f proto.Git
 					if cs == nil {
 						cs = s
 					}
-					a.diffOptions(a.palette(), cs, sf, width)
+					a.diffOptions(a.palette(), cs, sf, width, fitContent)
 					sf.d.Refresh()
 				})
 				diff := editor.DiffView(sf.d).Key("diff")
+				if !fitContent {
+					diff.Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0))
+				}
 				ui.Effect(func() {
 					if diff.FocusWithin() {
 						ch.focus = sf
@@ -1762,9 +1806,12 @@ func (a *App) diffSplit(width float32) bool {
 // new side edits (edits.go), and in a turn, while no agent of the session
 // works, Revert and Keep show on each change, as the user reviews what
 // the agent did.
-func (a *App) diffOptions(pal *palette, s *proto.Session, sf *sideFile, width float32) {
+func (a *App) diffOptions(pal *palette, s *proto.Session, sf *sideFile, width float32, fitContent bool) {
 	d := sf.d
-	d.FitContent = true
+	// Single-file workspace previews disable FitContent so DiffView owns its
+	// scrollbars, avoiding MyGo v1.0.0-beta.15's ghost horizontal scrollbar when
+	// overlayKey omits hbarY during outer vertical scrolling.
+	d.FitContent = fitContent
 	d.Wrap = a.set.WrapLines
 	d.Font = editor.Font{Family: a.termFamily(), Size: max(a.set.FontSize-1, 10)}
 	d.Theme = a.diffTheme(pal)

@@ -2,12 +2,14 @@ package main
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 
 	"kero/internal/git"
 	"kero/internal/proto"
@@ -324,4 +326,141 @@ func TestBranchChipOpensFilesWorkspace(t *testing.T) {
 			t.Fatalf("clean branch chip left workspace=%t focus=%q tab=%q base=%q focused=%t", a.side.workspace, a.focusOf(s), a.sideTab(), a.side.changes.base, a.side.focused)
 		}
 	})
+}
+
+func TestFilesWorkspaceDiffVerticalScrollNoGhostHorizontalScrollbar(t *testing.T) {
+	var oldB, newB strings.Builder
+	oldB.WriteString("package demo\n\n")
+	newB.WriteString("package demo\n\n")
+	longSuffix := strings.Repeat("longArgumentValue_", 16)
+	for i := range 90 {
+		fmt.Fprintf(&oldB, "func item%02d(arg string) string { return %q + arg }\n", i, longSuffix)
+		if i%10 == 0 {
+			fmt.Fprintf(&newB, "func item%02d(arg string) string { return %q + arg + \"_updated\" }\n", i, longSuffix)
+		} else {
+			fmt.Fprintf(&newB, "func item%02d(arg string) string { return %q + arg }\n", i, longSuffix)
+		}
+	}
+	oldSrc, newSrc := oldB.String(), newB.String()
+
+	for _, dark := range []bool{false, true} {
+		for _, layout := range []string{"unified", "split"} {
+			t.Run(fmt.Sprintf("dark=%t/layout=%s", dark, layout), func(t *testing.T) {
+				a := testApp(t)
+				a.prefs.Side = ""
+				a.set.WrapLines = false
+				a.set.DiffLayout = layout
+				s := &a.st.Sessions[0]
+				g := &proto.GitInfo{Root: "/tmp/demo", Branch: "main", Default: "main", Files: 1, Added: 9, Removed: 9}
+				s.Panes[0].Git, s.Panes[1].Git = g, g
+				ch := &a.side.changes
+				scope := changesScope(&s.Panes[0], git.BaseHead)
+				f := proto.GitFile{Path: "long.go", Status: "modified", Added: 9, Removed: 9}
+				ch.base, ch.scope, ch.stamp = git.BaseHead, scope, gitStamp(g)
+				ch.res = &proto.GitChanges{Root: g.Root, Files: []proto.GitFile{f}}
+				ch.fetched = time.Now()
+				sf := &sideFile{pane: "a", base: git.BaseHead, scope: scope, f: f}
+				a.showText(sf, proto.GitText{Old: oldSrc, New: newSrc, Hash: "h1"})
+				ch.files = map[string]*sideFile{scope + "|" + f.Path: sf}
+
+				var preview ui.Rect
+				tt := ui.NewTester(func() {
+					a.view()
+					ui.AfterFrame(func() {
+						preview = a.elRef("side-card").Bounds()
+					})
+				}, 1280, 720)
+				tt.SetDark(dark)
+				tt.Frame()
+				if err := tt.Click("Files & Diff"); err != nil {
+					t.Fatal(err)
+				}
+				for range 3 {
+					tt.Frame()
+				}
+				if sf.d == nil {
+					t.Fatal("diff state is nil")
+				}
+				if sf.d.FitContent {
+					t.Fatal("workspace single-file diff must disable FitContent")
+				}
+				pt := ui.Point{X: preview.X + preview.W/2, Y: preview.Y + preview.H/2}
+				tt.MoveTo(pt)
+				for range 2 {
+					tt.Frame()
+				}
+				if maxX := sf.d.MaxScrollX(editor.DiffNew); maxX <= 0 {
+					t.Fatalf("expected horizontal overflow, got MaxScrollX=%v", maxX)
+				}
+				if y := sf.d.ScrollY(); y != 0 {
+					t.Fatalf("expected initial ScrollY=0, got %v", y)
+				}
+
+				for range 3 {
+					tt.Scroll(pt, 0, 120)
+					tt.Frame()
+					tt.Frame()
+				}
+				scrolledY := sf.d.ScrollY()
+				if scrolledY <= 0 {
+					t.Fatalf("expected ScrollY > 0 after vertical scrolling, got %v", scrolledY)
+				}
+				shot(t, tt, fmt.Sprintf("workspace-diff-scroll-%s-%t", layout, dark))
+
+				// Crop to diff body (exclude header/sticky header, right scrollbar, bottom scrollbar).
+				topOffset := float32(headerH + stickyH + 10)
+				body := image.Rect(
+					int(preview.X+4),
+					int(preview.Y+topOffset),
+					int(preview.X+preview.W-16),
+					int(preview.Y+preview.H-20),
+				)
+				capture := func() []uint8 {
+					sub := tt.Image().SubImage(body).(*image.RGBA)
+					out := make([]uint8, body.Dx()*body.Dy()*4)
+					for row := range body.Dy() {
+						off := sub.PixOffset(body.Min.X, body.Min.Y+row)
+						copy(out[row*body.Dx()*4:], sub.Pix[off:off+body.Dx()*4])
+					}
+					return out
+				}
+				afterScroll := capture()
+
+				// Force overlay redraw by leaving and re-entering the diff preview.
+				tt.MoveTo(ui.Point{X: 10, Y: 10})
+				tt.Frame()
+				tt.Frame()
+				tt.MoveTo(pt)
+				tt.Frame()
+				tt.Frame()
+				if sf.d.ScrollY() != scrolledY {
+					t.Fatalf("scroll position drifted on hover refresh: before=%v after=%v", scrolledY, sf.d.ScrollY())
+				}
+				baseline := capture()
+				for i := 0; i < len(afterScroll); i += 4 {
+					if afterScroll[i] != baseline[i] || afterScroll[i+1] != baseline[i+1] || afterScroll[i+2] != baseline[i+2] || afterScroll[i+3] != baseline[i+3] {
+						px := i / 4
+						x := body.Min.X + px%body.Dx()
+						y := body.Min.Y + px/body.Dx()
+						t.Fatalf("diff body pixel mismatch after scroll vs redraw at (%d,%d): scrolled=%v baseline=%v", x, y, afterScroll[i:i+4], baseline[i:i+4])
+					}
+				}
+
+				// Verify single-file fold/unfold updates collapsed state and cf.rows.
+				hdrPt := ui.Point{X: preview.X + preview.W/2, Y: preview.Y + headerH + stickyH/2}
+				tt.ClickAt(hdrPt)
+				tt.Frame()
+				tt.Frame()
+				if !a.fileCollapsed(scope, f) || len(a.side.cf.rows) != 1 {
+					t.Fatalf("after folding: collapsed=%t rows=%d, want true and 1", a.fileCollapsed(scope, f), len(a.side.cf.rows))
+				}
+				tt.ClickAt(hdrPt)
+				tt.Frame()
+				tt.Frame()
+				if a.fileCollapsed(scope, f) || len(a.side.cf.rows) != 2 {
+					t.Fatalf("after unfolding: collapsed=%t rows=%d, want false and 2", a.fileCollapsed(scope, f), len(a.side.cf.rows))
+				}
+			})
+		}
+	}
 }
