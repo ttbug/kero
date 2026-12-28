@@ -418,7 +418,7 @@ func (a *App) docPreviewHeader(rebuildHTML func(*palette)) {
 		// Left: Markdown icon + filename + relative path.
 		ui.Row().Key("doc-id").Style(style.Grow(1), style.MinWidth(0), style.Gap(10), style.Align(style.Center)).Children(func() {
 			ui.Box().Key("doc-icon-box").Style(
-				style.Width(28), style.Height(28), style.Radius(7), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+				style.Width(28), style.Height(28), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 				style.Background(func() style.Color {
 					_ = sig.themeRev.Get()
 					return paletteFor().accent.Alpha(0.12)
@@ -438,7 +438,7 @@ func (a *App) docPreviewHeader(rebuildHTML func(*palette)) {
 					if name == "" || name == "." {
 						name = "Markdown"
 					}
-					ui.Text(name).Style(style.FontSize(13.5), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+					ui.Text(name).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 					if d.rel != "" {
 						ui.Text(d.rel).Style(style.FontSize(11.5), style.TextColor(pal.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0)).Tooltip(d.path)
 					}
@@ -450,7 +450,7 @@ func (a *App) docPreviewHeader(rebuildHTML func(*palette)) {
 		ui.Row().Key("doc-tools").Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
 			// Read / Source segmented capsule.
 			ui.Row().Key("doc-mode-seg").Style(
-				style.Height(28), style.Padding(2), style.Gap(2), style.Radius(8), style.Align(style.Center),
+				style.Height(28), style.Padding(2), style.Gap(2), style.Radius(10), style.Align(style.Center),
 				style.Background(func() style.Color {
 					_ = sig.themeRev.Get()
 					return paletteFor().chip
@@ -479,7 +479,7 @@ func (a *App) docPreviewHeader(rebuildHTML func(*palette)) {
 
 			// Full width + Zoom group.
 			ui.Row().Key("doc-layout-seg").Style(
-				style.Height(28), style.Padding(2, 4), style.Gap(2), style.Radius(8), style.Align(style.Center),
+				style.Height(28), style.Padding(2, 4), style.Gap(2), style.Radius(10), style.Align(style.Center),
 				style.Background(func() style.Color {
 					_ = sig.themeRev.Get()
 					return paletteFor().chip
@@ -560,7 +560,7 @@ func (a *App) docPreviewHeader(rebuildHTML func(*palette)) {
 
 func docSegmentButton(key, label string, activeFn func() bool, fn func()) {
 	b := ui.ButtonBase().Key("seg-"+key).Style(
-		style.Height(24), style.Padding(0, 10), style.Radius(6), style.Align(style.Center),
+		style.Height(24), style.Padding(0, 10), style.Radius(radSM), style.Align(style.Center),
 		style.Background(func() style.Color {
 			pal := paletteFor()
 			if activeFn() {
@@ -608,7 +608,7 @@ func docSegmentButton(key, label string, activeFn func() bool, fn func()) {
 
 func docZoomButton(key string, labelFn func() string, tip string, disabledFn func() bool, fn func()) {
 	b := ui.ButtonBase().Key(key).Style(
-		style.Height(24), style.Padding(0, 7), style.Radius(6), style.Align(style.Center),
+		style.Height(24), style.Padding(0, 7), style.Radius(radSM), style.Align(style.Center),
 		style.Dynamic(func() style.Attr {
 			return style.Hover(style.Background((func() style.Color {
 				if disabledFn() {

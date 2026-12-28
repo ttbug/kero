@@ -424,7 +424,7 @@ func (a *App) paletteView() {
 					}
 					lastKind = kind
 					row := ui.Row().Key(idx).Style(
-						style.Height(38), style.Padding(0, 10), style.Gap(10), style.Align(style.Center), style.Radius(8),
+						style.Height(38), style.Padding(0, 10), style.Gap(10), style.Align(style.Center), style.Radius(10),
 						style.Hover(style.Background(pal.rowHover)),
 						style.When(func() bool { return indexSig.Get() == idx }, style.Background(pal.accent.Alpha(0.12))),
 					)
@@ -488,7 +488,7 @@ func confirmDialog(open *ui.Signal[bool], rev *ui.Signal[uint64], get func() *co
 			width = 460 // room for a third button
 		}
 		floating(panel.Style(style.Width(width), style.Padding(22), style.Gap(8), style.Radius(radXL)), pal).Label(cf.title)
-		ui.Text(cf.title).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(pal.text))
+		ui.Text(cf.title).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(pal.text))
 		ui.Text(cf.detail).Style(style.FontSize(13), style.TextColor(pal.textMuted), style.LineHeight(1.4))
 		dismiss := func() {
 			cf.open = false

@@ -49,13 +49,13 @@ func (a *App) hostLine(pal *palette, h *host, top float32) {
 // updating.
 func (a *App) hostHeader(pal *palette, h *host, top float32) {
 	hovered := ui.NewSignal(false)
-	hdr := ui.Row().Key("host-"+h.name).Style(style.Height(30), style.Margin(top, 0, 2, 0), style.Padding(0, 6, 0, 8), style.Gap(7), style.Align(style.Center), style.Radius(6))
+	hdr := ui.Row().Key("host-"+h.name).Style(style.Height(30), style.Margin(top, 0, 2, 0), style.Padding(0, 6, 0, 8), style.Gap(7), style.Align(style.Center), style.Radius(radSM))
 	hdr.OnHover(func(in bool) { hovered.Set(in) })
 	pointerTooltip(hdr, "tip-host-"+h.name, a.hostTip(h))
 	hdr.ContextMenu(func(m *ui.Menu) { a.hostMenu(m, h) })
 	hdr.Children(func() {
 		ui.Icon(hostIcon).Style(style.Width(14), style.Height(14), style.TextColor(pal.hostColor(h)), style.NoShrink(true))
-		ui.Text(h.name).Style(style.FontSize(13), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+		ui.Text(h.name).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
 		ui.Spacer()
 		a.hostState(pal, h)
 		ui.Show(func() bool { return hovered.Get() && h.conn == connReady }, func() {
@@ -76,7 +76,7 @@ func (a *App) hostHeader(pal *palette, h *host, top float32) {
 // groups, faded while the app has lost it.
 func (a *App) hostTag(pal *palette, h *host) {
 	col := pal.hostColor(h)
-	tag := ui.Row().Key("host").Style(style.Height(18), style.Padding(0, 6), style.Radius(5), style.Align(style.Center), style.NoShrink(true), style.Background(col.Alpha(0.14))).Tooltip(a.hostTip(h))
+	tag := ui.Row().Key("host").Style(style.Height(18), style.Padding(0, 6), style.Radius(radXS), style.Align(style.Center), style.NoShrink(true), style.Background(col.Alpha(0.14))).Tooltip(a.hostTip(h))
 	if h.conn != connReady {
 		tag.Style(style.Opacity(0.55))
 	}
@@ -157,7 +157,7 @@ func (a *App) hostProblem(h *host) string {
 // hostNote says, under a host's header, what keeps its sessions from
 // showing, and what to do about it.
 func (a *App) hostNote(pal *palette, h *host) {
-	ui.Column().Key("note-"+h.name).Style(style.Margin(0, 0, 6, 0), style.Padding(8, 10), style.Gap(6), style.Radius(8), style.Background(pal.chip)).Children(func() {
+	ui.Column().Key("note-"+h.name).Style(style.Margin(0, 0, 6, 0), style.Padding(8, 10), style.Gap(6), style.Radius(10), style.Background(pal.chip)).Children(func() {
 		var title, detail string
 		switch {
 		case h.busy == "install":

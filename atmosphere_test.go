@@ -253,6 +253,63 @@ func TestAtmosphereRetinaSidebarStable(t *testing.T) {
 	}
 }
 
+func TestAtmospherePreservesThemeBackdrop(t *testing.T) {
+	themes := []struct {
+		name string
+		dark bool
+	}{
+		{"apricot", true},
+		{"apricot", false},
+		{"meadow", true},
+		{"paper", true},
+	}
+	absChan := func(a, b uint8) int {
+		if a > b {
+			return int(a - b)
+		}
+		return int(b - a)
+	}
+	for _, th := range themes {
+		mode := "light"
+		if th.dark {
+			mode = "dark"
+		}
+		t.Run(th.name+"/"+mode, func(t *testing.T) {
+			a := testApp(t)
+			a.set.LightTheme = th.name
+			a.set.DarkTheme = th.name
+			a.set.Atmosphere = "off"
+			a.set.AtmosphereIntensity = 0.8
+			a.set.AtmosphereStatic = true
+
+			tt := ui.NewTesterWith(a.view, 1100, 680, ui.TesterOptions{Dark: th.dark})
+			tt.Frame()
+			basePix := tt.Image().RGBAAt(40, 520)
+
+			for _, preset := range []string{"rain", "snow", "starfall", "firefly"} {
+				a.set.Atmosphere = preset
+				bumpSig(a.signals().atmosphereRev)
+				tt.Frame()
+				gotPix := tt.Image().RGBAAt(40, 520)
+				if preset == "rain" {
+					shot(t, tt, fmt.Sprintf("atmo-preserve-%s-%s-%s", th.name, preset, mode))
+				}
+				dr, dg, db := absChan(gotPix.R, basePix.R), absChan(gotPix.G, basePix.G), absChan(gotPix.B, basePix.B)
+				if dr > 26 || dg > 26 || db > 26 {
+					t.Errorf("%s/%s + %s shifted sidebar backdrop from %v to %v (delta=%d,%d,%d > 26)",
+						th.name, mode, preset, basePix, gotPix, dr, dg, db)
+				}
+				if th.name == "apricot" && th.dark && gotPix.R <= gotPix.B {
+					t.Errorf("apricot/dark + %s lost warm hue: %v", preset, gotPix)
+				}
+				if th.name == "meadow" && th.dark && gotPix.G <= gotPix.B {
+					t.Errorf("meadow/dark + %s lost green hue: %v", preset, gotPix)
+				}
+			}
+		})
+	}
+}
+
 func absDiff(a, b float32) float32 {
 	if a < b {
 		return b - a

@@ -36,67 +36,15 @@ func (a *App) atmosphereConfig() atmosphere.Config {
 	}
 }
 
-// mountAtmosphere attaches either the active GPU shader + particle atmosphere
-// (Draw + DrawOver) or Kero's default theme wash backdrop when Atmosphere is off.
+// mountAtmosphere preserves Kero's active theme wash backdrop and layers the
+// active GPU shader + particle atmosphere effects transparently over it.
 func (a *App) mountAtmosphere(row ui.Element) {
 	c := ui.Current()
 	ctrl := a.atmosphere()
 	sig := a.signals()
 	themeRev, atmoRev := sig.themeRev, sig.atmosphereRev
 
-	c.Root().Style(style.Dynamic(func() style.Attr {
-		themeRev.Get()
-		atmoRev.Get()
-		cfg := a.atmosphereConfig()
-		if !cfg.Active() {
-			vibrancy := c.Vibrancy().Get()
-			l := lookFor()
-			if l.plain {
-				bg := l.pal.sidebar
-				if vibrancy {
-					bg = bg.Alpha(l.backdropAlpha(true))
-				}
-				return style.Background(bg)
-			}
-			base := l.base
-			if vibrancy {
-				alpha := l.backdropAlpha(true)
-				stops := make([]ui.GradientStop, len(base.Stops))
-				for i, st := range base.Stops {
-					stops[i] = ui.GradientStop{Color: st.Color.Alpha(alpha), At: st.At}
-				}
-				base.Stops = stops
-			}
-			return ui.GradientFill(base)
-		}
-		if cfg.Vibrancy {
-			return style.Background(style.Transparent)
-		}
-		return style.Background(cfg.BaseColor())
-	}))
-	row.Style(style.Dynamic(func() style.Attr {
-		themeRev.Get()
-		atmoRev.Get()
-		cfg := a.atmosphereConfig()
-		if cfg.Active() {
-			return style.Of()
-		}
-		vibrancy := c.Vibrancy().Get()
-		l := lookFor()
-		if l.plain {
-			return style.Of()
-		}
-		glow := l.glow
-		if vibrancy {
-			glowStops := make([]ui.GradientStop, len(glow.Stops))
-			for i, st := range glow.Stops {
-				col := st.Color
-				glowStops[i] = ui.GradientStop{Color: col.Alpha(float32(col.A) / 255.0 * 0.60), At: st.At}
-			}
-			glow.Stops = glowStops
-		}
-		return ui.GradientFill(glow)
-	}))
+	a.backdrop(row)
 
 	ui.Effect(func() {
 		themeRev.Get()

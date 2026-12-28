@@ -23,45 +23,36 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	size := max(rectSize(), vec2(1.0))
 	uv := pos / size
 
-	var top vec3
-	var bot vec3
+	var cloudCol vec3
 	var glowCol vec3
 	if Dark > 0.5 {
-		top = vec3(0.055, 0.075, 0.125)
-		bot = vec3(0.095, 0.118, 0.175)
-		glowCol = vec3(0.42, 0.60, 0.94)
+		cloudCol = vec3(0.55, 0.68, 0.88)
+		glowCol = vec3(0.58, 0.76, 1.00)
 	} else {
-		top = vec3(0.82, 0.85, 0.91)
-		bot = vec3(0.89, 0.91, 0.95)
-		glowCol = vec3(0.56, 0.69, 0.92)
+		cloudCol = vec3(0.32, 0.38, 0.48)
+		glowCol = vec3(0.45, 0.60, 0.88)
 	}
 
-	col := mix(top, bot, uv.y)
-
-	// Drifting layered cloud density bands.
+	// Drifting layered cloud wisps in the upper 72% (overlay-only).
 	w1 := sin(uv.x*4.2 + Time*0.18 + sin(uv.y*2.8)*0.6)
 	w2 := cos(uv.x*7.1 - Time*0.12 + uv.y*4.3)
 	cloud := smoothstep(-0.3, 0.9, 0.5 + 0.3*w1 + 0.2*w2)
 	cloudMask := (1.0 - smoothstep(0.0, 0.72, uv.y)) * cloud
-	if Dark > 0.5 {
-		col += vec3(0.035, 0.052, 0.090) * cloudMask * (0.45 + 0.55*Intensity)
-	} else {
-		col -= vec3(0.035, 0.030, 0.025) * cloudMask * (0.45 + 0.55*Intensity)
-	}
+	cloudA := cloudMask * (0.04 + 0.05*Intensity)
 
 	// Localized lightning cloud diffuse glow around BoltX.
 	d := length((uv - vec2(BoltX, 0.06)) * vec2(2.35, 1.65))
-	glow := exp(-d*5.2) * (0.09 + Flash*0.32)
-	col += glowCol * glow * (0.55 + 0.45*Intensity)
+	glowA := exp(-d*5.2) * (0.05 + Flash*0.36) * (0.55 + 0.45*Intensity)
 
 	// Subtle wet lower-horizon reflection localized beneath BoltX.
 	horizon := smoothstep(0.76, 1.0, uv.y)
 	boltDx := uv.x - BoltX
-	boltReflect := exp(-boltDx*boltDx*22.0) * Flash * 0.06
-	col += glowCol * horizon * (0.04 + boltReflect)
+	refA := horizon * (0.025 + exp(-boltDx*boltDx*22.0)*Flash*0.14)
 
-	col = clamp(col, vec3(0.0), vec3(1.0))
-	return vec4(col*Alpha, Alpha)
+	sumA := cloudA + glowA + refA
+	effCol := (cloudCol*cloudA + glowCol*(glowA + refA)) / max(sumA, 0.0001)
+	effA := clamp(sumA*Alpha, 0.0, 0.55)
+	return vec4(effCol*effA, effA)
 }
 `
 
@@ -78,37 +69,30 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	size := max(rectSize(), vec2(1.0))
 	uv := pos / size
 
-	var top vec3
-	var bot vec3
 	var frostCol vec3
 	var moonCol vec3
 	if Dark > 0.5 {
-		top = vec3(0.070, 0.095, 0.145)
-		bot = vec3(0.115, 0.142, 0.198)
-		frostCol = vec3(0.58, 0.72, 0.92)
-		moonCol = vec3(0.32, 0.45, 0.68)
+		moonCol = vec3(0.68, 0.80, 0.96)
+		frostCol = vec3(0.76, 0.86, 0.98)
 	} else {
-		top = vec3(0.86, 0.90, 0.96)
-		bot = vec3(0.92, 0.94, 0.98)
-		frostCol = vec3(0.96, 0.98, 1.00)
-		moonCol = vec3(0.72, 0.80, 0.94)
+		moonCol = vec3(0.95, 0.97, 1.00)
+		frostCol = vec3(0.98, 0.99, 1.00)
 	}
 
-	col := mix(top, bot, uv.y)
-
-	// Soft upper-left moonlit mist.
+	// Soft upper-left moonlit mist (overlay-only).
 	md := length((uv - vec2(0.22, 0.16)) * vec2(1.1, 1.25))
-	col += moonCol * exp(-md*2.6) * (0.12 + 0.08*Intensity)
+	moonA := exp(-md*2.6) * (0.05 + 0.05*Intensity)
 
 	// Organic four-corner frosted window vignette.
 	edge := abs(uv - vec2(0.5)) * 2.0
-	corner := smoothstep(0.55, 1.38, length(edge))
+	corner := smoothstep(0.58, 1.40, length(edge))
 	ripple := 0.85 + 0.15*sin(uv.x*22.0 + uv.y*16.0 + Time*0.45 + Gust*2.4)
-	frostAmt := corner * ripple * (0.14 + 0.16*Intensity + 0.08*Gust)
-	col = mix(col, frostCol, clamp(frostAmt, 0.0, 0.42))
+	frostA := corner * ripple * (0.08 + 0.11*Intensity + 0.07*Gust)
 
-	col = clamp(col, vec3(0.0), vec3(1.0))
-	return vec4(col*Alpha, Alpha)
+	sumA := moonA + frostA
+	effCol := (moonCol*moonA + frostCol*frostA) / max(sumA, 0.0001)
+	effA := clamp(sumA*Alpha, 0.0, 0.34)
+	return vec4(effCol*effA, effA)
 }
 `
 
@@ -123,25 +107,17 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	size := max(rectSize(), vec2(1.0))
 	uv := pos / size
 
-	var top vec3
-	var bot vec3
 	var nebulaA vec3
 	var nebulaB vec3
 	if Dark > 0.5 {
-		top = vec3(0.035, 0.042, 0.082)
-		bot = vec3(0.068, 0.072, 0.125)
-		nebulaA = vec3(0.20, 0.30, 0.58)
-		nebulaB = vec3(0.38, 0.24, 0.56)
+		nebulaA = vec3(0.42, 0.58, 0.92)
+		nebulaB = vec3(0.62, 0.44, 0.86)
 	} else {
-		top = vec3(0.83, 0.86, 0.94)
-		bot = vec3(0.89, 0.90, 0.96)
-		nebulaA = vec3(0.62, 0.70, 0.90)
-		nebulaB = vec3(0.74, 0.66, 0.88)
+		nebulaA = vec3(0.48, 0.58, 0.86)
+		nebulaB = vec3(0.64, 0.50, 0.82)
 	}
 
-	col := mix(top, bot, uv.y)
-
-	// Oblique Milky Way diagonal band from bottom-left to top-right.
+	// Oblique Milky Way diagonal band from bottom-left to top-right (overlay-only).
 	p := uv - vec2(0.5, 0.5)
 	c := 0.82
 	s := 0.57
@@ -152,20 +128,14 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	wisp2 := 0.5 + 0.5*cos(rot.x*15.0 - rot.y*9.0)
 	nebula := band * (0.45 + 0.35*wisp1 + 0.20*wisp2)
 
-	// Subtractive dark dust lane near the spine of the galaxy.
+	// Subtractive dark dust lane rift near the spine of the galaxy.
 	dustNoise := 0.5 + 0.5*sin(rot.x*11.0 + cos(rot.x*5.0)*1.8)
 	dust := exp(-rot.y * rot.y * 55.0) * (0.45 + 0.55*dustNoise)
 
-	strength := 0.45 + 0.55*Intensity
-	col += mix(nebulaA, nebulaB, wisp1) * nebula * 0.42 * strength
-	if Dark > 0.5 {
-		col -= vec3(0.035, 0.038, 0.065) * dust * 0.85
-	} else {
-		col -= vec3(0.045, 0.045, 0.055) * dust * 0.55
-	}
-
-	col = clamp(col, vec3(0.0), vec3(1.0))
-	return vec4(col*Alpha, Alpha)
+	mask := max(nebula - dust*0.32, 0.0)
+	effCol := mix(nebulaA, nebulaB, wisp1)
+	effA := clamp(mask * (0.09 + 0.11*Intensity) * Alpha, 0.0, 0.24)
+	return vec4(effCol*effA, effA)
 }
 `
 
@@ -183,38 +153,31 @@ func Fragment(dst vec4, pos vec2) vec4 {
 	size := max(rectSize(), vec2(1.0))
 	uv := pos / size
 
-	var top vec3
-	var bot vec3
 	var grassCol vec3
 	var waveCol vec3
 	if Dark > 0.5 {
-		top = vec3(0.050, 0.076, 0.108)
-		bot = vec3(0.065, 0.098, 0.105)
-		grassCol = vec3(0.18, 0.28, 0.14)
-		waveCol = vec3(0.68, 0.88, 0.34)
+		grassCol = vec3(0.46, 0.72, 0.34)
+		waveCol = vec3(0.74, 0.92, 0.40)
 	} else {
-		top = vec3(0.86, 0.90, 0.91)
-		bot = vec3(0.90, 0.93, 0.88)
-		grassCol = vec3(0.76, 0.84, 0.66)
-		waveCol = vec3(0.74, 0.86, 0.42)
+		grassCol = vec3(0.62, 0.78, 0.40)
+		waveCol = vec3(0.68, 0.84, 0.34)
 	}
 
-	col := mix(top, bot, uv.y)
-
-	// Bottom grass-tip warm ambient glow with gentle breathing wave.
+	// Bottom grass-tip warm ambient glow with gentle breathing wave (overlay-only).
 	sway := 0.5 + 0.5*sin(uv.x*6.5 + Time*0.7)
-	grassBand := smoothstep(0.65, 1.0, uv.y)
-	col += grassCol * grassBand * (0.28 + 0.22*sway) * (0.5 + 0.5*Intensity)
+	grassA := smoothstep(0.68, 1.0, uv.y) * (0.05 + 0.05*sway) * (0.5 + 0.5*Intensity)
 
 	// Synchronized firefly wave shimmer near WaveX when active.
+	waveA := 0.0
 	if WaveAlpha > 0.001 {
 		dx := abs(uv.x - WaveX)
-		band := exp(-dx*dx*95.0) * WaveAlpha
-		col += waveCol * band * (0.14 + 0.14*smoothstep(0.35, 1.0, uv.y))
+		waveA = exp(-dx*dx*95.0) * WaveAlpha * (0.08 + 0.08*smoothstep(0.35, 1.0, uv.y))
 	}
 
-	col = clamp(col, vec3(0.0), vec3(1.0))
-	return vec4(col*Alpha, Alpha)
+	sumA := grassA + waveA
+	effCol := (grassCol*grassA + waveCol*waveA) / max(sumA, 0.0001)
+	effA := clamp(sumA*Alpha, 0.0, 0.28)
+	return vec4(effCol*effA, effA)
 }
 `
 

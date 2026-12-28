@@ -56,7 +56,7 @@ func (a *App) worktreeView() {
 	ui.DialogBase(sig.wtOpen, func(backdrop, panel ui.Element) {
 		pal := a.palette()
 		backdrop.Style(style.Background(func() style.Color { return a.palette().overlay }))
-		floating(panel.Style(style.Width(420), style.Padding(22), style.Gap(8), style.Radius(14)), pal).Label(locales.WorktreeTitle())
+		floating(panel.Style(style.Width(420), style.Padding(22), style.Gap(8), style.Radius(radXL)), pal).Label(locales.WorktreeTitle())
 		ui.Dynamic(func() {
 			_ = sig.wtRev.Get()
 			_ = sig.themeRev.Get()
@@ -84,7 +84,7 @@ func (a *App) worktreeView() {
 				a.focusTerminal()
 				a.syncDialogs()
 			}
-			ui.Text(locales.WorktreeTitle()).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(p.text))
+			ui.Text(locales.WorktreeTitle()).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(p.text))
 			detail := locales.WorktreeDetailDefault()
 			if w.p.Base == "HEAD" {
 				detail = locales.WorktreeDetailCurrent()

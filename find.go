@@ -117,7 +117,7 @@ func (a *App) findBar(p *proto.Pane, t *terminal.Terminal) {
 		if f.query != "" && t.SearchStatus().Text != f.query {
 			t.Search(f.query)
 		}
-		bar := ui.Row().Key("find").Style(style.Position(style.Absolute), style.Top(8), style.Right(12), style.Height(36), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Radius(10)).Label(locales.FindLabel())
+		bar := ui.Row().Key("find").Style(style.Position(style.Absolute), style.Top(8), style.Right(12), style.Height(36), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Radius(12)).Label(locales.FindLabel())
 		floating(bar, pal).Children(func() {
 			ui.Icon(searchIcon).Style(style.Width(13), style.Height(13), style.TextColor(func() style.Color { return a.palette().textMuted }), style.NoShrink(true))
 			in := ui.TextInputBase(f.sig())

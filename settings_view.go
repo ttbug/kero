@@ -346,7 +346,7 @@ func (a *App) settingsView() {
 				_ = sig.themeRev.Get()
 				curPal := a.palette()
 				link := ui.ButtonBase().Key("open-config").Style(
-					style.Padding(6, 10), style.Gap(6), style.Radius(7), style.Align(style.Center),
+					style.Padding(6, 10), style.Gap(6), style.Radius(radSM), style.Align(style.Center),
 					style.Background(style.Transparent), style.TextColor(curPal.textMuted),
 					style.Hover(style.Background(curPal.rowHover), style.TextColor(curPal.text)),
 				).Label(locales.SettingsOpenConfigLabel())
@@ -427,7 +427,7 @@ func (a *App) settingsView() {
 							style.Opacity(edgeOn.Get),
 						).PassThrough(true).Material(glass.ScrollEdge{Hard: true, Background: paneBgColor(pal)})
 						ui.Row().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(headerH), style.Align(style.Center), style.Padding(0, 10, 0, 24)).DragWindow().Children(func() {
-							ui.Text(page.title()).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(pal.text))
+							ui.Text(page.title()).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(pal.text))
 							if page.experimental {
 								ui.Row().Key("experimental").Style(style.Height(18), style.Margin(0, 0, 0, 8), style.Padding(0, 6), style.Radius(5), style.Align(style.Center), style.NoShrink(true), style.Background(pal.attention.Alpha(0.14))).Children(func() {
 									ui.Text(locales.PageExperimental()).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(pal.attention), style.SingleLine(true))
@@ -537,7 +537,7 @@ func (a *App) settingsNav(pal *palette, p settingsPage) {
 			return style.Transparent
 		}
 	}, ui.Animation{Duration: 110 * time.Millisecond})
-	item := ui.Row().Key(p.id).Style(style.Height(32), style.Padding(0, 10), style.Gap(10), style.Align(style.Center), style.Radius(8), style.Background(bg.Get))
+	item := ui.Row().Key(p.id).Style(style.Height(32), style.Padding(0, 10), style.Gap(10), style.Align(style.Center), style.Radius(10), style.Background(bg.Get))
 	item.OnHover(func(in bool) { hovered.Set(in) })
 	chosen(item, pal)
 	switchPage := func() {
@@ -582,7 +582,7 @@ func settingsGroup(pal *palette, title, note string, fn func()) {
 		}
 		if fn != nil { // a group of a note alone has no panel
 			groupRows = 0
-			ui.Column().Style(style.Radius(12), style.Background(pal.chip), style.Padding(4, 16)).Children(fn)
+			ui.Column().Style(style.Radius(radLG), style.Background(pal.chip), style.Padding(4, 18)).Children(fn)
 		}
 		if note != "" {
 			ui.Text(note).Style(style.FontSize(12), style.TextColor(pal.textFaint), style.LineHeight(1.4), style.Padding(0, 4))
@@ -597,7 +597,7 @@ var groupRows int
 // setting is a row of a group: a label, what it does, and its control.
 func settingRow(pal *palette, label, detail string, control func()) {
 	if groupRows++; groupRows > 1 {
-		ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(pal.text.Alpha(0.07)))
+		ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(pal.text.Alpha(0.045)))
 	}
 	row := ui.Row().Key("row-"+label).Style(style.Padding(11, 0), style.Gap(16), style.Align(style.Center))
 	row.Children(func() {
@@ -624,12 +624,12 @@ func segmented(key string, value *string, ids, labels []string) ui.Element {
 func segmentedIn(key string, value *string, ids, labels []string, fill bool) ui.Element {
 	pal := paletteFor()
 	sel := ui.NewSignal(max(slices.Index(ids, *value), 0))
-	track, thumb := style.RGBA(0, 0, 0, 0.06), style.Hex("#ffffff")
+	track, thumb := style.RGBA(24, 26, 38, 0.048), style.Hex("#ffffff")
 	if pal.dark {
-		track, thumb = style.RGBA(255, 255, 255, 0.07), style.RGBA(255, 255, 255, 0.2)
+		track, thumb = style.RGBA(255, 255, 255, 0.06), style.RGBA(255, 255, 255, 0.18)
 	}
 	seg := ui.SegmentedBase(sel)
-	group := seg.Group.Key(key).Style(style.Align(style.Center), style.Background(track), style.Radius(7), style.Padding(2), style.Height(24))
+	group := seg.Group.Key(key).Style(style.Align(style.Center), style.Background(track), style.Radius(9), style.Padding(2), style.Height(26))
 	if fill {
 		group.Style(style.Width(style.Fill))
 	}
@@ -641,13 +641,13 @@ func segmentedIn(key string, value *string, ids, labels []string, fill bool) ui.
 				ui.Box().Style(style.Width(1), style.Height(12), style.NoShrink(true), style.Background(func() style.Color {
 					cur := sel.Get()
 					if idx != cur && idx-1 != cur {
-						return pal.text.Alpha(0.14)
+						return pal.text.Alpha(0.10)
 					}
 					return style.Transparent
 				}))
 			}
 			item := seg.Segment().Style(
-				style.Height(style.Fill), style.Padding(0, 12), style.Radius(5),
+				style.Height(style.Fill), style.Padding(0, 12), style.Radius(7),
 				style.Align(style.Center), style.Justify(style.Center),
 				style.Dynamic(func() style.Attr {
 					if sel.Get() != idx {
@@ -656,14 +656,14 @@ func segmentedIn(key string, value *string, ids, labels []string, fill bool) ui.
 					if pal.dark {
 						return style.Of(
 							style.Background(thumb),
-							style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 1, Spread: 0, Color: style.RGBA(0, 0, 0, 0.25)}),
+							style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 3, Spread: 0, Color: style.RGBA(0, 0, 0, 0.20)}),
 						)
 					}
 					return style.Of(
 						style.Background(thumb),
 						style.Shadow(
-							style.BoxShadow{X: 0, Y: 0.5, Blur: 1.5, Spread: 0, Color: style.RGBA(0, 0, 0, 0.16)},
-							style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 0.5, Color: style.RGBA(0, 0, 0, 0.04)},
+							style.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: style.RGBA(24, 26, 42, 0.10)},
+							style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 0.5, Color: style.RGBA(24, 26, 42, 0.03)},
 						),
 					)
 				}),
@@ -745,7 +745,7 @@ func (a *App) generalPage(pal *palette) {
 			_ = sig.settingsRev.Get()
 			return s.RestoreSessions
 		}, func() {
-			ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(pal.text.Alpha(0.07)))
+			ui.Box().Style(style.Height(1), style.NoShrink(true), style.Background(pal.text.Alpha(0.045)))
 			groupRows = 0
 			settingRow(pal, locales.SetResumeAgents(), locales.SetResumeAgentsDetail(), func() {
 				a.settingToggle("resume-agents", &s.ResumeAgents, pal)
@@ -1067,30 +1067,30 @@ func (a *App) atmosphereSettingsCard(pal *palette) {
 		return s.Atmosphere != "off" && s.Atmosphere != ""
 	}
 	pureHovered := ui.NewSignal(false)
-	ui.Column().Key("atmo-settings-card").Style(style.Radius(12), style.Background(pal.chip), style.BorderWidth(0.5), style.BorderColor(pal.text.Alpha(0.06)), style.Padding(16, 18)).Children(func() {
+	ui.Column().Key("atmo-settings-card").Style(style.Radius(radLG), style.Background(pal.chip), style.BorderWidth(0.5), style.BorderColor(pal.text.Alpha(0.04)), style.Padding(16, 18)).Children(func() {
 		hdr := ui.Row().Key("atmo-hdr").Style(style.Align(style.Center), style.Padding(0, 0, 14, 0))
 		hdr.Children(func() {
 			searchHighlight(hdr, locales.SetAtmosphere(), pal, 8, 4)
-			ui.Text(locales.SetAtmosphereGroup()).Style(style.FontSize(14.5), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true))
+			ui.Text(locales.SetAtmosphereGroup()).Style(style.FontSize(14.5), style.FontWeight(600), style.TextColor(pal.text), style.SingleLine(true))
 			ui.Spacer()
 
 			pure := ui.ButtonBase().Key("atmo-pure-bg").Style(
-				style.Height(30), style.Padding(0, 11), style.Gap(6), style.Radius(8), style.Align(style.Center),
+				style.Height(30), style.Padding(0, 11), style.Gap(6), style.Radius(10), style.Align(style.Center),
 				style.Dynamic(func() style.Attr {
 					offSelected := !active()
 					pureBg := style.Transparent
-					pureBorder := pal.text.Alpha(0.12)
+					pureBorder := pal.text.Alpha(0.07)
 					pureBorderW := float32(0.5)
 					pureFg := pal.textMuted
 					switch {
 					case offSelected:
-						pureBg = pal.accent.Alpha(0.16)
-						pureBorder = pal.accent
-						pureBorderW = 1.0
+						pureBg = pal.accent.Alpha(0.14)
+						pureBorder = pal.accent.Alpha(0.45)
+						pureBorderW = 0.75
 						pureFg = pal.text
 					case pureHovered.Get():
 						pureBg = pal.rowHover
-						pureBorder = pal.text.Alpha(0.22)
+						pureBorder = pal.text.Alpha(0.14)
 						pureFg = pal.text
 					}
 					return style.Of(style.Background(pureBg), style.BorderWidth(pureBorderW), style.BorderColor(pureBorder), style.TextColor(pureFg))
@@ -1147,24 +1147,24 @@ func (a *App) atmosphereSettingsCard(pal *palette) {
 							i := idx
 							hov := ui.NewSignal(false)
 							b := ui.ButtonBase().Key("atmo-level-"+strconv.Itoa(i)).Style(
-								style.Height(30), style.Padding(0, 13), style.Radius(8), style.Align(style.Center), style.Justify(style.Center),
+								style.Height(30), style.Padding(0, 13), style.Radius(10), style.Align(style.Center), style.Justify(style.Center),
 								style.Dynamic(func() style.Attr {
 									_ = sig.settingsRev.Get()
 									selIdx := atmosphereIntensityLevelIndex(a.atmosphereConfig().ClampedIntensity())
 									selected := i == selIdx
 									bg := style.Transparent
-									border := pal.text.Alpha(0.12)
+									border := pal.text.Alpha(0.07)
 									borderW := float32(0.5)
 									fg := pal.textMuted
 									switch {
 									case selected:
-										bg = pal.accent.Alpha(0.18)
-										border = pal.accent
-										borderW = 1.0
+										bg = pal.accent.Alpha(0.14)
+										border = pal.accent.Alpha(0.45)
+										borderW = 0.75
 										fg = pal.text
 									case hov.Get():
 										bg = pal.rowHover
-										border = pal.text.Alpha(0.22)
+										border = pal.text.Alpha(0.14)
 										fg = pal.text
 									}
 									return style.Of(style.Background(bg), style.BorderWidth(borderW), style.BorderColor(border), style.TextColor(fg))
@@ -1208,22 +1208,22 @@ func (a *App) atmosphereSettingsCard(pal *palette) {
 						autoLbl := atmosphereAutoEffectLabel(atmo)
 						autoHov := ui.NewSignal(false)
 						autoBtn := ui.ButtonBase().Key("atmo-auto-effect").Style(
-							style.Height(30), style.Padding(0, 13), style.Radius(8), style.Align(style.Center), style.Justify(style.Center),
+							style.Height(30), style.Padding(0, 13), style.Radius(10), style.Align(style.Center), style.Justify(style.Center),
 							style.Dynamic(func() style.Attr {
 								_ = sig.settingsRev.Get()
 								autoBg := style.Transparent
-								autoBorder := pal.text.Alpha(0.12)
+								autoBorder := pal.text.Alpha(0.07)
 								autoBorderW := float32(0.5)
 								autoFg := pal.textMuted
 								switch {
 								case s.AtmosphereAutoEffect:
-									autoBg = pal.accent.Alpha(0.18)
-									autoBorder = pal.accent
-									autoBorderW = 1.0
+									autoBg = pal.accent.Alpha(0.14)
+									autoBorder = pal.accent.Alpha(0.45)
+									autoBorderW = 0.75
 									autoFg = pal.text
 								case autoHov.Get():
 									autoBg = pal.rowHover
-									autoBorder = pal.text.Alpha(0.22)
+									autoBorder = pal.text.Alpha(0.14)
 									autoFg = pal.text
 								}
 								return style.Of(style.Background(autoBg), style.BorderWidth(autoBorderW), style.BorderColor(autoBorder), style.TextColor(autoFg))
@@ -1250,9 +1250,9 @@ func (a *App) atmosphereSettingsCard(pal *palette) {
 							eggFg = pal.accent.Mix(style.RGB(255, 255, 255), 0.30)
 						}
 						eggBtn := ui.ButtonBase().Key("atmo-egg").Style(
-							style.Height(30), style.Padding(0, 13), style.Gap(6), style.Radius(8), style.Align(style.Center),
-							style.Background(pal.accent.Alpha(0.12)),
-							style.BorderWidth(0.5), style.BorderColor(pal.accent.Alpha(0.45)),
+							style.Height(30), style.Padding(0, 13), style.Gap(6), style.Radius(10), style.Align(style.Center),
+							style.Background(pal.accent.Alpha(0.11)),
+							style.BorderWidth(0.5), style.BorderColor(pal.accent.Alpha(0.32)),
 							style.TextColor(eggFg),
 							style.Hover(style.Background(pal.accent.Alpha(0.20))),
 							style.Pressed(style.Background(pal.accent.Alpha(0.26))),
@@ -1297,16 +1297,16 @@ func (a *App) atmospherePresetCard(pal *palette, id string) {
 
 	card := ui.ButtonBase().Key("atmo-card-"+id).Style(
 		style.Direction(style.Vertical), style.Align(style.Stretch), style.Grow(1), style.Basis(0), style.MinWidth(0),
-		style.Radius(12), style.Padding(13, 15), style.Gap(5), style.Overflow(style.Clip),
+		style.Radius(radLG), style.Padding(13, 15), style.Gap(5), style.Overflow(style.Clip),
 		ui.GradientFill(grad),
 		style.Dynamic(func() style.Attr {
-			borderCol := pal.text.Alpha(0.08)
+			borderCol := pal.text.Alpha(0.05)
 			borderW := float32(0.5)
 			if selected() {
-				borderCol = pal.accent
+				borderCol = pal.accent.Alpha(0.55)
 				borderW = 1.0
 			} else if hovered.Get() {
-				borderCol = pal.text.Alpha(0.20)
+				borderCol = pal.text.Alpha(0.14)
 			}
 			return style.Of(style.BorderWidth(borderW), style.BorderColor(borderCol))
 		}),
@@ -1326,7 +1326,7 @@ func (a *App) atmospherePresetCard(pal *palette, id string) {
 				})
 			})
 		})
-		ui.Text(title).Style(style.FontSize(14), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true))
+		ui.Text(title).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(pal.text), style.SingleLine(true))
 		ui.Text(desc).Style(style.FontSize(11.5), style.TextColor(pal.textMuted), style.SingleLine(true))
 	})
 	card.OnClick(func() {
@@ -1358,10 +1358,10 @@ func (a *App) backgroundTile(pal *palette, id, name string, dark bool) {
 		l := keroLook(id, dark)
 		th := l.term
 		ui.Box().Children(func() {
-			sw := raised(ui.Box().Style(style.Width(124), style.Height(80), style.Radius(12), ui.GradientFill(l.base)), pal).Style(style.Overflow(style.Clip))
+			sw := raised(ui.Box().Style(style.Width(124), style.Height(80), style.Radius(radLG), ui.GradientFill(l.base)), pal).Style(style.Overflow(style.Clip))
 			sw.Children(func() {
 				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), ui.GradientFill(l.glow))
-				ui.Column().Style(style.Position(style.Absolute), style.Top(8), style.Left(8), style.Right(8), style.Bottom(8), style.Radius(8), style.Background(th.Background), style.Padding(8, 9), style.Justify(style.SpaceBetween)).Children(func() {
+				ui.Column().Style(style.Position(style.Absolute), style.Top(8), style.Left(8), style.Right(8), style.Bottom(8), style.Radius(10), style.Background(th.Background), style.Padding(8, 9), style.Justify(style.SpaceBetween)).Children(func() {
 					ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
 						ui.Text("Aa").Style(style.FontSize(17), style.TextColor(th.Foreground), style.Grow(1))
 						ui.Box().Style(style.Radius(4), style.Padding(1, 4), style.Background(th.Selection)).Children(func() {
@@ -1382,7 +1382,7 @@ func (a *App) backgroundTile(pal *palette, id, name string, dark bool) {
 			ui.Show(sel, func() {
 				// The ring, a gap off the tile and around it, so that
 				// nothing in the tile moves for it.
-				ui.Box().Style(style.Position(style.Absolute), style.Top(-5), style.Left(-5), style.Right(-5), style.Bottom(-5), style.Radius(17), style.BorderWidth(2), style.BorderColor(l.pal.accent))
+				ui.Box().Style(style.Position(style.Absolute), style.Top(-5), style.Left(-5), style.Right(-5), style.Bottom(-5), style.Radius(19), style.BorderWidth(1.5), style.BorderColor(l.pal.accent.Alpha(0.75)))
 			})
 		})
 		ui.Text(name).Style(

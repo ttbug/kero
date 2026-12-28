@@ -430,9 +430,9 @@ func (a *App) sidebar(chromeMemo *ui.Memo[chrome]) {
 		})
 		ui.Column().Key("brand").Style(style.NoShrink(true), style.Margin(-13, 0, 0, 0), style.Padding(6, 12, 8, 14), style.Gap(3), style.Align(style.Center)).DragWindow().Children(func() {
 			ui.Row().Key("wordmark").Style(style.Gap(9), style.Align(style.Center)).Children(func() {
-				ui.Icon(xviewIcon).Style(style.Width(29), style.Height(29), style.NoShrink(true), style.TextColor(pal.accent.Alpha(0.85)))
+				ui.Icon(xviewIcon).Style(style.Width(29), style.Height(29), style.NoShrink(true), style.TextColor(pal.textMuted.Alpha(0.78)))
 				ui.Column().Style(style.Gap(4)).Children(func() {
-					ui.Text("xview").Style(style.FontSize(22), style.FontWeight(700), style.TextColor(pal.text), style.SingleLine(true))
+					ui.Text("xview").Style(style.FontSize(22), style.FontWeight(620), style.TextColor(pal.text), style.SingleLine(true))
 					ui.Text("All In One 终端工作台").Style(style.FontSize(11), style.TextColor(pal.textMuted), style.SingleLine(true))
 				})
 			})
@@ -518,20 +518,20 @@ func brandArc(pal *palette) {
 			u := 2*t - 1
 			ny := yBase - lift*(1-u*u)
 			mid := 1 - abs(2*(t-0.5/segs)-1)
-			alpha := 0.04 + 0.24*mid*mid
-			p.Line(px, py, nx, ny, 1.2, pal.textMuted.Alpha(alpha))
+			alpha := 0.03 + 0.18*mid*mid
+			p.Line(px, py, nx, ny, 1.0, pal.textMuted.Alpha(alpha))
 			px, py = nx, ny
 		}
 		for i := -5; i <= 5; i++ {
 			t := 0.5 + float32(i)*0.085
 			u := 2*t - 1
 			cx, cy := r.X+r.W*t, yBase-lift*(1-u*u)
-			alpha := float32(0.08)
+			alpha := float32(0.06)
 			if i == -1 || i == 1 {
-				alpha = 0.7
+				alpha = 0.50
 				var glow ui.Path
 				glow.Circle(cx, cy, 2.8)
-				p.FillPath(&glow, pal.accent.Alpha(0.08))
+				p.FillPath(&glow, pal.accent.Alpha(0.07))
 			}
 			var dot ui.Path
 			dot.Circle(cx, cy, 0.55)
@@ -900,7 +900,7 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 			ui.Text(func() string {
 				_ = sig.sidebarRev.Get()
 				return liveGroup().project.Name
-			}).Style(style.FontSize(13), style.FontWeight(650), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+			}).Style(style.FontSize(13), style.FontWeight(580), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
 			if gh.remote() {
 				a.hostTag(pal, gh)
 			}
@@ -943,27 +943,29 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				_ = sig.matrixRev.Get()
 				return a.matrix.open && a.matrix.groupKey == key
 			}, func(active bool) {
-				hoverBg := pal.text.Alpha(0.11)
-				if !pal.dark {
-					hoverBg = pal.text.Alpha(0.085)
+				idleBg, hoverBg, pressBg := pal.text.Alpha(0.055), pal.text.Alpha(0.10), pal.text.Alpha(0.15)
+				idleBorder := pal.text.Alpha(0.06)
+				if pal.dark {
+					idleBg, hoverBg, pressBg = pal.text.Alpha(0.085), pal.text.Alpha(0.15), pal.text.Alpha(0.21)
+					idleBorder = pal.text.Alpha(0.08)
 				}
 				matrixBtn := ui.ButtonBase().Key("matrix").Style(
-					style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-					style.Background(pal.sideIconBg), style.TextColor(pal.textMuted),
-					style.BorderWidth(0.5), style.BorderColor(pal.sideCardBorder),
+					style.Width(22), style.Height(22), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+					style.Background(idleBg), style.TextColor(pal.textMuted),
+					style.BorderWidth(0.5), style.BorderColor(idleBorder),
 					style.Hover(style.Background(hoverBg), style.TextColor(pal.text)),
-					style.Pressed(style.Background(pal.text.Alpha(0.15)), style.TextColor(pal.text)),
+					style.Pressed(style.Background(pressBg), style.TextColor(pal.text)),
 				).Disabled(emptyGroup).Label(locales.MatrixToggleTip()).Tooltip(matrixTip)
 				switch {
 				case active:
 					matrixBtn.Style(
-						style.Background(pal.accent.Alpha(0.16)),
-						style.BorderColor(pal.accent.Alpha(0.35)),
+						style.Background(pal.accent.Alpha(0.18)),
+						style.BorderColor(pal.accent.Alpha(0.38)),
 						style.TextColor(pal.accent),
-						style.Hover(style.Background(pal.accent.Alpha(0.22)), style.TextColor(pal.accent)),
+						style.Hover(style.Background(pal.accent.Alpha(0.24)), style.TextColor(pal.accent)),
 					)
 				case emptyGroup:
-					matrixBtn.Style(style.Background(pal.sideIconBg.Alpha(0.45)), style.BorderColor(style.Transparent), style.TextColor(pal.textFaint.Alpha(0.45)))
+					matrixBtn.Style(style.Background(idleBg.Alpha(0.45)), style.BorderColor(style.Transparent), style.TextColor(pal.textFaint.Alpha(0.45)))
 				}
 				matrixBtn.Children(func() { ui.Icon(matrixIcon).Style(style.Width(13), style.Height(13)) })
 				matrixBtn.OnClick(func() {
@@ -976,18 +978,18 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				return a.wheel != nil && a.wheel.open && a.wheel.projectKey == key
 			}, func(active bool) {
 				var addEl ui.Element
-				idleBg, hoverBg, pressBg := pal.accent.Alpha(0.10), pal.accent.Alpha(0.19), pal.accent.Alpha(0.25)
-				idleBorder, hoverBorder := pal.accent.Alpha(0.22), pal.accent.Alpha(0.42)
+				idleBg, hoverBg, pressBg := pal.text.Alpha(0.055), pal.text.Alpha(0.11), pal.text.Alpha(0.16)
+				idleBorder, hoverBorder := pal.text.Alpha(0.07), pal.text.Alpha(0.15)
 				if pal.dark {
-					idleBg, hoverBg, pressBg = pal.accent.Alpha(0.12), pal.accent.Alpha(0.22), pal.accent.Alpha(0.28)
-					idleBorder, hoverBorder = pal.accent.Alpha(0.26), pal.accent.Alpha(0.46)
+					idleBg, hoverBg, pressBg = pal.text.Alpha(0.085), pal.text.Alpha(0.16), pal.text.Alpha(0.22)
+					idleBorder, hoverBorder = pal.text.Alpha(0.10), pal.text.Alpha(0.20)
 				}
 				add := ui.ButtonBase().Key("add").Style(
-					style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
-					style.Background(idleBg), style.TextColor(pal.accent),
+					style.Width(22), style.Height(22), style.Radius(11), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+					style.Background(idleBg), style.TextColor(pal.textMuted),
 					style.BorderWidth(0.5), style.BorderColor(idleBorder),
-					style.Hover(style.Background(hoverBg), style.BorderColor(hoverBorder), style.TextColor(pal.accent)),
-					style.Pressed(style.Background(pressBg), style.BorderColor(hoverBorder), style.TextColor(pal.accent)),
+					style.Hover(style.Background(hoverBg), style.BorderColor(hoverBorder), style.TextColor(pal.text)),
+					style.Pressed(style.Background(pressBg), style.BorderColor(hoverBorder), style.TextColor(pal.text)),
 				).Ref(&addEl).Label(func() string {
 					_ = sig.sidebarRev.Get()
 					return locales.NewSessionIn(liveGroup().project.Name)
@@ -995,8 +997,8 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 				a.bindRef("add-"+key, add)
 				if active {
 					add.Style(
-						style.Background(pal.accent.Alpha(0.24)),
-						style.BorderColor(pal.accent.Alpha(0.55)),
+						style.Background(pal.accent.Alpha(0.20)),
+						style.BorderColor(pal.accent.Alpha(0.42)),
 						style.TextColor(pal.accent),
 					)
 				}
@@ -1144,31 +1146,31 @@ func (a *App) projectFolderIcon(pal *palette, key string, activeFn, hoveredFn fu
 		var fillCol, strokeCol style.Color
 		switch {
 		case isActive:
-			fillA := float32(0.11)
-			strokeA := float32(0.84)
+			fillA := float32(0.10)
+			strokeA := float32(0.80)
 			if !pal.dark {
-				fillA = 0.09
-				strokeA = 0.80
+				fillA = 0.08
+				strokeA = 0.76
 			}
 			if collapsed {
 				fillA += 0.04
 			}
 			if isHovered {
 				fillA += 0.04
-				strokeA = min(strokeA+0.10, 0.96)
+				strokeA = min(strokeA+0.10, 0.94)
 			}
-			fillCol = pal.accent.Alpha(fillA)
-			strokeCol = pal.accent.Alpha(strokeA)
+			fillCol = pal.text.Alpha(fillA)
+			strokeCol = pal.text.Alpha(strokeA)
 		default:
 			base := pal.textMuted
 			if isHovered {
-				base = pal.textMuted.Mix(pal.accent, 0.35)
+				base = pal.textMuted.Mix(pal.text, 0.35)
 			}
 			fillA := float32(0.035)
-			strokeA := float32(0.68)
+			strokeA := float32(0.62)
 			if !pal.dark {
 				fillA = 0.03
-				strokeA = 0.62
+				strokeA = 0.56
 			}
 			if collapsed {
 				fillA += 0.025
@@ -1537,13 +1539,17 @@ func (a *App) sessionRow(pal *palette, gh *host, groupKey string, s *proto.Sessi
 				cur := liveSession()
 				col := programColor(pal, &cur.Pane)
 				if cur.Process == "" && !cur.Browser() && cur.Status != proto.Exited {
-					col = pal.accent
+					col = pal.textMuted
 				}
 				iconBg := pal.sideIconBg
 				if k.selected {
-					iconBg = pal.accent.Alpha(0.10)
+					if pal.dark {
+						iconBg = pal.text.Alpha(0.12)
+					} else {
+						iconBg = pal.text.Alpha(0.07)
+					}
 				}
-				iconBox := ui.Box().Style(style.Width(26), style.Height(26), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.Background(iconBg))
+				iconBox := ui.Box().Style(style.Width(26), style.Height(26), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(iconBg))
 				if k.pulseActive {
 					glowCol := agentGlowColor(pal, k.agent)
 					idx, midY := k.pulseIdx, k.pulseMidY
@@ -1558,12 +1564,12 @@ func (a *App) sessionRow(pal *palette, gh *host, groupKey string, s *proto.Sessi
 						if pal.dark {
 							outerAlpha, innerAlpha, fillAlpha, rimAlpha = 0.32, 0.44, 0.16, 0.76
 						}
-						p.Shadow(r, 7, 0, 0, 7+3.5*glow, 0.5+0.8*glow, glowCol.Alpha(outerAlpha*glow))
-						p.Shadow(r, 7, 0, 0, 2.5+1.8*glow, 0.4*glow, glowCol.Alpha(innerAlpha*glow))
-						p.Fill(r, glowCol.Alpha(fillAlpha*glow), 7)
-						p.Border(r, glowCol.Alpha(rimAlpha*glow), 1.15, 7)
+						p.Shadow(r, 13, 0, 0, 7+3.5*glow, 0.5+0.8*glow, glowCol.Alpha(outerAlpha*glow))
+						p.Shadow(r, 13, 0, 0, 2.5+1.8*glow, 0.4*glow, glowCol.Alpha(innerAlpha*glow))
+						p.Fill(r, glowCol.Alpha(fillAlpha*glow), 13)
+						p.Border(r, glowCol.Alpha(rimAlpha*glow), 1.15, 13)
 						if spec := glow * glow; spec > 0.05 {
-							p.Border(r, hi.Alpha(0.42*spec), 0.7, 7)
+							p.Border(r, hi.Alpha(0.42*spec), 0.7, 13)
 						}
 					})
 				}
@@ -1628,9 +1634,9 @@ func (a *App) sessionRow(pal *palette, gh *host, groupKey string, s *proto.Sessi
 					cur := liveSession()
 					a.sessionHandoffBadge(pal, cur)
 					a.sessionReviewBadge(pal, cur)
-					name := ui.Text(k.title).Style(style.FontSize(13), style.FontWeight(550), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0), style.TextColor(pal.text.Alpha(0.92)))
+					name := ui.Text(k.title).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0), style.TextColor(pal.text.Alpha(0.92)))
 					if k.selected || k.unread {
-						name.Style(style.FontWeight(600), style.TextColor(pal.text))
+						name.Style(style.FontWeight(560), style.TextColor(pal.text))
 					}
 					if k.childCount > 0 {
 						ui.Text(locales.ReviewCountBadge(k.childCount)).Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(pal.success), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.success.Alpha(0.12)), style.SingleLine(true), style.NoShrink(true))
@@ -1941,7 +1947,7 @@ func (a *App) sessionTree(pal *palette, first, last, detailed bool) {
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		x := r.X + 8
 		endX := r.X + r.W - 2
-		const rad = float32(6)
+		const rad = float32(8)
 		midY := r.Y + r.H/2
 		if detailed {
 			midY = r.Y + 24
@@ -1953,11 +1959,11 @@ func (a *App) sessionTree(pal *palette, first, last, detailed bool) {
 		botY := r.Y + r.H + 1
 
 		if last {
-			p.StrokePath(treeElbowPath(x, topY, midY, endX, rad), 1.25, pal.sideTree)
+			p.StrokePath(treeElbowPath(x, topY, midY, endX, rad), 1.1, pal.sideTree)
 			return
 		}
-		p.Line(x, topY, x, botY, 1.25, pal.sideTree)
-		p.StrokePath(treeElbowPath(x, midY-rad, midY, endX, rad), 1.25, pal.sideTree)
+		p.Line(x, topY, x, botY, 1.1, pal.sideTree)
+		p.StrokePath(treeElbowPath(x, midY-rad, midY, endX, rad), 1.1, pal.sideTree)
 	})
 }
 
@@ -1973,11 +1979,11 @@ func (a *App) sessionReviewTree(pal *palette, rv reviewRowInfo, detailed bool, a
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		if rv.hasNextMain {
 			x := r.X + 8
-			p.Line(x, r.Y-2, x, r.Y+r.H+1, 1.25, pal.sideTree)
+			p.Line(x, r.Y-2, x, r.Y+r.H+1, 1.1, pal.sideTree)
 		}
 		childX := r.X + 35
 		endX := r.X + r.W - 2
-		const rad = float32(6)
+		const rad = float32(8)
 		midY := r.Y + r.H/2
 		if detailed {
 			midY = r.Y + 24
@@ -1995,11 +2001,11 @@ func (a *App) sessionReviewTree(pal *palette, rv reviewRowInfo, detailed bool, a
 			col = pal.attention.Alpha(0.75)
 		}
 		if rv.hasNextSibling {
-			p.Line(childX, topY, childX, r.Y+r.H+1, 1.25, col)
-			p.StrokePath(treeElbowPath(childX, midY-rad, midY, endX, rad), 1.25, col)
+			p.Line(childX, topY, childX, r.Y+r.H+1, 1.1, col)
+			p.StrokePath(treeElbowPath(childX, midY-rad, midY, endX, rad), 1.1, col)
 			return
 		}
-		p.StrokePath(treeElbowPath(childX, topY, midY, endX, rad), 1.25, col)
+		p.StrokePath(treeElbowPath(childX, topY, midY, endX, rad), 1.1, col)
 	})
 }
 
@@ -2085,11 +2091,11 @@ type treePulse struct {
 }
 
 const (
-	treeFlowRad       = float32(6)
+	treeFlowRad       = float32(8)
 	treeFlowSpeed     = float32(95)
 	treeFlowStride    = float32(135)
 	treeFlowPacketLen = float32(48)
-	treeFlowEndRun    = float32(6) // (r.X+25) - (r.X+13+treeFlowRad)
+	treeFlowEndRun    = float32(4) // (r.X+25) - (r.X+13+treeFlowRad)
 )
 
 func treeFlowPathLen(midY float32) float32 {
@@ -2469,8 +2475,8 @@ func (a *App) sidebarAttentionCard(pal *palette, waiting []*proto.Session) {
 	card.Children(func() {
 		ui.Row().Style(style.Height(18), style.Gap(6), style.Align(style.Center)).Children(func() {
 			statusPulseDot(pal.attention, 8)
-			ui.Text(locales.StatusNeedsYou()).Style(style.FontSize(11), style.FontWeight(650), style.TextColor(pal.attention), style.SingleLine(true))
-			ui.Text(itoa(len(waiting))).Style(style.FontSize(10), style.FontWeight(650), style.FontFeatures("tnum"), style.TextColor(pal.attention), style.Padding(0, 5), style.Radius(radXS), style.Background(pal.attention.Alpha(0.16)), style.SingleLine(true))
+			ui.Text(locales.StatusNeedsYou()).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(pal.attention), style.SingleLine(true))
+			ui.Text(itoa(len(waiting))).Style(style.FontSize(10), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(pal.attention), style.Padding(0, 5), style.Radius(radXS), style.Background(pal.attention.Alpha(0.16)), style.SingleLine(true))
 			ui.Spacer()
 			if k := a.keys("session.attention"); k != "" {
 				ui.Text(k).Style(style.FontSize(10), style.TextColor(pal.attention.Alpha(0.8)), style.SingleLine(true))
@@ -2816,10 +2822,10 @@ func (a *App) message(pal *palette, title, detail, action string, fn func()) {
 
 func (a *App) emptyState(pal *palette) {
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(0), style.Padding(24)).Children(func() {
-		ui.Box().Style(style.Width(52), style.Height(52), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.Background(pal.chip), style.TextColor(pal.textMuted), style.Margin(0, 0, 18, 0)).Children(func() {
+		ui.Box().Style(style.Width(52), style.Height(52), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.Background(pal.chip), style.TextColor(pal.textMuted), style.Margin(0, 0, 18, 0)).Children(func() {
 			ui.Icon(terminalIcon).Style(style.Width(26), style.Height(26))
 		})
-		ui.Text(locales.EmptyTitle()).Style(style.FontSize(19), style.FontWeight(650), style.TextColor(pal.text))
+		ui.Text(locales.EmptyTitle()).Style(style.FontSize(19), style.FontWeight(600), style.TextColor(pal.text))
 		ui.Text(locales.EmptyDetail()).
 			Style(style.FontSize(13.5), style.TextColor(pal.textMuted), style.MaxWidth(380), style.TextAlign(style.Center), style.LineHeight(1.45), style.Margin(8, 0, 22, 0))
 		ui.Row().Style(style.Gap(10)).Children(func() {

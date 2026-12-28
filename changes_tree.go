@@ -213,7 +213,7 @@ type treeKey struct {
 // a session's row is.
 func treeRow(pal *palette, depth int, current func() bool) ui.Element {
 	row := ui.Row().Key("row").Style(
-		style.Height(26), style.Padding(0, 8, 0, 6+12*float32(depth)), style.Gap(5), style.Align(style.Center), style.Radius(7),
+		style.Height(26), style.Padding(0, 8, 0, 6+12*float32(depth)), style.Gap(5), style.Align(style.Center), style.Radius(radSM),
 		style.Background(func() style.Color {
 			p := paletteFor()
 			if current != nil && current() {

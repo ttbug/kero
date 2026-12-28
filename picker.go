@@ -169,7 +169,7 @@ func (a *App) pickerView() {
 		}
 
 		backdrop.Style(s.Background(pal.overlay), s.Justify(s.Start), s.Padding(84, 0, 0, 0))
-		floating(panel.Style(s.Width(600), s.MaxHeight(500), s.Radius(14), s.Overflow(s.Clip)), pal).
+		floating(panel.Style(s.Width(600), s.MaxHeight(500), s.Radius(radXL), s.Overflow(s.Clip)), pal).
 			Label(func() string {
 				_ = sig.pickerRev.Get()
 				if p.host != nil {
@@ -200,7 +200,7 @@ func (a *App) pickerView() {
 					label = locales.PickerHideHidden()
 				}
 				b := ui.ButtonBase().Key("hidden").Style(
-					s.Height(22), s.Padding(0, 8), s.Radius(6),
+					s.Height(22), s.Padding(0, 8), s.Radius(radSM),
 					s.Hover(s.Background(pal.rowHover)),
 				).Label(label)
 				b.Children(func() {
@@ -273,7 +273,7 @@ func (a *App) pickerView() {
 					idx := i
 					item := it
 					row := ui.Row().Key(item.path).Style(
-						s.Height(34), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8),
+						s.Height(34), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(10),
 						s.Hover(s.Background(pal.rowHover)),
 						s.When(func() bool { return indexSig.Get() == idx }, s.Background(pal.accent.Alpha(0.12))),
 					)
@@ -336,7 +336,7 @@ func (a *App) pickerHosts(pal *palette, shown *host) {
 			hostPtr := h
 			label := hostPtr.label()
 			fg := pal.textMuted
-			b := ui.ButtonBase().Key("host-"+hostPtr.name).Style(s.Height(24), s.Padding(0, 8), s.Radius(6), s.Align(s.Center)).
+			b := ui.ButtonBase().Key("host-"+hostPtr.name).Style(s.Height(24), s.Padding(0, 8), s.Radius(radSM), s.Align(s.Center)).
 				Label(locales.PickerTitle(label))
 			if hostPtr == shown {
 				b.Style(s.Background(pal.rowSelected), s.Shadow(s.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 1, Color: pal.rowSelBorder, Inset: true}))

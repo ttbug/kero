@@ -131,7 +131,7 @@ func (a *App) reviewReportView() {
 				a.focusTerminal()
 				a.syncDialogs()
 			}
-			ui.Text(locales.ReviewPlanChip()).Style(style.FontSize(16), style.FontWeight(650), style.TextColor(p.text))
+			ui.Text(locales.ReviewPlanChip()).Style(style.FontSize(16), style.FontWeight(600), style.TextColor(p.text))
 			ui.ScrollView().Key("findings").Style(style.MaxHeight(350)).Children(func() {
 				ui.Column().Style(style.Gap(9), style.Padding(0, 8, 0, 0)).Children(func() {
 					if r.plan.Verdict != "" {
@@ -144,7 +144,7 @@ func (a *App) reviewReportView() {
 							chk = r.checked[idx]
 						}
 						chkSig := ui.NewSignal(chk)
-						ui.Column().Key(item.ID).Style(style.Gap(5), style.Background(p.chip), style.Radius(8), style.Padding(12)).Children(func() {
+						ui.Column().Key(item.ID).Style(style.Gap(5), style.Background(p.chip), style.Radius(10), style.Padding(12)).Children(func() {
 							ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
 								cb := ui.Checkbox(chkSig, item.ID+"  "+item.Title).Key("include").Style(style.Grow(1), style.MinWidth(0)).Disabled(!current || item.Status == "fixed")
 								cb.OnChange(func() {

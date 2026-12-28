@@ -386,14 +386,14 @@ func (a *App) overviewView() {
 			})
 			ui.Column().Style(style.MinWidth(0), style.Shrink(1), style.Gap(3)).Children(func() {
 				ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-					ui.Text(locales.OverviewTitle()).Style(style.FontSize(20), style.FontWeight(700), style.TextColor(func() style.Color { return a.palette().text }), style.SingleLine(true))
+					ui.Text(locales.OverviewTitle()).Style(style.FontSize(20), style.FontWeight(600), style.TextColor(func() style.Color { return a.palette().text }), style.SingleLine(true))
 					ui.Text(func() string {
 						_ = a.signals().overviewRev.Get()
 						return locales.OverviewActiveCount(len(a.overviewItems()))
 					}).Style(
 						style.FontSize(11.5), style.FontWeight(550), style.FontFeatures("tnum"),
 						style.TextColor(func() style.Color { return a.palette().textMuted }),
-						style.Padding(3, 9), style.Radius(6),
+						style.Padding(3, 9), style.Radius(10),
 						style.Background(func() style.Color { return a.palette().chip }),
 						style.SingleLine(true), style.NoShrink(true),
 					)
@@ -402,7 +402,7 @@ func (a *App) overviewView() {
 			})
 			ui.Spacer()
 			ret := ui.ButtonBase().Key("overview-return").Style(
-				style.Height(30), style.Padding(0, 10), style.Gap(7), style.Radius(8), style.Align(style.Center), style.NoShrink(true),
+				style.Height(30), style.Padding(0, 10), style.Gap(7), style.Radius(10), style.Align(style.Center), style.NoShrink(true),
 				style.Background(func() style.Color { return a.palette().sideCard }),
 				style.Hover(style.Background(a.palette().rowHover)),
 				style.Pressed(style.Opacity(0.85)),
@@ -457,7 +457,7 @@ func (a *App) overviewView() {
 			if key == "empty" {
 				ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(12), style.Padding(24)).Children(func() {
 					ui.Box().Style(
-						style.Width(44), style.Height(44), style.Radius(12), style.Align(style.Center), style.Justify(style.Center),
+						style.Width(44), style.Height(44), style.Radius(15), style.Align(style.Center), style.Justify(style.Center),
 						style.Background(func() style.Color { return a.palette().chip }),
 						style.TextColor(func() style.Color { return a.palette().textMuted }),
 					).Children(func() {
@@ -521,18 +521,18 @@ func (a *App) overviewCard(pal *palette, item overviewItem, termBg style.Color, 
 		style.BorderColor(func() style.Color {
 			p := a.palette()
 			if a.signals().selected.Get() == sid {
-				return p.accent.Alpha(0.55)
+				return p.accent.Alpha(0.42)
 			}
 			if hovered.Get() {
 				if !p.dark {
-					return p.accent.Alpha(0.28)
+					return p.accent.Alpha(0.22)
 				}
-				return p.text.Alpha(0.12)
+				return p.text.Alpha(0.09)
 			}
 			if !p.dark {
 				return p.divider
 			}
-			return p.text.Alpha(0.08)
+			return p.text.Alpha(0.055)
 		}),
 		style.Pressed(style.Opacity(0.92)),
 	).Label(a.sessionTitle(s))
@@ -583,10 +583,10 @@ func (a *App) overviewCard(pal *palette, item overviewItem, termBg style.Color, 
 					ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(cp.success), style.NoShrink(true))
 				}
 				if len(cur.Panes) > 1 {
-					ui.Text(locales.OverviewPanesBadge(len(cur.Panes))).Style(style.FontSize(10.5), style.FontWeight(500), style.TextColor(cp.textMuted), style.Padding(2, 6), style.Radius(5), style.Background(cp.chip), style.SingleLine(true), style.NoShrink(true))
+					ui.Text(locales.OverviewPanesBadge(len(cur.Panes))).Style(style.FontSize(10.5), style.FontWeight(500), style.TextColor(cp.textMuted), style.Padding(2, 6), style.Radius(radXS), style.Background(cp.chip), style.SingleLine(true), style.NoShrink(true))
 				}
 				if tag != "" {
-					ui.Text(tag).Style(style.FontSize(10.5), style.FontWeight(550), style.TextColor(tagFg), style.Padding(2, 7), style.Radius(5), style.Background(cp.accent.Alpha(0.14)), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(112), style.NoShrink(true))
+					ui.Text(tag).Style(style.FontSize(10.5), style.FontWeight(550), style.TextColor(tagFg), style.Padding(2, 7), style.Radius(radXS), style.Background(cp.accent.Alpha(0.14)), style.SingleLine(true), style.Ellipsis("…"), style.MaxWidth(112), style.NoShrink(true))
 				}
 			})
 		})
@@ -599,7 +599,7 @@ func (a *App) overviewCard(pal *palette, item overviewItem, termBg style.Color, 
 			previewBg = termBg.Alpha(0.68)
 		}
 		preview := ui.Box().Key("ov-preview-"+p.ID).Style(
-			style.Height(previewH), style.Radius(8), style.Overflow(style.Clip),
+			style.Height(previewH), style.Radius(10), style.Overflow(style.Clip),
 			style.Background(func() style.Color {
 				cp := a.palette()
 				tb := a.overviewTermBackground(cp)

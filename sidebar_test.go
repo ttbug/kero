@@ -1161,7 +1161,7 @@ func TestVibrancyTranslucencyAndAtmosphereBackdrop(t *testing.T) {
 		t.Fatalf("non-vibrancy sidebar pixel alpha = %d, want 255", offSideA)
 	}
 
-	// Atmosphere + Vibrancy must not leak the non-atmosphere theme gradient behind the shader.
+	// Atmosphere + Vibrancy keeps the theme vibrancy wash and layers only a transparent shader overlay.
 	a.set.DarkTheme = "paper"
 	a.set.Atmosphere = "rain"
 	bumpSig(a.signals().themeRev)
@@ -1171,7 +1171,7 @@ func TestVibrancyTranslucencyAndAtmosphereBackdrop(t *testing.T) {
 	tt.Frame()
 	shot(t, tt, "vibrancy-atmosphere-rain-dark")
 	if atmoSideA := tt.Image().RGBAAt(40, 520).A; atmoSideA > 125 {
-		t.Fatalf("atmosphere rain + paper dark vibrancy sidebar alpha = %d, want <= 125 (no leaked theme gradient)", atmoSideA)
+		t.Fatalf("atmosphere rain + paper dark vibrancy sidebar alpha = %d, want <= 125 (overlay-only shader)", atmoSideA)
 	}
 }
 
@@ -1365,8 +1365,8 @@ func TestSidebarNewSessionButtonHoverStrengthens(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing project new-session button")
 			}
-			// Sample near top-left interior of the 22x22 button (away from the center glyph).
-			sx, sy := int(addRect.X+4), int(addRect.Y+4)
+			// Sample top-center interior of the 22x22 circular button (away from the center glyph and rim).
+			sx, sy := int(addRect.X+11), int(addRect.Y+2)
 			idlePix := tt.Image().RGBAAt(sx, sy)
 
 			tt.MoveTo(ui.Point{X: addRect.X + addRect.W/2, Y: addRect.Y + addRect.H/2})
@@ -1375,12 +1375,12 @@ func TestSidebarNewSessionButtonHoverStrengthens(t *testing.T) {
 			if hoverPix == idlePix {
 				t.Fatalf("%s: add button interior pixel did not respond to hover (%v)", tc.name, idlePix)
 			}
-			// Hover should move the fill further toward pal.accent than idle (never fade weaker).
+			// Hover should move the neutral fill closer to pal.text than idle (never fade weaker).
 			pal := lookNamed(tc.theme, tc.dark).pal
 			dist := func(c color.RGBA) int {
-				dr := int(c.R) - int(pal.accent.R)
-				dg := int(c.G) - int(pal.accent.G)
-				db := int(c.B) - int(pal.accent.B)
+				dr := int(c.R) - int(pal.text.R)
+				dg := int(c.G) - int(pal.text.G)
+				db := int(c.B) - int(pal.text.B)
 				if dr < 0 {
 					dr = -dr
 				}
@@ -1393,8 +1393,8 @@ func TestSidebarNewSessionButtonHoverStrengthens(t *testing.T) {
 				return dr + dg + db
 			}
 			if dist(hoverPix) >= dist(idlePix) {
-				t.Fatalf("%s: hover fill (%v, dist=%d) should move closer to accent %v than idle (%v, dist=%d)",
-					tc.name, hoverPix, dist(hoverPix), pal.accent, idlePix, dist(idlePix))
+				t.Fatalf("%s: hover fill (%v, dist=%d) should move closer to text %v than idle (%v, dist=%d)",
+					tc.name, hoverPix, dist(hoverPix), pal.text, idlePix, dist(idlePix))
 			}
 			shot(t, tt, "sidebar-add-hover-"+tc.name)
 		})

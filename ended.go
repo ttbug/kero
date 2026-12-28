@@ -231,7 +231,7 @@ func (a *App) endedSection(pal *palette, key, title string, list []hostEnded, op
 	if pal.dark {
 		inset++
 	}
-	hdr := ui.Row().Key("section-"+key).Style(style.Height(30), style.Margin(12, 0, 3, 0), style.Padding(0, 6), style.Gap(8), style.Align(style.Center), style.Radius(6))
+	hdr := ui.Row().Key("section-"+key).Style(style.Height(30), style.Margin(12, 0, 3, 0), style.Padding(0, 6), style.Gap(8), style.Align(style.Center), style.Radius(radSM))
 	if len(list) > 0 {
 		hdr.OnClick(func() {
 			*open = !*open
@@ -267,7 +267,7 @@ func (a *App) endedSection(pal *palette, key, title string, list []hostEnded, op
 				collapsed = true
 			}
 			hdr := ui.Row().Key("header").Style(
-				style.Height(30), style.Padding(0, 6), style.Gap(6), style.Align(style.Center), style.Radius(6),
+				style.Height(30), style.Padding(0, 6), style.Gap(6), style.Align(style.Center), style.Radius(radSM),
 				style.Hover(style.Background(pal.rowHover)),
 			)
 			pointerTooltip(hdr, "directory", grp.h.shortDir(grp.dir))
@@ -300,7 +300,7 @@ func (a *App) endedSection(pal *palette, key, title string, list []hostEnded, op
 	}
 	if len(shown) < len(groups) {
 		more := ui.Row().Key("show-all").Style(
-			style.Height(26), style.Padding(0, 6, 0, inset), style.Align(style.Center), style.Radius(6),
+			style.Height(26), style.Padding(0, 6, 0, inset), style.Align(style.Center), style.Radius(radSM),
 			style.Hover(style.Background(pal.rowHover)),
 		)
 		more.OnClick(func() {
@@ -317,7 +317,7 @@ func (a *App) endedRow(pal *palette, h *host, cv proto.Conversation, now time.Ti
 	key := "e-" + h.name + "-" + cv.Agent + "-" + cv.ID
 	hovered := ui.NewSignal(false)
 	row := ui.Row().Key(key).Style(
-		style.Height(44), style.Padding(0, 6, 0, rowInset), style.Gap(10), style.Radius(8), style.Align(style.Center),
+		style.Height(44), style.Padding(0, 6, 0, rowInset), style.Gap(10), style.Radius(radMD), style.Align(style.Center),
 		style.Hover(style.Background(pal.rowHover)),
 	)
 	row.OnHover(func(in bool) { hovered.Set(in) })
@@ -433,7 +433,7 @@ func (a *App) skillHint(pal *palette) {
 		return
 	}
 	hint := ui.Row().Key("ended-hint").Style(
-		style.Margin(18, 0, 3, 0), style.Padding(6, 6, 6, rowInset), style.Radius(6),
+		style.Margin(18, 0, 3, 0), style.Padding(6, 6, 6, rowInset), style.Radius(radSM),
 		style.Hover(style.Background(pal.rowHover)),
 	)
 	hint.OnClick(func() {

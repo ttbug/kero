@@ -135,10 +135,10 @@ func (a *App) handoffView() {
 			if srcName == "" {
 				srcName = d.sourceAgent
 			}
-			ui.Text(locales.HandoffDialogTitle()).Style(style.FontSize(16), style.FontWeight(650), style.TextColor(p.text))
+			ui.Text(locales.HandoffDialogTitle()).Style(style.FontSize(16), style.FontWeight(600), style.TextColor(p.text))
 			ui.Text(locales.HandoffDialogSubtitle(srcName, d.projectName)).Style(style.FontSize(13), style.TextColor(p.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 
-			hint := ui.Column().Key("hint").Style(style.Padding(10, 12), style.Radius(9), style.Background(p.chip))
+			hint := ui.Column().Key("hint").Style(style.Padding(10, 12), style.Radius(11), style.Background(p.chip))
 			hint.Children(func() {
 				ui.Text(locales.HandoffDialogHint()).Style(style.FontSize(12), style.TextColor(p.textMuted), style.LineHeight(1.45))
 			})
@@ -159,7 +159,7 @@ func (a *App) handoffView() {
 							label = agent
 						}
 						btn := ui.ButtonBase().Key("agent-"+agent).Style(
-							style.Height(34), style.Padding(0, 12), style.Gap(7), style.Radius(8), style.Align(style.Center),
+							style.Height(34), style.Padding(0, 12), style.Gap(7), style.Radius(10), style.Align(style.Center),
 							style.Background(func() style.Color {
 								cp := a.palette()
 								if selected() {
@@ -453,7 +453,7 @@ func (a *App) paneHandoffBanner(pal *palette, s *proto.Session, p *proto.Pane, m
 					fg = curPal.textMuted
 					bg = curPal.chip
 				}
-				ui.Text(badgeLabel).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(fg), style.Padding(2, 7), style.Radius(5), style.Background(bg), style.SingleLine(true), style.NoShrink(true))
+				ui.Text(badgeLabel).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(fg), style.Padding(2, 7), style.Radius(radXS), style.Background(bg), style.SingleLine(true), style.NoShrink(true))
 
 				// Summary text.
 				summary := a.handoffBannerSummary(cur, cp)
@@ -580,7 +580,7 @@ func (a *App) paneHandoffBanner(pal *palette, s *proto.Session, p *proto.Pane, m
 func (a *App) bannerButton(key string, lead, trail *ui.SVG, label, tip string, pal *palette) ui.Element {
 	hovered := ui.NewSignal(false)
 	b := ui.ButtonBase().Key(key).Style(
-		style.Height(24), style.Padding(0, 9), style.Gap(5), style.Radius(7), style.Align(style.Center), style.NoShrink(true),
+		style.Height(24), style.Padding(0, 9), style.Gap(5), style.Radius(radSM), style.Align(style.Center), style.NoShrink(true),
 		style.Background(func() style.Color {
 			cp := a.palette()
 			if hovered.Get() {

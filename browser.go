@@ -452,7 +452,7 @@ func (a *App) browserBar(s *proto.Session, p *proto.Pane, e *webEntry, top, left
 // navButton is a toolbar's button, faint while it can do nothing.
 func navButton(key string, svg *ui.SVG, label string, enabled func() bool, fn func(), palFn func() *palette) {
 	b := ui.ButtonBase().Key(key).Style(
-		style.Width(28), style.Height(26), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+		style.Width(28), style.Height(26), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
 		style.TextColor(func() style.Color {
 			p := palFn()
 			if !enabled() {
@@ -492,7 +492,7 @@ func (a *App) addressBar(s *proto.Session, p *proto.Pane, e *webEntry, multi boo
 	// It takes the room up to a width that reads well, and leaves the
 	// rest to move the window by.
 	frame := ui.Row().Key("address").Style(
-		style.Grow(100), style.MinWidth(120), style.MaxWidth(760), style.Height(28), style.Padding(0, 10, 0, 4), style.Gap(3), style.Radius(8), style.Align(style.Center),
+		style.Grow(100), style.MinWidth(120), style.MaxWidth(760), style.Height(28), style.Padding(0, 10, 0, 4), style.Gap(3), style.Radius(10), style.Align(style.Center),
 		style.Background(func() style.Color { return a.palette().chip }),
 		style.Cursor(style.CursorText),
 		style.Shadow(func() style.BoxShadow {
@@ -507,7 +507,7 @@ func (a *App) addressBar(s *proto.Session, p *proto.Pane, e *webEntry, multi boo
 	frame.Children(func() {
 		gripHovered := ui.NewSignal(false)
 		grip := ui.Row().Key("grip").Style(
-			style.Width(22), style.Height(22), style.Radius(6), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+			style.Width(22), style.Height(22), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
 			style.TextColor(func() style.Color {
 				p := a.palette()
 				if multi && gripHovered.Get() && !dragging.Get() {
@@ -621,7 +621,7 @@ func (a *App) addressBar(s *proto.Session, p *proto.Pane, e *webEntry, multi boo
 // browserError shows why the page failed to load, over its top.
 func (a *App) browserError(e *webEntry) {
 	pal := a.palette()
-	bar := ui.Row().Key("error").Style(style.Position(style.Absolute), style.Top(8), style.Left(12), style.Right(12), style.Padding(8, 8, 8, 12), style.Gap(8), style.Align(style.Center), style.Radius(10))
+	bar := ui.Row().Key("error").Style(style.Position(style.Absolute), style.Top(8), style.Left(12), style.Right(12), style.Padding(8, 8, 8, 12), style.Gap(8), style.Align(style.Center), style.Radius(12))
 	floating(bar, pal).Children(func() {
 		ui.Text(func() string {
 			_ = e.sig().Get()
@@ -645,7 +645,7 @@ func (a *App) browserFind(e *webEntry) {
 	if e.findText != f.query {
 		a.findInPage(e, false, false)
 	}
-	bar := ui.Row().Key("find").Style(style.Position(style.Absolute), style.Top(8), style.Right(12), style.Height(36), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Radius(10)).Label(locales.FindLabel())
+	bar := ui.Row().Key("find").Style(style.Position(style.Absolute), style.Top(8), style.Right(12), style.Height(36), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Radius(12)).Label(locales.FindLabel())
 	floating(bar, pal).Children(func() {
 		ui.Icon(searchIcon).Style(style.Width(13), style.Height(13), style.TextColor(func() style.Color { return a.palette().textMuted }), style.NoShrink(true))
 		in := ui.TextInputBase(f.sig())

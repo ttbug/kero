@@ -452,7 +452,7 @@ func (a *App) tabButton(pal *palette, id, label string) {
 	}, ui.Animation{Duration: 110 * time.Millisecond})
 
 	b := ui.ButtonBase().Key("tab-"+id).Style(
-		style.Height(26), style.Padding(0, 10), style.Radius(7), style.Align(style.Center), style.Justify(style.Center),
+		style.Height(26), style.Padding(0, 10), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
 		style.Background(bgColor.Get),
 	).Label(label)
 	b.OnHover(hovered.Set)
@@ -1826,7 +1826,7 @@ func (a *App) diffOptions(pal *palette, s *proto.Session, sf *sideFile, width fl
 	d.HunkActions = sf.base == git.BaseTurn && !sf.patch && !working && !sf.writing
 	d.RenderHunkActions = func(bar ui.Element, h *editor.DiffHunkActions) {
 		floating(bar.Style(
-			style.Gap(2), style.Padding(3), style.Radius(8),
+			style.Gap(2), style.Padding(3), style.Radius(radMD),
 			style.Background(func() style.Color { return a.palette().popover }),
 			style.Align(style.Center),
 		), a.palette())
@@ -1868,7 +1868,7 @@ func (a *App) separator(pal *palette, sep ui.Element, s *editor.DiffSeparator) {
 			}
 			chevron := func(key string, svg *ui.SVG, label string, fn func()) {
 				b := ui.ButtonBase().Key(key).Style(
-					style.Width(24), style.Height(24), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+					style.Width(24), style.Height(24), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
 					style.TextColor(func() style.Color { return a.palette().textMuted }),
 					style.Hover(
 						style.Background(a.palette().rowHover),
@@ -1895,7 +1895,7 @@ func (a *App) separator(pal *palette, sep ui.Element, s *editor.DiffSeparator) {
 			}
 			label := locales.ChangesUnmodified(s.Lines)
 			hovered := ui.NewSignal(false)
-			b := ui.ButtonBase().Key("lines").Style(style.Height(24), style.Padding(0, 4), style.Radius(6), style.Align(style.Center)).Label(label).Tooltip(locales.ChangesExpandAll())
+			b := ui.ButtonBase().Key("lines").Style(style.Height(24), style.Padding(0, 4), style.Radius(radSM), style.Align(style.Center)).Label(label).Tooltip(locales.ChangesExpandAll())
 			b.OnHover(hovered.Set)
 			b.Children(func() {
 				ui.Text(label).Style(style.FontSize(12), style.TextColor(func() style.Color {
@@ -1915,7 +1915,7 @@ func (a *App) separator(pal *palette, sep ui.Element, s *editor.DiffSeparator) {
 // label.
 func hunkButton(key string, svg *ui.SVG, label, tip string, pal *palette, fn func()) {
 	b := ui.ButtonBase().Key(key).Style(
-		style.Height(24), style.Padding(0, 8), style.Gap(5), style.Radius(6), style.Align(style.Center),
+		style.Height(24), style.Padding(0, 8), style.Gap(5), style.Radius(radSM), style.Align(style.Center),
 		style.TextColor(func() style.Color { return paletteFor().textMuted }),
 		style.Hover(
 			style.Background(paletteFor().rowHover),

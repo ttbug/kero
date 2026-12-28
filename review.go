@@ -127,10 +127,10 @@ func (a *App) reviewView() {
 			}
 
 			srcName := agentDisplayName(d.sourceAgent)
-			ui.Text(locales.ReviewDialogTitle()).Style(style.FontSize(16), style.FontWeight(650), style.TextColor(p.text))
+			ui.Text(locales.ReviewDialogTitle()).Style(style.FontSize(16), style.FontWeight(600), style.TextColor(p.text))
 			ui.Text(locales.ReviewDialogSubtitle(srcName, d.projectName)).Style(style.FontSize(13), style.TextColor(p.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
 
-			hint := ui.Column().Key("hint").Style(style.Padding(10, 12), style.Radius(9), style.Background(p.chip))
+			hint := ui.Column().Key("hint").Style(style.Padding(10, 12), style.Radius(11), style.Background(p.chip))
 			hint.Children(func() {
 				ui.Text(locales.ReviewDialogHint()).Style(style.FontSize(12), style.TextColor(p.textMuted), style.LineHeight(1.45))
 			})
@@ -148,7 +148,7 @@ func (a *App) reviewView() {
 						selected := func() bool { return targetSig.Get() == agent }
 						label := agentDisplayName(agent)
 						btn := ui.ButtonBase().Key("review-agent-"+agent).Style(
-							style.Height(34), style.Padding(0, 12), style.Gap(7), style.Radius(8), style.Align(style.Center),
+							style.Height(34), style.Padding(0, 12), style.Gap(7), style.Radius(10), style.Align(style.Center),
 							style.Background(func() style.Color {
 								cp := a.palette()
 								if selected() {
@@ -423,7 +423,7 @@ func (a *App) paneReviewBanner(pal *palette, s *proto.Session, p *proto.Pane, mu
 		banner.Children(func() {
 			ui.Row().Key("row").Style(style.Height(38), style.Padding(0, 12), style.Gap(8), style.Align(style.Center), style.Background(bg)).Children(func() {
 				// Left status badge.
-				ui.Row().Key("badge").Style(style.Height(22), style.Padding(0, 8), style.Gap(5), style.Radius(6), style.Align(style.Center), style.NoShrink(true), style.Background(badgeAccent.Alpha(0.14))).Children(func() {
+				ui.Row().Key("badge").Style(style.Height(22), style.Padding(0, 8), style.Gap(5), style.Radius(radXS), style.Align(style.Center), style.NoShrink(true), style.Background(badgeAccent.Alpha(0.14))).Children(func() {
 					ui.Icon(reviewShieldIcon).Style(style.Width(12), style.Height(12), style.TextColor(badgeAccent), style.NoShrink(true))
 					ui.Text(badge).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(badgeAccent), style.SingleLine(true))
 				})
@@ -451,7 +451,7 @@ func (a *App) paneReviewBanner(pal *palette, s *proto.Session, p *proto.Pane, mu
 				}
 				sumHovered := ui.NewSignal(false)
 				sumBtn := ui.ButtonBase().Key("parent-jump").Style(
-					style.Height(24), style.Padding(0, 4), style.Radius(5), style.Align(style.Center), style.Grow(1), style.MinWidth(0),
+					style.Height(24), style.Padding(0, 4), style.Radius(radXS), style.Align(style.Center), style.Grow(1), style.MinWidth(0),
 					style.Background(func() style.Color {
 						if parent != nil && sumHovered.Get() {
 							return a.palette().rowHover
@@ -518,7 +518,7 @@ func (a *App) paneReviewBanner(pal *palette, s *proto.Session, p *proto.Pane, mu
 						sendFg = curPal.success.Mix(style.Hex("#ffffff"), 0.25)
 					}
 					sendBtn := ui.ButtonBase().Key("review-send-back").Style(
-						style.Height(24), style.Padding(0, 10), style.Gap(5), style.Radius(7), style.Align(style.Center), style.NoShrink(true),
+						style.Height(24), style.Padding(0, 10), style.Gap(5), style.Radius(radSM), style.Align(style.Center), style.NoShrink(true),
 						style.Background(sendBg),
 						style.Hover(style.Background(curPal.success.Alpha(0.24))),
 					).Disabled(!ready).Label(locales.ReviewSendBack()).Tooltip(locales.ReviewSendBackTip())

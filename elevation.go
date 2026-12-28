@@ -39,23 +39,29 @@ func raised(e ui.Element, pal *palette) ui.Element {
 	return paned(e, pal)
 }
 
-// paned edges a pane's card and the settings' card, flat and translucent on
-// the wash with a whisper-thin hairline and subtle top inner sheen.
+// paned edges a pane's card and the settings' card, soft and translucent on
+// the wash with a whisper-thin hairline, gentle top sheen, and ambient shadow.
 func paned(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
 		return e.Style(
-			s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.085)),
-			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.08), Inset: true}),
+			s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.055)),
+			s.Shadow(
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.045), Inset: true},
+				s.BoxShadow{X: 0, Y: 3, Blur: 14, Spread: -4, Color: s.RGBA(0, 0, 0, 0.18)},
+			),
 		)
 	}
 	return e.Style(
-		s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.065)),
-		s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.55), Inset: true}),
+		s.BorderWidth(0.5), s.BorderColor(s.RGBA(24, 26, 40, 0.045)),
+		s.Shadow(
+			s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.45), Inset: true},
+			s.BoxShadow{X: 0, Y: 2, Blur: 12, Spread: -3, Color: s.RGBA(24, 26, 42, 0.055)},
+		),
 	)
 }
 
 // panedAt edges a pane card in a split layout, receding unfocused panes with
-// an ultra-fine hairline so focused surfaces stay distinct yet flat.
+// an ultra-fine hairline so focused surfaces stay gently distinct.
 func panedAt(e ui.Element, pal *palette, focused, multi bool) ui.Element {
 	return e.Style(panedAtStyle(pal, focused, multi))
 }
@@ -64,58 +70,82 @@ func panedAtStyle(pal *palette, focused, multi bool) s.Attr {
 	if multi && !focused {
 		if pal.dark {
 			return s.Of(
-				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.045)),
-				s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.04), Inset: true}),
+				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.032)),
+				s.Shadow(
+					s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.025), Inset: true},
+					s.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: -3, Color: s.RGBA(0, 0, 0, 0.09)},
+				),
 			)
 		}
 		return s.Of(
-			s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.035)),
-			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.35), Inset: true}),
+			s.BorderWidth(0.5), s.BorderColor(s.RGBA(24, 26, 40, 0.028)),
+			s.Shadow(
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.28), Inset: true},
+				s.BoxShadow{X: 0, Y: 1, Blur: 6, Spread: -2, Color: s.RGBA(24, 26, 42, 0.028)},
+			),
 		)
 	}
 	if multi && focused {
 		if pal.dark {
 			return s.Of(
-				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.13)),
-				s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.10), Inset: true}),
+				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.095)),
+				s.Shadow(
+					s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.06), Inset: true},
+					s.BoxShadow{X: 0, Y: 4, Blur: 18, Spread: -4, Color: s.RGBA(0, 0, 0, 0.24)},
+				),
 			)
 		}
 		return s.Of(
-			s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.10)),
-			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.65), Inset: true}),
+			s.BorderWidth(0.5), s.BorderColor(s.RGBA(24, 26, 40, 0.072)),
+			s.Shadow(
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.55), Inset: true},
+				s.BoxShadow{X: 0, Y: 3, Blur: 14, Spread: -3, Color: s.RGBA(24, 26, 42, 0.075)},
+			),
 		)
 	}
 	if pal.dark {
 		return s.Of(
-			s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.085)),
-			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.08), Inset: true}),
+			s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.055)),
+			s.Shadow(
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.045), Inset: true},
+				s.BoxShadow{X: 0, Y: 3, Blur: 14, Spread: -4, Color: s.RGBA(0, 0, 0, 0.18)},
+			),
 		)
 	}
 	return s.Of(
-		s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.065)),
-		s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.55), Inset: true}),
+		s.BorderWidth(0.5), s.BorderColor(s.RGBA(24, 26, 40, 0.045)),
+		s.Shadow(
+			s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.45), Inset: true},
+			s.BoxShadow{X: 0, Y: 2, Blur: 12, Spread: -3, Color: s.RGBA(24, 26, 42, 0.055)},
+		),
 	)
 }
 
 // sideCardSurface gives sidebar project group cards a restrained 0.5px
-// hairline and soft top sheen aligned with paned cards, one tier lighter.
+// hairline, soft top sheen, and gentle ambient shadow one tier lighter than paned cards.
 func sideCardSurface(e ui.Element, pal *palette, active bool) ui.Element {
 	border := pal.sideCardBorder
 	if pal.dark {
 		if active {
-			border = pal.text.Alpha(0.105)
+			border = pal.text.Alpha(0.075)
 		}
 		return e.Style(
 			s.BorderWidth(0.5), s.BorderColor(border),
-			s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.055), Inset: true}),
+			s.Shadow(
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.035), Inset: true},
+				s.BoxShadow{X: 0, Y: 2, Blur: 10, Spread: -3, Color: s.RGBA(0, 0, 0, 0.14)},
+			),
 		)
 	}
 	if active {
-		border = pal.text.Alpha(0.085)
+		border = pal.text.Alpha(0.06)
 	}
 	return e.Style(
 		s.BorderWidth(0.5), s.BorderColor(border),
-		s.Shadow(s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.48), Inset: true}),
+		s.Shadow(
+			s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.38), Inset: true},
+			s.BoxShadow{X: 0, Y: 1.5, Blur: 8, Spread: -2, Color: s.RGBA(24, 26, 42, 0.04)},
+		),
 	)
 }
 
@@ -139,19 +169,19 @@ func menu(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
 		return e.Material(frostedSurface{blur: 18, tint: pal.popoverGlass, opaque: pal.popover}).
 			Style(
-				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.09)),
+				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.065)),
 				s.Shadow(
-					s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.14), Inset: true},
-					s.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: -2, Color: s.RGBA(0, 0, 0, 0.28)},
+					s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.09), Inset: true},
+					s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -2, Color: s.RGBA(0, 0, 0, 0.22)},
 				),
 			)
 	}
 	return e.Material(frostedSurface{blur: 18, tint: pal.popoverGlass, opaque: pal.popover}).
 		Style(
-			s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.08)),
+			s.BorderWidth(0.5), s.BorderColor(s.RGBA(24, 26, 40, 0.06)),
 			s.Shadow(
-				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.65), Inset: true},
-				s.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: -2, Color: s.RGBA(20, 24, 40, 0.12)},
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.55), Inset: true},
+				s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -2, Color: s.RGBA(24, 26, 42, 0.09)},
 			),
 		)
 }
@@ -161,19 +191,19 @@ func floating(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
 		return e.Material(frostedSurface{blur: 20, tint: pal.popoverGlass, opaque: pal.popover}).
 			Style(
-				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.09)),
+				s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.065)),
 				s.Shadow(
-					s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.16), Inset: true},
-					s.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: -4, Color: s.RGBA(0, 0, 0, 0.34)},
+					s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.10), Inset: true},
+					s.BoxShadow{X: 0, Y: 14, Blur: 40, Spread: -4, Color: s.RGBA(0, 0, 0, 0.28)},
 				),
 			)
 	}
 	return e.Material(frostedSurface{blur: 20, tint: pal.popoverGlass, opaque: pal.popover}).
 		Style(
-			s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.08)),
+			s.BorderWidth(0.5), s.BorderColor(s.RGBA(24, 26, 40, 0.06)),
 			s.Shadow(
-				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.70), Inset: true},
-				s.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: -4, Color: s.RGBA(20, 24, 40, 0.12)},
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.60), Inset: true},
+				s.BoxShadow{X: 0, Y: 12, Blur: 36, Spread: -4, Color: s.RGBA(24, 26, 42, 0.10)},
 			),
 		)
 }
@@ -184,27 +214,27 @@ func face(e ui.Element, pal *palette, bg s.Color, outline bool) ui.Element {
 		return e.Style(s.Background(bg))
 	}
 	if pal.dark {
-		return e.Style(s.Background(bg), s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.08)))
+		return e.Style(s.Background(bg), s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.055)))
 	}
-	return e.Style(s.Background(bg), s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.08)))
+	return e.Style(s.Background(bg), s.BorderWidth(0.5), s.BorderColor(s.RGBA(24, 26, 40, 0.055)))
 }
 
 // button is kero's button: a raised surface, or the accent's for the
 // primary one, with a label and, optionally, its keys.
 func button(key, label, keys string, primary bool, pal *palette, onClick func()) ui.Element {
-	return sizedButton(key, label, keys, primary, 30, 8, pal, onClick)
+	return sizedButton(key, label, keys, primary, 30, 10, pal, onClick)
 }
 
 // defaultButton is button, focused when its dialog first appears, so that
 // Return presses it.
 func defaultButton(key, label, keys string, primary bool, pal *palette, onClick func()) ui.Element {
-	return sizedButtonAt(key, label, keys, primary, 30, 8, pal, true, onClick)
+	return sizedButtonAt(key, label, keys, primary, 30, 10, pal, true, onClick)
 }
 
 // fieldButton is a button beside a text field, of the field's height and
 // corners, as a form's Add.
 func fieldButton(key, label string, primary bool, pal *palette, onClick func()) ui.Element {
-	return sizedButton(key, label, "", primary, controlH+2, 7, pal, onClick)
+	return sizedButton(key, label, "", primary, controlH+2, 9, pal, onClick)
 }
 
 func sizedButton(key, label, keys string, primary bool, height, radius float32, pal *palette, onClick func()) ui.Element {
@@ -224,13 +254,16 @@ func sizedButtonAt(key, label, keys string, primary bool, height, radius float32
 		s.Background(bg), s.TextColor(fg),
 		s.Hover(s.Background(hoverBg)),
 		s.Pressed(s.Background(pressBg)),
-		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 90 * time.Millisecond}, Colors: true}),
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
 	).Label(label)
 	if !primary {
 		if pal.dark {
-			b.Style(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.08)))
+			b.Style(s.BorderWidth(0.5), s.BorderColor(pal.text.Alpha(0.055)))
 		} else {
-			b.Style(s.BorderWidth(0.5), s.BorderColor(s.RGBA(20, 24, 40, 0.08)))
+			b.Style(
+				s.BorderWidth(0.5), s.BorderColor(s.RGBA(24, 26, 40, 0.055)),
+				s.Shadow(s.BoxShadow{X: 0, Y: 1, Blur: 3, Spread: 0, Color: s.RGBA(24, 26, 42, 0.045)}),
+			)
 		}
 	}
 	if focus {

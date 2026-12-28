@@ -258,7 +258,7 @@ func closeButton(pal *palette, label string, dirty func() bool, fn func()) {
 		return label
 	}
 	b := ui.ButtonBase().Key("close-side").Style(
-		style.Width(28), style.Height(26), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
+		style.Width(28), style.Height(26), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
 		style.Background(func() style.Color {
 			p := paletteFor()
 			if pressed.Get() {

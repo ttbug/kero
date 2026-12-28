@@ -16,7 +16,7 @@ import (
 	"kero/locales"
 )
 
-const paneGap = 6 // between panes, where the divider is
+const paneGap = 8 // between panes, where the divider is
 
 // focusOf returns the pane of a session the user is in.
 func (a *App) focusOf(s *proto.Session) string {

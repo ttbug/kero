@@ -12,11 +12,11 @@ import (
 // Corner radii: chips and keycaps, buttons and rows, cards, panes and
 // sidebar cards, menus and popovers. Pills use half their height.
 const (
-	radXS = 4
-	radSM = 6
-	radMD = 8
-	radLG = 10
-	radXL = 13
+	radXS = 6
+	radSM = 8
+	radMD = 11
+	radLG = 14
+	radXL = 17
 )
 
 // Alphas of an accent, success or attention color used as an outline:
@@ -87,96 +87,96 @@ type palette struct {
 }
 
 var lightPalette = palette{
-	sidebar:        s.Hex("#eceef4"),
-	text:           s.Hex("#1d1d1f"),
-	textMuted:      s.Hex("#6e6e78"),
-	textFaint:      s.Hex("#a3a3ad"),
-	rowHover:       s.RGBA(20, 24, 40, 0.045),
-	rowSelected:    s.RGBA(255, 255, 255, 0.82),
-	rowSelBorder:   s.RGBA(20, 24, 40, 0.065),
-	rowShadow:      s.RGBA(20, 20, 50, 0.08),
-	sideCard:       s.RGBA(255, 255, 255, 0.46),
-	sideCardBorder: s.RGBA(20, 24, 40, 0.06),
-	sideIconBg:     s.RGBA(20, 24, 40, 0.035),
-	sideTree:       s.RGBA(20, 24, 40, 0.13),
+	sidebar:        s.Hex("#f0f0f2"),
+	text:           s.Hex("#26272c"),
+	textMuted:      s.Hex("#6e707a"),
+	textFaint:      s.Hex("#9c9ea8"),
+	rowHover:       s.RGBA(24, 26, 38, 0.04),
+	rowSelected:    s.RGBA(255, 255, 255, 0.86),
+	rowSelBorder:   s.RGBA(24, 26, 38, 0.04),
+	rowShadow:      s.RGBA(24, 26, 46, 0.06),
+	sideCard:       s.RGBA(255, 255, 255, 0.52),
+	sideCardBorder: s.RGBA(24, 26, 38, 0.042),
+	sideIconBg:     s.RGBA(24, 26, 38, 0.032),
+	sideTree:       s.RGBA(24, 26, 38, 0.10),
 
-	card:          s.Hex("#ffffff"),
-	paneBg:        s.RGBA(255, 255, 255, 0.68),
-	cardBorder:    s.RGBA(0, 0, 0, 0.07),
-	cardShadow:    s.RGBA(0, 0, 0, 0.07),
-	cardShadow2:   s.RGBA(0, 0, 0, 0.035),
-	floatShadow:   s.RGBA(20, 20, 40, 0.14),
-	cardDim:       s.RGBA(255, 255, 255, 0.42),
-	veil:          s.RGBA(246, 247, 251, 0.14),
-	buttonBg:      s.Hex("#ffffff"),
+	card:          s.Hex("#fcfcfc"),
+	paneBg:        s.RGBA(252, 252, 253, 0.72),
+	cardBorder:    s.RGBA(20, 24, 36, 0.05),
+	cardShadow:    s.RGBA(20, 24, 40, 0.055),
+	cardShadow2:   s.RGBA(20, 24, 40, 0.025),
+	floatShadow:   s.RGBA(24, 26, 44, 0.11),
+	cardDim:       s.RGBA(252, 252, 253, 0.44),
+	veil:          s.RGBA(246, 246, 249, 0.12),
+	buttonBg:      s.Hex("#fcfcfc"),
 	control:       s.RGBA(255, 255, 255, 0.88),
 	controlHover:  s.RGBA(255, 255, 255, 0.96),
 	controlShadow: false,
-	divider:       s.RGBA(0, 0, 0, 0.045),
-	chip:          s.RGBA(0, 0, 0, 0.045),
+	divider:       s.RGBA(20, 24, 36, 0.035),
+	chip:          s.RGBA(24, 26, 38, 0.042),
 
-	attention: s.Hex("#c27b0f"),
-	attnSoft:  s.RGBA(232, 154, 40, 0.13),
-	done:      s.Hex("#1d1d1f"),
+	attention: s.Hex("#c08022"),
+	attnSoft:  s.RGBA(226, 158, 56, 0.11),
+	done:      s.Hex("#26272c"),
 	onDone:    s.Hex("#ffffff"),
-	danger:    s.Hex("#d93a35"),
-	accent:    s.Hex("#3b6cf6"),
+	danger:    s.Hex("#d4524c"),
+	accent:    s.Hex("#4f79e6"),
 	onAccent:  s.Hex("#ffffff"),
-	success:   s.Hex("#1f9d55"),
+	success:   s.Hex("#2e9c63"),
 
-	overlay:      s.RGBA(10, 10, 30, 0.12),
-	popover:      s.Hex("#ffffff"),
-	popoverGlass: s.RGBA(252, 252, 255, 0.66),
-	kbd:          s.RGBA(0, 0, 0, 0.04),
-	kbdBorder:    s.RGBA(0, 0, 0, 0.09),
+	overlay:      s.RGBA(18, 20, 32, 0.10),
+	popover:      s.Hex("#fdfdfe"),
+	popoverGlass: s.RGBA(252, 252, 254, 0.72),
+	kbd:          s.RGBA(24, 26, 38, 0.038),
+	kbdBorder:    s.RGBA(24, 26, 38, 0.065),
 }
 
 var darkPalette = palette{
 	dark:           true,
-	sidebar:        s.Hex("#11131a"),
-	text:           s.Hex("#ececf0"),
-	textMuted:      s.Hex("#a9a9b4"),
-	textFaint:      s.Hex("#83838f"),
-	rowHover:       s.RGBA(255, 255, 255, 0.055),
-	rowSelected:    s.RGBA(255, 255, 255, 0.085),
-	rowSelBorder:   s.RGBA(255, 255, 255, 0.08),
-	rowShadow:      s.RGBA(0, 0, 0, 0.25),
-	sideCard:       s.RGBA(24, 26, 34, 0.28),
-	sideCardBorder: s.RGBA(255, 255, 255, 0.075),
-	sideIconBg:     s.RGBA(255, 255, 255, 0.05),
-	sideTree:       s.RGBA(255, 255, 255, 0.13),
+	sidebar:        s.Hex("#252b37"),
+	text:           s.Hex("#e2e7f0"),
+	textMuted:      s.Hex("#9aa5b8"),
+	textFaint:      s.Hex("#768196"),
+	rowHover:       s.RGBA(216, 222, 233, 0.055),
+	rowSelected:    s.RGBA(216, 222, 233, 0.095),
+	rowSelBorder:   s.RGBA(216, 222, 233, 0.06),
+	rowShadow:      s.RGBA(12, 16, 24, 0.22),
+	sideCard:       s.RGBA(56, 64, 80, 0.42),
+	sideCardBorder: s.RGBA(216, 222, 233, 0.065),
+	sideIconBg:     s.RGBA(216, 222, 233, 0.085),
+	sideTree:       s.RGBA(216, 222, 233, 0.12),
 
-	card:         s.Hex("#181a22"),
-	paneBg:       s.RGBA(24, 26, 34, 0.62),
-	cardBorder:   s.RGBA(255, 255, 255, 0.08),
-	cardShadow:   s.RGBA(0, 0, 0, 0.35),
-	cardShadow2:  s.RGBA(0, 0, 0, 0.2),
-	floatShadow:  s.RGBA(0, 0, 0, 0.45),
-	cardDim:      s.RGBA(24, 26, 34, 0.36),
-	veil:         s.RGBA(12, 13, 20, 0.16),
-	edge:         s.RGBA(255, 255, 255, 0.075),
-	edgeHigh:     s.RGBA(255, 255, 255, 0.11),
-	buttonBg:     s.Hex("#404047"),
-	control:      s.RGBA(255, 255, 255, 0.08),
-	controlHover: s.RGBA(255, 255, 255, 0.13),
-	controlLight: s.RGBA(255, 255, 255, 0.09),
-	divider:      s.RGBA(255, 255, 255, 0.045),
-	chip:         s.RGBA(255, 255, 255, 0.07),
+	card:         s.Hex("#2a303c"),
+	paneBg:       s.RGBA(42, 48, 60, 0.72),
+	cardBorder:   s.RGBA(216, 222, 233, 0.065),
+	cardShadow:   s.RGBA(12, 16, 24, 0.24),
+	cardShadow2:  s.RGBA(12, 16, 24, 0.14),
+	floatShadow:  s.RGBA(10, 14, 22, 0.34),
+	cardDim:      s.RGBA(42, 48, 60, 0.44),
+	veil:         s.RGBA(24, 29, 38, 0.15),
+	edge:         s.RGBA(216, 222, 233, 0.065),
+	edgeHigh:     s.RGBA(216, 222, 233, 0.095),
+	buttonBg:     s.Hex("#3b4252"),
+	control:      s.RGBA(216, 222, 233, 0.09),
+	controlHover: s.RGBA(216, 222, 233, 0.14),
+	controlLight: s.RGBA(216, 222, 233, 0.07),
+	divider:      s.RGBA(216, 222, 233, 0.05),
+	chip:         s.RGBA(216, 222, 233, 0.075),
 
-	attention: s.Hex("#f0a33a"),
-	attnSoft:  s.RGBA(240, 163, 58, 0.15),
-	done:      s.Hex("#ececf0"),
-	onDone:    s.Hex("#161618"),
-	danger:    s.Hex("#ff6961"),
-	accent:    s.Hex("#6b93ff"),
+	attention: s.Hex("#d9aa6a"),
+	attnSoft:  s.RGBA(217, 170, 106, 0.14),
+	done:      s.Hex("#e2e7f0"),
+	onDone:    s.Hex("#252b37"),
+	danger:    s.Hex("#c96f76"),
+	accent:    s.Hex("#7898b8"),
 	onAccent:  s.Hex("#ffffff"),
-	success:   s.Hex("#4ec97a"),
+	success:   s.Hex("#7bb79e"),
 
-	overlay:      s.RGBA(0, 0, 0, 0.35),
-	popover:      s.Hex("#1c1e26"),
-	popoverGlass: s.RGBA(24, 26, 34, 0.62),
-	kbd:          s.RGBA(255, 255, 255, 0.06),
-	kbdBorder:    s.RGBA(255, 255, 255, 0.1),
+	overlay:      s.RGBA(14, 18, 26, 0.28),
+	popover:      s.Hex("#2e3442"),
+	popoverGlass: s.RGBA(46, 52, 66, 0.74),
+	kbd:          s.RGBA(216, 222, 233, 0.07),
+	kbdBorder:    s.RGBA(216, 222, 233, 0.09),
 }
 
 // paletteFor is the colors of the window c draws, from its theme.
@@ -185,14 +185,14 @@ func paletteFor() *palette { return lookFor().pal }
 // Terminal themes on the card's color, with palettes tuned to read on it:
 // Apple's system colors, a little deeper in the light.
 var lightTermTheme = &terminal.Theme{
-	Foreground:    s.Hex("#1d1d1f"),
+	Foreground:    s.Hex("#26272c"),
 	Background:    lightPalette.card,
-	Cursor:        s.Hex("#1d1d1f"),
+	Cursor:        s.Hex("#26272c"),
 	CursorText:    s.Hex("#ffffff"),
 	Selection:     s.Hex("#cfdcfb"),
-	SelectionText: s.Hex("#1d1d1f"),
+	SelectionText: s.Hex("#26272c"),
 	Palette: [16]s.Color{
-		s.Hex("#1d1d1f"), s.Hex("#d3302f"), s.Hex("#22863a"), s.Hex("#b08800"),
+		s.Hex("#26272c"), s.Hex("#d3302f"), s.Hex("#22863a"), s.Hex("#b08800"),
 		s.Hex("#2f5bd8"), s.Hex("#a033c4"), s.Hex("#0f8199"), s.Hex("#8e8e93"),
 		s.Hex("#5f5f66"), s.Hex("#ef4444"), s.Hex("#2fa84f"), s.Hex("#d4a017"),
 		s.Hex("#3b82f6"), s.Hex("#c04ee0"), s.Hex("#14a3bf"), s.Hex("#b4b4bb"),
@@ -200,17 +200,17 @@ var lightTermTheme = &terminal.Theme{
 }
 
 var darkTermTheme = &terminal.Theme{
-	Foreground:    s.Hex("#e6e6ea"),
+	Foreground:    s.Hex("#e2e7f0"),
 	Background:    darkPalette.card,
-	Cursor:        s.Hex("#e6e6ea"),
-	CursorText:    s.Hex("#161618"),
-	Selection:     s.Hex("#2f4170"),
-	SelectionText: s.Hex("#ffffff"),
+	Cursor:        s.Hex("#d8dee9"),
+	CursorText:    s.Hex("#2a303c"),
+	Selection:     s.Hex("#434c5e"),
+	SelectionText: s.Hex("#eceff4"),
 	Palette: [16]s.Color{
-		s.Hex("#3a3a40"), s.Hex("#ff6b64"), s.Hex("#4fd17a"), s.Hex("#f2c14e"),
-		s.Hex("#6b9bff"), s.Hex("#d07cf0"), s.Hex("#4cc9e0"), s.Hex("#c9c9cf"),
-		s.Hex("#6c6c78"), s.Hex("#ff8a84"), s.Hex("#74e397"), s.Hex("#ffd479"),
-		s.Hex("#8fb3ff"), s.Hex("#e09cf7"), s.Hex("#7fdcec"), s.Hex("#f5f5f7"),
+		s.Hex("#3b4252"), s.Hex("#bf616a"), s.Hex("#a3be8c"), s.Hex("#ebcb8b"),
+		s.Hex("#81a1c1"), s.Hex("#b48ead"), s.Hex("#88c0d0"), s.Hex("#e5e9f0"),
+		s.Hex("#4c566a"), s.Hex("#d07277"), s.Hex("#b1cc9b"), s.Hex("#f0d399"),
+		s.Hex("#8fbcbb"), s.Hex("#c29ec0"), s.Hex("#93ccdc"), s.Hex("#eceff4"),
 	},
 }
 
@@ -434,6 +434,9 @@ var keroLooks = func() map[string][2]*look {
 				if dark {
 					l.term, l.pal = darkTermTheme, &darkPalette
 				}
+			} else if id == "paper" && dark {
+				// Default dark mode uses the Nord muted-slate baseline directly.
+				l.term, l.pal = darkTermTheme, &darkPalette
 			} else {
 				var accent s.Color
 				l.term, accent = toneTheme(w.tone, dark)
@@ -496,41 +499,41 @@ func tinted(th *terminal.Theme, accent s.Color) *palette {
 	p.accent = accent
 	p.onAccent = onColor(accent)
 	if p.dark {
-		p.paneBg = bg.Alpha(0.62)
-		p.cardDim = bg.Alpha(0.38)
-		p.veil = bg.Mix(s.Hex("#000000"), 0.50).Alpha(0.16)
+		p.paneBg = bg.Alpha(0.70)
+		p.cardDim = bg.Alpha(0.42)
+		p.veil = bg.Mix(s.Hex("#000000"), 0.50).Alpha(0.15)
 		p.popover = bg.Mix(white, 0.04)
-		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.64)
-		p.sideCard = bg.Mix(fg, 0.04).Alpha(0.30)
-		p.sideCardBorder = fg.Alpha(0.075)
-		p.sideIconBg = fg.Alpha(0.05)
-		p.sideTree = fg.Alpha(0.14)
-		p.divider = fg.Alpha(0.05)
-		p.rowHover = fg.Alpha(0.055)
-		p.rowSelected = fg.Alpha(0.085)
-		p.rowSelBorder = fg.Alpha(0.08)
-		p.chip = fg.Alpha(0.075)
-		p.kbd = fg.Alpha(0.06)
-		p.kbdBorder = fg.Alpha(0.11)
-		p.control = fg.Alpha(0.08)
+		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.72)
+		p.sideCard = bg.Mix(fg, 0.04).Alpha(0.38)
+		p.sideCardBorder = fg.Alpha(0.06)
+		p.sideIconBg = fg.Alpha(0.08)
+		p.sideTree = fg.Alpha(0.115)
+		p.divider = fg.Alpha(0.045)
+		p.rowHover = fg.Alpha(0.052)
+		p.rowSelected = fg.Alpha(0.09)
+		p.rowSelBorder = fg.Alpha(0.055)
+		p.chip = fg.Alpha(0.07)
+		p.kbd = fg.Alpha(0.065)
+		p.kbdBorder = fg.Alpha(0.085)
+		p.control = fg.Alpha(0.085)
 		p.controlHover = fg.Alpha(0.13)
 	} else {
-		p.paneBg = bg.Alpha(0.70)
+		p.paneBg = bg.Alpha(0.72)
 		p.cardDim = bg.Alpha(0.44)
-		p.veil = bg.Alpha(0.14)
-		p.rowHover = fg.Alpha(0.048)
-		p.rowSelected = bg.Mix(white, 0.82).Alpha(0.84)
-		p.rowSelBorder = fg.Alpha(0.065)
+		p.veil = bg.Alpha(0.12)
+		p.rowHover = fg.Alpha(0.042)
+		p.rowSelected = bg.Mix(white, 0.84).Alpha(0.86)
+		p.rowSelBorder = fg.Alpha(0.042)
 		p.popover = bg.Mix(white, 0.6)
-		p.popoverGlass = bg.Mix(white, 0.6).Alpha(0.66)
-		p.sideCard = bg.Mix(white, 0.65).Alpha(0.46)
-		p.sideCardBorder = fg.Alpha(0.06)
-		p.sideIconBg = fg.Alpha(0.035)
-		p.sideTree = fg.Alpha(0.14)
-		p.divider = fg.Alpha(0.05)
-		p.chip = fg.Alpha(0.058)
-		p.kbd = fg.Alpha(0.045)
-		p.kbdBorder = fg.Alpha(0.095)
+		p.popoverGlass = bg.Mix(white, 0.6).Alpha(0.72)
+		p.sideCard = bg.Mix(white, 0.65).Alpha(0.52)
+		p.sideCardBorder = fg.Alpha(0.042)
+		p.sideIconBg = fg.Alpha(0.032)
+		p.sideTree = fg.Alpha(0.105)
+		p.divider = fg.Alpha(0.038)
+		p.chip = fg.Alpha(0.05)
+		p.kbd = fg.Alpha(0.04)
+		p.kbdBorder = fg.Alpha(0.07)
 		p.control = bg.Mix(white, 0.75).Alpha(0.88)
 		p.controlHover = bg.Mix(white, 0.90).Alpha(0.96)
 	}
@@ -558,18 +561,18 @@ func toneTheme(t tone, dark bool) (*terminal.Theme, s.Color) {
 		ls = [6]float32{0.70, 0.74, 0.80, 0.70, 0.72, 0.76}
 		cs = [6]float32{0.14, 0.13, 0.12, 0.12, 0.13, 0.10}
 		bright = 0.06
-		th.Background, th.Foreground = tint(0.215, 0.02), tint(0.92, 0.015)
+		th.Background, th.Foreground = tint(0.23, 0.018), tint(0.90, 0.014)
 		th.Palette[0], th.Palette[7], th.Palette[8], th.Palette[15] = tint(0.36, 0.02), tint(0.82, 0.012), tint(0.5, 0.02), tint(0.96, 0.01)
 		th.Selection = s.Oklch(0.38, 0.06, t.accent)
-		accent = s.Oklch(0.74, 0.13, t.accent)
+		accent = s.Oklch(0.74, 0.115, t.accent)
 	} else {
 		// The less tinted, the whiter the paper: an untinted theme's
-		// cards are white.
-		paper := 0.978 + 0.022*max(0, 1-t.tint/0.5)
-		th.Background, th.Foreground = tint(paper, 0.012), tint(0.28, 0.03)
+		// cards stay on a gentle warm white instead of stark #ffffff.
+		paper := 0.976 + 0.016*max(0, 1-t.tint/0.5)
+		th.Background, th.Foreground = tint(paper, 0.012), tint(0.30, 0.025)
 		th.Palette[0], th.Palette[7], th.Palette[8], th.Palette[15] = th.Foreground, tint(0.7, 0.02), tint(0.52, 0.02), tint(0.8, 0.015)
 		th.Selection = s.Oklch(0.9, 0.045, t.accent)
-		accent = s.Oklch(0.55, 0.13, t.accent)
+		accent = s.Oklch(0.56, 0.115, t.accent)
 	}
 	for i := range 6 {
 		// Toward the theme's hue, the less the farther it is, as a far
@@ -655,14 +658,14 @@ var washTable = map[string]wash{
 		dark: []string{"#22190b", "#211a0e", "#201b12"}, darkGlow: s.RGBA(135, 79, 0, 0.3),
 		tone: tone{80, 0.7, 0.55, 80},
 	},
-	// White paper on a desk of light gray, in ink, flat and quiet.
+	// White paper on a desk of light gray; Nord muted slate in the dark.
 	"paper": {
-		light: []string{"#f6f6f7", "#f7f7f8", "#f8f8f8"}, lightGlow: s.RGBA(255, 255, 255, 0),
-		dark: []string{"#101218", "#12141b", "#14161e"}, darkGlow: s.RGBA(105, 135, 220, 0.14),
+		light: []string{"#f4f4f2", "#f6f5f4", "#f7f7f6"}, lightGlow: s.RGBA(255, 255, 255, 0),
+		dark: []string{"#252b37", "#272d39", "#2a303e"}, darkGlow: s.RGBA(129, 161, 193, 0.12),
 		tone: tone{260, 0, 0.9, 262},
 	},
 	"plain": {
-		light: []string{"#eceef4", "#eceef4"}, lightGlow: s.RGBA(0, 0, 0, 0),
-		dark: []string{"#141418", "#141418"}, darkGlow: s.RGBA(0, 0, 0, 0),
+		light: []string{"#f0f0f2", "#f0f0f2"}, lightGlow: s.RGBA(0, 0, 0, 0),
+		dark: []string{"#262c38", "#262c38"}, darkGlow: s.RGBA(0, 0, 0, 0),
 	},
 }

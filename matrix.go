@@ -440,9 +440,9 @@ func (a *App) matrixToolbar() {
 		style.BorderColor(func() style.Color {
 			pal := a.palette()
 			if pal.dark {
-				return pal.text.Alpha(0.06)
+				return pal.text.Alpha(0.045)
 			}
-			return style.RGBA(20, 24, 40, 0.06)
+			return style.RGBA(24, 26, 40, 0.045)
 		}),
 	)
 	hdr.Children(func() {
@@ -732,25 +732,50 @@ func (a *App) matrixCard(s *proto.Session, idx int) {
 		style.Background(bgColor.Get),
 		style.BorderWidth(func() float32 {
 			if focused() {
-				return 1.5
+				return 1.0
 			}
 			return 0.5
 		}),
 		style.BorderColor(func() style.Color {
 			pal := a.palette()
 			if focused() {
-				return pal.accent.Alpha(0.85)
+				return pal.accent.Alpha(0.52)
 			}
 			if pal.dark {
-				return pal.text.Alpha(0.035)
+				return pal.text.Alpha(0.032)
 			}
-			return style.RGBA(20, 24, 40, 0.035)
+			return style.RGBA(24, 26, 40, 0.032)
+		}),
+		style.Dynamic(func() style.Attr {
+			pal := a.palette()
+			if focused() {
+				if pal.dark {
+					return style.Shadow(
+						style.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: style.RGBA(255, 255, 255, 0.06), Inset: true},
+						style.BoxShadow{X: 0, Y: 4, Blur: 18, Spread: -4, Color: style.RGBA(0, 0, 0, 0.24)},
+					)
+				}
+				return style.Shadow(
+					style.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: style.RGBA(255, 255, 255, 0.55), Inset: true},
+					style.BoxShadow{X: 0, Y: 3, Blur: 14, Spread: -3, Color: style.RGBA(24, 26, 42, 0.075)},
+				)
+			}
+			if pal.dark {
+				return style.Shadow(
+					style.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: style.RGBA(255, 255, 255, 0.025), Inset: true},
+					style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: -3, Color: style.RGBA(0, 0, 0, 0.09)},
+				)
+			}
+			return style.Shadow(
+				style.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: style.RGBA(255, 255, 255, 0.28), Inset: true},
+				style.BoxShadow{X: 0, Y: 1, Blur: 6, Spread: -2, Color: style.RGBA(24, 26, 42, 0.028)},
+			)
 		}),
 		style.Padding(func() float32 {
 			if focused() {
 				return 0
 			}
-			return 1
+			return 0.5
 		}),
 	))
 
@@ -827,13 +852,13 @@ func (a *App) matrixCardHeader(s *proto.Session, p *proto.Pane, idx int) {
 			style.BorderColor(func() style.Color {
 				pal := a.palette()
 				if focused() {
-					return pal.accent.Alpha(0.45)
+					return pal.accent.Alpha(0.32)
 				}
 				return pal.divider
 			}),
 		).Children(func() {
 			ui.Text(itoa(idx+1)).Style(
-				style.FontSize(11), style.FontWeight(650), style.FontFeatures("tnum"),
+				style.FontSize(11), style.FontWeight(600), style.FontFeatures("tnum"),
 				style.TextColor(func() style.Color {
 					pal := a.palette()
 					if focused() {

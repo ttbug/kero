@@ -26,7 +26,7 @@ func (a *App) gitChip(pal *palette, s *proto.Session, p *proto.Pane) {
 	// It gives up its room before the title does: its branch shrinks
 	// first, down to its counts.
 	b := ui.ButtonBase().Key("git").Style(
-		style.Height(24), style.Padding(0, 8), style.Gap(5), style.Radius(7), style.Align(style.Center), style.Shrink(8),
+		style.Height(24), style.Padding(0, 8), style.Gap(5), style.Radius(radSM), style.Align(style.Center), style.Shrink(8),
 		style.Background(func() style.Color {
 			if a.prefs.Side == sideChanges {
 				return a.palette().rowHover
