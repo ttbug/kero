@@ -238,8 +238,8 @@ func TestSidebarWorkingDataFlow(t *testing.T) {
 	tt.Frame()
 	img2 := tt.Image()
 	for y := yStart; y <= yEnd; y++ {
-		if img1.RGBAAt(20, y) != img2.RGBAAt(20, y) {
-			t.Fatalf("idle selected tree trunk changed at y=%d (%v -> %v)", y, img1.RGBAAt(20, y), img2.RGBAAt(20, y))
+		if img1.RGBAAt(23, y) != img2.RGBAAt(23, y) {
+			t.Fatalf("idle selected tree trunk changed at y=%d (%v -> %v)", y, img1.RGBAAt(23, y), img2.RGBAAt(23, y))
 		}
 	}
 
@@ -253,7 +253,7 @@ func TestSidebarWorkingDataFlow(t *testing.T) {
 	imgB := tt.Image()
 	changed := 0
 	for y := yStart; y <= yEnd; y++ {
-		if imgA.RGBAAt(20, y) != imgB.RGBAAt(20, y) {
+		if imgA.RGBAAt(23, y) != imgB.RGBAAt(23, y) {
 			changed++
 		}
 	}
@@ -1560,6 +1560,161 @@ func TestSidebarProjectHeaderStaysFixedOnScroll(t *testing.T) {
 			tt.Frame()
 			if !a.overview.open {
 				t.Fatal("clicking fixed session count did not open overview after scroll")
+			}
+		})
+	}
+}
+
+func TestSidebarHierarchyAndFilesRowClarity(t *testing.T) {
+	i18n.SetLocaleFunc(func() string { return "zh-Hans" })
+	t.Cleanup(func() { i18n.SetLocaleFunc(nil) })
+
+	for _, tc := range []struct {
+		name  string
+		theme string
+		dark  bool
+	}{
+		{"paper-dark", "paper", true},
+		{"paper-light", "paper", false},
+		{"apricot-dark", "apricot", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			a.set.DarkTheme = tc.theme
+			a.set.LightTheme = tc.theme
+			a.set.SidebarRows = "detailed"
+			a.st.Projects = []proto.Project{
+				{ID: "p1", Name: "tty7", Dir: "/tmp/tty7"},
+				{ID: "p2", Name: "exn", Dir: "/tmp/exn"},
+			}
+			now := time.Now().UnixMilli()
+			a.st.Sessions = []proto.Session{
+				{ID: "s1", Project: "p1", Name: "提交修复内容", Pane: proto.Pane{ID: "a", Shell: "zsh", Agent: "codex", Status: proto.Idle, Progress: -1, Activity: now, Git: &proto.GitInfo{Root: "/tmp/tty7", Branch: "main", Default: "main", Files: 2, Added: 18, Removed: 4}}},
+				{ID: "s2", Project: "p1", Name: "新会话", Pane: proto.Pane{ID: "b", Shell: "zsh", Status: proto.Idle, Progress: -1, Activity: now}},
+				{ID: "s3", Project: "p2", Name: "backend", Pane: proto.Pane{ID: "c", Shell: "zsh", Status: proto.Idle, Progress: -1, Activity: now}},
+			}
+			a.selected = "s1"
+
+			tt := ui.NewTester(a.view, 1100, 700)
+			tt.SetDark(tc.dark)
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			tt.Frame()
+
+			p1Name, ok := tt.Find("tty7")
+			if !ok {
+				t.Fatal("missing p1 header")
+			}
+			p2Name, ok := tt.Find("exn")
+			if !ok {
+				t.Fatal("missing p2 header")
+			}
+			diffText, ok := tt.Find("Files & Diff")
+			if !ok {
+				t.Fatal("missing Files & Diff row")
+			}
+			s1Title, ok := tt.Find("提交修复内容")
+			if !ok {
+				t.Fatal("missing selected session title")
+			}
+
+			img1 := tt.Image()
+			// Pure card body pixel (left margin inside card, beside session rows).
+			cardBody := img1.RGBAAt(12, int(s1Title.Y+2))
+			// Active group header strip differs from card body.
+			p1HdrBefore := img1.RGBAAt(16, int(p1Name.Y-4))
+			p2HdrBefore := img1.RGBAAt(16, int(p2Name.Y-4))
+			if p1HdrBefore == cardBody {
+				t.Fatalf("%s: active header bg %v matched card body %v", tc.name, p1HdrBefore, cardBody)
+			}
+			if p1HdrBefore == p2HdrBefore {
+				t.Fatalf("%s: active header bg %v matched inactive header bg %v", tc.name, p1HdrBefore, p2HdrBefore)
+			}
+
+			// Idle Files & Diff sub-band blends seamlessly with cardBody and differs from header strip.
+			filesFill := img1.RGBAAt(int(diffText.X), int(diffText.Y-4))
+			if filesFill != cardBody {
+				t.Fatalf("%s: idle Files & Diff fill %v should match card body %v", tc.name, filesFill, cardBody)
+			}
+			if filesFill == p1HdrBefore {
+				t.Fatalf("%s: idle Files & Diff fill %v should differ from header %v", tc.name, filesFill, p1HdrBefore)
+			}
+			// Tree-origin anchor dot and downward stem sit on trunk x=23 inside Files & Diff.
+			anchorDot := img1.RGBAAt(23, int(diffText.Y+diffText.H/2))
+			anchorStem := img1.RGBAAt(23, int(diffText.Y+diffText.H+3))
+			if anchorDot == filesFill {
+				t.Fatalf("%s: Files & Diff anchor dot at x=23 matched band fill %v", tc.name, filesFill)
+			}
+			if anchorStem == filesFill {
+				t.Fatalf("%s: Files & Diff downward stem at x=23 matched band fill %v", tc.name, filesFill)
+			}
+
+			// Selected session highlight is confined to the right of the tree trunk gutter.
+			rowCardPix := cardBody
+			gutterPix := img1.RGBAAt(28, int(s1Title.Y+2))
+			contentPix := img1.RGBAAt(int(a.prefs.SidebarWidth)-42, int(s1Title.Y+s1Title.H+14))
+			if gutterPix != rowCardPix {
+				t.Fatalf("%s: tree trunk gutter pixel %v differs from card bg %v (selection leaked across trunk)", tc.name, gutterPix, rowCardPix)
+			}
+			if contentPix == rowCardPix {
+				t.Fatalf("%s: selected content pixel %v matched card bg %v", tc.name, contentPix, rowCardPix)
+			}
+
+			shot(t, tt, "sidebar-clarity-"+tc.name)
+
+			// Switching selection updates header tint and folder icon reactively.
+			sampleIcon := func(img interface{ RGBAAt(x, y int) color.RGBA }, nameRect ui.Rect) color.RGBA {
+				return img.RGBAAt(int(math.Round(float64(nameRect.X-6-8))), int(math.Round(float64(nameRect.Y+nameRect.H/2+2))))
+			}
+			p1FolderBefore := sampleIcon(img1, p1Name)
+			p2FolderBefore := sampleIcon(img1, p2Name)
+
+			a.selectSession("s3")
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			tt.Frame()
+			img2 := tt.Image()
+			if got := img2.RGBAAt(16, int(p1Name.Y-4)); got == p1HdrBefore {
+				t.Fatalf("%s: p1 header bg did not dim after switching to p2 (%v)", tc.name, got)
+			}
+			if got := img2.RGBAAt(16, int(p2Name.Y-4)); got == p2HdrBefore {
+				t.Fatalf("%s: p2 header bg did not brighten after switching to p2 (%v)", tc.name, got)
+			}
+			if got := sampleIcon(img2, p1Name); got == p1FolderBefore {
+				t.Fatalf("%s: p1 folder icon did not update after switching to p2 (%v)", tc.name, got)
+			}
+			if got := sampleIcon(img2, p2Name); got == p2FolderBefore {
+				t.Fatalf("%s: p2 folder icon did not update after switching to p2 (%v)", tc.name, got)
+			}
+
+			// Clicking Files & Diff and Project Files opens the respective workspace tab.
+			if err := tt.Click("Files & Diff"); err != nil {
+				t.Fatalf("%s: click Files & Diff failed: %v", tc.name, err)
+			}
+			tt.Frame()
+			if a.selected != "s1" || !a.side.workspace || a.sideTab() != sideChanges {
+				t.Fatalf("%s: Files & Diff click gave selected=%q workspace=%t tab=%q", tc.name, a.selected, a.side.workspace, a.sideTab())
+			}
+			tt.MoveTo(ui.Point{X: 700, Y: 400})
+			tt.Frame()
+			activeFill := tt.Image().RGBAAt(int(diffText.X), int(diffText.Y-4))
+			if activeFill == filesFill || activeFill != contentPix {
+				t.Fatalf("%s: active Files & Diff fill %v should differ from idle %v and match selected fill %v", tc.name, activeFill, filesFill, contentPix)
+			}
+			if err := tt.Click("Project Files"); err != nil {
+				t.Fatalf("%s: click Project Files failed: %v", tc.name, err)
+			}
+			tt.Frame()
+			if a.selected != "s3" || !a.side.workspace || a.sideTab() != sideFiles {
+				t.Fatalf("%s: Project Files click gave selected=%q workspace=%t tab=%q", tc.name, a.selected, a.side.workspace, a.sideTab())
+			}
+
+			if tc.name == "paper-dark" {
+				a.prefs.SidebarWidth = minSidebar
+				a.syncUI()
+				tt.Frame()
+				shot(t, tt, "sidebar-clarity-narrow-dark")
 			}
 		})
 	}

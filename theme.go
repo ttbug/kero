@@ -90,15 +90,15 @@ var lightPalette = palette{
 	sidebar:        s.Hex("#f0f0f2"),
 	text:           s.Hex("#26272c"),
 	textMuted:      s.Hex("#6e707a"),
-	textFaint:      s.Hex("#9c9ea8"),
+	textFaint:      s.Hex("#878994"),
 	rowHover:       s.RGBA(24, 26, 38, 0.04),
 	rowSelected:    s.RGBA(255, 255, 255, 0.86),
-	rowSelBorder:   s.RGBA(24, 26, 38, 0.04),
+	rowSelBorder:   s.RGBA(24, 26, 38, 0.085),
 	rowShadow:      s.RGBA(24, 26, 46, 0.06),
-	sideCard:       s.RGBA(255, 255, 255, 0.52),
-	sideCardBorder: s.RGBA(24, 26, 38, 0.042),
+	sideCard:       s.RGBA(255, 255, 255, 0.64),
+	sideCardBorder: s.RGBA(24, 26, 38, 0.085),
 	sideIconBg:     s.RGBA(24, 26, 38, 0.032),
-	sideTree:       s.RGBA(24, 26, 38, 0.10),
+	sideTree:       s.RGBA(24, 26, 38, 0.14),
 
 	card:          s.Hex("#fcfcfc"),
 	paneBg:        s.RGBA(252, 252, 253, 0.72),
@@ -112,7 +112,7 @@ var lightPalette = palette{
 	control:       s.RGBA(255, 255, 255, 0.88),
 	controlHover:  s.RGBA(255, 255, 255, 0.96),
 	controlShadow: false,
-	divider:       s.RGBA(20, 24, 36, 0.035),
+	divider:       s.RGBA(20, 24, 36, 0.075),
 	chip:          s.RGBA(24, 26, 38, 0.042),
 
 	attention: s.Hex("#c08022"),
@@ -135,16 +135,16 @@ var darkPalette = palette{
 	dark:           true,
 	sidebar:        s.Hex("#252b37"),
 	text:           s.Hex("#e2e7f0"),
-	textMuted:      s.Hex("#9aa5b8"),
-	textFaint:      s.Hex("#768196"),
+	textMuted:      s.Hex("#a2adc0"),
+	textFaint:      s.Hex("#8894aa"),
 	rowHover:       s.RGBA(216, 222, 233, 0.055),
-	rowSelected:    s.RGBA(216, 222, 233, 0.095),
-	rowSelBorder:   s.RGBA(216, 222, 233, 0.06),
+	rowSelected:    s.RGBA(216, 222, 233, 0.115),
+	rowSelBorder:   s.RGBA(216, 222, 233, 0.11),
 	rowShadow:      s.RGBA(12, 16, 24, 0.22),
-	sideCard:       s.RGBA(56, 64, 80, 0.42),
-	sideCardBorder: s.RGBA(216, 222, 233, 0.065),
+	sideCard:       s.RGBA(58, 66, 84, 0.50),
+	sideCardBorder: s.RGBA(216, 222, 233, 0.11),
 	sideIconBg:     s.RGBA(216, 222, 233, 0.085),
-	sideTree:       s.RGBA(216, 222, 233, 0.12),
+	sideTree:       s.RGBA(216, 222, 233, 0.16),
 
 	card:         s.Hex("#2a303c"),
 	paneBg:       s.RGBA(42, 48, 60, 0.72),
@@ -160,7 +160,7 @@ var darkPalette = palette{
 	control:      s.RGBA(216, 222, 233, 0.09),
 	controlHover: s.RGBA(216, 222, 233, 0.14),
 	controlLight: s.RGBA(216, 222, 233, 0.07),
-	divider:      s.RGBA(216, 222, 233, 0.05),
+	divider:      s.RGBA(216, 222, 233, 0.095),
 	chip:         s.RGBA(216, 222, 233, 0.075),
 
 	attention: s.Hex("#d9aa6a"),
@@ -494,7 +494,7 @@ func tinted(th *terminal.Theme, accent s.Color) *palette {
 	}
 	bg, fg, white := th.Background, th.Foreground, s.Hex("#ffffff")
 	p.card = bg
-	p.text, p.textMuted, p.textFaint = fg, fg.Mix(bg, 0.38), fg.Mix(bg, 0.56)
+	p.text, p.textMuted, p.textFaint = fg, fg.Mix(bg, 0.35), fg.Mix(bg, 0.50)
 	p.done, p.onDone = fg, bg
 	p.accent = accent
 	p.onAccent = onColor(accent)
@@ -504,14 +504,14 @@ func tinted(th *terminal.Theme, accent s.Color) *palette {
 		p.veil = bg.Mix(s.Hex("#000000"), 0.50).Alpha(0.15)
 		p.popover = bg.Mix(white, 0.04)
 		p.popoverGlass = bg.Mix(white, 0.04).Alpha(0.72)
-		p.sideCard = bg.Mix(fg, 0.04).Alpha(0.38)
-		p.sideCardBorder = fg.Alpha(0.06)
+		p.sideCard = bg.Mix(fg, 0.05).Alpha(0.46)
+		p.sideCardBorder = fg.Alpha(0.105)
 		p.sideIconBg = fg.Alpha(0.08)
-		p.sideTree = fg.Alpha(0.115)
-		p.divider = fg.Alpha(0.045)
+		p.sideTree = fg.Alpha(0.155)
+		p.divider = fg.Alpha(0.09)
 		p.rowHover = fg.Alpha(0.052)
-		p.rowSelected = fg.Alpha(0.09)
-		p.rowSelBorder = fg.Alpha(0.055)
+		p.rowSelected = fg.Alpha(0.11)
+		p.rowSelBorder = fg.Alpha(0.105)
 		p.chip = fg.Alpha(0.07)
 		p.kbd = fg.Alpha(0.065)
 		p.kbdBorder = fg.Alpha(0.085)
@@ -523,14 +523,14 @@ func tinted(th *terminal.Theme, accent s.Color) *palette {
 		p.veil = bg.Alpha(0.12)
 		p.rowHover = fg.Alpha(0.042)
 		p.rowSelected = bg.Mix(white, 0.84).Alpha(0.86)
-		p.rowSelBorder = fg.Alpha(0.042)
+		p.rowSelBorder = fg.Alpha(0.085)
 		p.popover = bg.Mix(white, 0.6)
 		p.popoverGlass = bg.Mix(white, 0.6).Alpha(0.72)
-		p.sideCard = bg.Mix(white, 0.65).Alpha(0.52)
-		p.sideCardBorder = fg.Alpha(0.042)
+		p.sideCard = bg.Mix(white, 0.68).Alpha(0.62)
+		p.sideCardBorder = fg.Alpha(0.085)
 		p.sideIconBg = fg.Alpha(0.032)
-		p.sideTree = fg.Alpha(0.105)
-		p.divider = fg.Alpha(0.038)
+		p.sideTree = fg.Alpha(0.14)
+		p.divider = fg.Alpha(0.075)
 		p.chip = fg.Alpha(0.05)
 		p.kbd = fg.Alpha(0.04)
 		p.kbdBorder = fg.Alpha(0.07)

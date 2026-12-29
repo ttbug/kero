@@ -121,30 +121,35 @@ func panedAtStyle(pal *palette, focused, multi bool) s.Attr {
 	)
 }
 
-// sideCardSurface gives sidebar project group cards a restrained 0.5px
-// hairline, soft top sheen, and gentle ambient shadow one tier lighter than paned cards.
-func sideCardSurface(e ui.Element, pal *palette, active bool) ui.Element {
-	border := pal.sideCardBorder
+// sideCardSurface gives sidebar project group cards a restrained 0.75px
+// reactive hairline, soft top sheen, and gentle ambient shadow one tier lighter than paned cards.
+func sideCardSurface(e ui.Element, pal *palette, activeFn func() bool) ui.Element {
 	if pal.dark {
-		if active {
-			border = pal.text.Alpha(0.075)
-		}
 		return e.Style(
-			s.BorderWidth(0.5), s.BorderColor(border),
+			s.BorderWidth(0.75),
+			s.BorderColor(func() s.Color {
+				if activeFn != nil && activeFn() {
+					return pal.accent.Mix(pal.text, 0.35).Alpha(0.28)
+				}
+				return pal.sideCardBorder
+			}),
 			s.Shadow(
-				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.035), Inset: true},
-				s.BoxShadow{X: 0, Y: 2, Blur: 10, Spread: -3, Color: s.RGBA(0, 0, 0, 0.14)},
+				s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.04), Inset: true},
+				s.BoxShadow{X: 0, Y: 2, Blur: 10, Spread: -3, Color: s.RGBA(0, 0, 0, 0.16)},
 			),
 		)
 	}
-	if active {
-		border = pal.text.Alpha(0.06)
-	}
 	return e.Style(
-		s.BorderWidth(0.5), s.BorderColor(border),
+		s.BorderWidth(0.75),
+		s.BorderColor(func() s.Color {
+			if activeFn != nil && activeFn() {
+				return pal.accent.Mix(pal.text, 0.35).Alpha(0.24)
+			}
+			return pal.sideCardBorder
+		}),
 		s.Shadow(
-			s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.38), Inset: true},
-			s.BoxShadow{X: 0, Y: 1.5, Blur: 8, Spread: -2, Color: s.RGBA(24, 26, 42, 0.04)},
+			s.BoxShadow{X: 0, Y: 0.5, Blur: 0, Spread: 0, Color: s.RGBA(255, 255, 255, 0.42), Inset: true},
+			s.BoxShadow{X: 0, Y: 1.5, Blur: 8, Spread: -2, Color: s.RGBA(24, 26, 42, 0.05)},
 		),
 	)
 }

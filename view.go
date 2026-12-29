@@ -777,15 +777,29 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 		}
 		return false
 	}
-	hasSelected := isGroupActive()
 	top := float32(12)
 	if gi == 0 {
 		top = 6
 	}
-	card := sideCardSurface(ui.Column().Key("card-"+key).Style(style.Margin(top, 0, 0, 0), style.Radius(radLG), style.Background(pal.sideCard), style.Overflow(style.Clip)), pal, hasSelected)
+	card := sideCardSurface(ui.Column().Key("card-"+key).Style(style.Margin(top, 0, 0, 0), style.Radius(radLG), style.Background(pal.sideCard), style.Overflow(style.Clip)), pal, isGroupActive)
 	card.Children(func() {
 		hovered := ui.NewSignal(false)
-		hdr := ui.Row().Key("project-"+key).Style(style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(6), style.Align(style.Center))
+		hdr := ui.Row().Key("project-"+key).Style(
+			style.Height(36), style.Padding(0, 8, 0, 8), style.Gap(6), style.Align(style.Center),
+			style.Background(func() style.Color {
+				active := isGroupActive()
+				if pal.dark {
+					if active {
+						return pal.text.Alpha(0.05)
+					}
+					return pal.text.Alpha(0.025)
+				}
+				if active {
+					return pal.text.Alpha(0.03)
+				}
+				return pal.text.Alpha(0.018)
+			}),
+		)
 		hdr.OnHover(func(in bool) { hovered.Set(in && a.projMove.id == "") })
 		renaming := id != "" && a.renamingProject == id
 		if id != "" && !renaming && len(a.hostProjects(gh)) > 1 {
@@ -865,10 +879,13 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 			ui.Icon(chevronIcon).Style(
 				style.Width(8.5), style.Height(8.5), style.NoShrink(true), style.Rotate(turn.Get),
 				style.TextColor(func() style.Color {
-					if hovered.Get() || collapsed {
+					if hovered.Get() {
+						return pal.text
+					}
+					if collapsed {
 						return pal.textMuted
 					}
-					return pal.textFaint.Alpha(0.55)
+					return pal.textMuted.Alpha(0.75)
 				}),
 			)
 			if renaming {
@@ -900,7 +917,19 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 			ui.Text(func() string {
 				_ = sig.sidebarRev.Get()
 				return liveGroup().project.Name
-			}).Style(style.FontSize(13), style.FontWeight(580), style.TextColor(pal.text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+			}).Style(
+				style.FontSize(13.5), style.FontWeight(640),
+				style.TextColor(func() style.Color {
+					if isGroupActive() || hovered.Get() {
+						return pal.text
+					}
+					if pal.dark {
+						return pal.text.Alpha(0.84)
+					}
+					return pal.text.Alpha(0.82)
+				}),
+				style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1),
+			)
 			if gh.remote() {
 				a.hostTag(pal, gh)
 			}
@@ -1011,11 +1040,12 @@ func (a *App) groupBody(pal *palette, g group, gi int, movingSig *ui.Signal[bool
 		if collapsed {
 			return
 		}
+		ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Background(pal.divider))
 		a.projectFilesRow(pal, g)
 		if len(g.sessions) == 0 {
 			return
 		}
-		ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Margin(2, 10, 0, 10), style.Background(pal.divider))
+		ui.Box().Style(style.AlignSelf(style.Stretch), style.Height(0.5), style.Background(pal.divider))
 		now := c.Now()
 		detailed := a.set.SidebarRows != "compact"
 		rowHt := float32(rowH)
@@ -1144,33 +1174,35 @@ func (a *App) projectFolderIcon(pal *palette, key string, activeFn, hoveredFn fu
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		outline := folderOutlinePath(r)
 		var fillCol, strokeCol style.Color
+		strokeW := float32(1.15)
 		switch {
 		case isActive:
-			fillA := float32(0.10)
-			strokeA := float32(0.80)
+			fillA := float32(0.16)
+			strokeA := float32(0.92)
 			if !pal.dark {
-				fillA = 0.08
-				strokeA = 0.76
+				fillA = 0.13
+				strokeA = 0.88
 			}
 			if collapsed {
 				fillA += 0.04
 			}
 			if isHovered {
 				fillA += 0.04
-				strokeA = min(strokeA+0.10, 0.94)
+				strokeA = min(strokeA+0.06, 0.98)
 			}
-			fillCol = pal.text.Alpha(fillA)
-			strokeCol = pal.text.Alpha(strokeA)
+			fillCol = pal.accent.Alpha(fillA)
+			strokeCol = pal.accent.Alpha(strokeA)
+			strokeW = 1.25
 		default:
 			base := pal.textMuted
 			if isHovered {
-				base = pal.textMuted.Mix(pal.text, 0.35)
+				base = pal.textMuted.Mix(pal.text, 0.38)
 			}
-			fillA := float32(0.035)
-			strokeA := float32(0.62)
+			fillA := float32(0.05)
+			strokeA := float32(0.72)
 			if !pal.dark {
-				fillA = 0.03
-				strokeA = 0.56
+				fillA = 0.04
+				strokeA = 0.66
 			}
 			if collapsed {
 				fillA += 0.025
@@ -1184,7 +1216,7 @@ func (a *App) projectFolderIcon(pal *palette, key string, activeFn, hoveredFn fu
 		}
 
 		p.FillPath(outline, fillCol)
-		p.StrokePath(outline, 1.15, strokeCol)
+		p.StrokePath(outline, strokeW, strokeCol)
 	})
 }
 
@@ -1244,7 +1276,7 @@ func (a *App) projectFilesRow(pal *palette, g group) {
 	}
 	hovered := ui.NewSignal(false)
 	row := ui.Row().Key("files-"+key).Style(
-		style.Height(28), style.Margin(0, 4, 2, 4), style.Padding(0, 8, 0, 8), style.Gap(6), style.Radius(radSM), style.Align(style.Center),
+		style.Height(30), style.Padding(0, 10, 0, 0), style.Align(style.Center),
 		style.Background(func() style.Color {
 			if activeWorkspace() {
 				return pal.rowSelected
@@ -1272,40 +1304,85 @@ func (a *App) projectFilesRow(pal *palette, g group) {
 		title                 string
 	}
 	row.Children(func() {
-		ui.DynamicOn(func() filesKey {
+		anchor := ui.Box().Key("files-anchor-"+key).Style(style.Width(27), style.NoShrink(true), style.AlignSelf(style.Stretch)).PassThrough(true)
+		var hasSessions, hasDiff, activeWs bool
+		ui.Effect(func() {
 			_ = sig.sidebarRev.Get()
 			_ = sig.selected.Get()
-			hasDiff, files, added, removed, _, title, _ := filesMeta()
-			return filesKey{hasDiff: hasDiff, files: files, added: added, removed: removed, title: title}
-		}, func(k filesKey) {
-			if k.hasDiff {
-				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(pal.attention), style.NoShrink(true))
-				ui.Text(k.title).Style(style.FontSize(11.5), style.FontWeight(500), style.TextColor(pal.textMuted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
-			} else {
-				ui.Icon(fileIcon).Style(style.Width(12), style.Height(12), style.TextColor(pal.textFaint), style.NoShrink(true))
-				ui.Text(k.title).Style(style.FontSize(11.5), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
-			}
-			ui.Spacer()
-			if k.hasDiff {
-				a.lineCounts(pal, k.added, k.removed, 11)
-				if k.files > 0 {
-					ui.Text(itoa(k.files)).Style(style.FontSize(10.5), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(pal.attention), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.attnSoft), style.SingleLine(true), style.NoShrink(true))
-				}
-			}
+			_ = sig.workspace.Get()
+			hasSessions = len(liveGroup().sessions) > 0
+			hasDiff, _, _, _, _, _, _ = filesMeta()
+			activeWs = activeWorkspace()
+			anchor.Repaint()
 		})
-		if len(g.sessions) > 0 {
-			ui.Show(func() bool {
+		anchor.Draw(func(p *ui.Painter, r ui.Rect) {
+			cx := r.X + 13
+			cy := r.Y + r.H/2
+			if hasSessions {
+				p.Line(cx, cy, cx, r.Y+r.H+1, 1.1, pal.sideTree)
+			}
+			dotCol := pal.sideTree.Mix(pal.textMuted, 0.45)
+			if activeWs {
+				dotCol = pal.accent
+			} else if hasDiff {
+				dotCol = pal.textMuted.Alpha(0.85)
+			}
+			var dot ui.Path
+			dot.Circle(cx, cy, 2.6)
+			p.FillPath(&dot, dotCol)
+		})
+		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.DynamicOn(func() filesKey {
 				_ = sig.sidebarRev.Get()
-				_, _, _, _, _, _, sc := filesMeta()
-				return sc != "" && (hovered.Get() || activeWorkspace())
-			}, func() {
-				ui.Text(func() string {
+				_ = sig.selected.Get()
+				hasDiff, files, added, removed, _, title, _ := filesMeta()
+				return filesKey{hasDiff: hasDiff, files: files, added: added, removed: removed, title: title}
+			}, func(k filesKey) {
+				if k.hasDiff {
+					ui.Text(k.title).Style(
+						style.FontSize(12), style.FontWeight(560),
+						style.TextColor(func() style.Color {
+							if activeWorkspace() {
+								return pal.text
+							}
+							return pal.text.Alpha(0.92)
+						}),
+						style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1),
+					)
+				} else {
+					ui.Text(k.title).Style(
+						style.FontSize(12), style.FontWeight(500),
+						style.TextColor(func() style.Color {
+							if activeWorkspace() {
+								return pal.text
+							}
+							return pal.textMuted
+						}),
+						style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1),
+					)
+				}
+				ui.Spacer()
+				if k.hasDiff {
+					a.lineCounts(pal, k.added, k.removed, 11)
+					if k.files > 0 {
+						ui.Text(itoa(k.files)).Style(style.FontSize(10.5), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(pal.attention), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.attnSoft), style.SingleLine(true), style.NoShrink(true))
+					}
+				}
+			})
+			if len(g.sessions) > 0 {
+				ui.Show(func() bool {
 					_ = sig.sidebarRev.Get()
 					_, _, _, _, _, _, sc := filesMeta()
-					return sc
-				}).Style(style.FontSize(10.5), style.TextColor(pal.textFaint), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.chip), style.SingleLine(true), style.NoShrink(true))
-			})
-		}
+					return sc != "" && (hovered.Get() || activeWorkspace())
+				}, func() {
+					ui.Text(func() string {
+						_ = sig.sidebarRev.Get()
+						_, _, _, _, _, _, sc := filesMeta()
+						return sc
+					}).Style(style.FontSize(10.5), style.TextColor(pal.textFaint), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.chip), style.SingleLine(true), style.NoShrink(true))
+				})
+			}
+		})
 	})
 }
 
@@ -1406,15 +1483,7 @@ func (a *App) sessionRow(pal *palette, gh *host, groupKey string, s *proto.Sessi
 		}
 	}, ui.Animation{Duration: 110 * time.Millisecond})
 	row := ui.Row().Key(sid).Style(
-		style.Height(height), style.Padding(1, 8, 1, 1), style.Align(style.Stretch), style.Radius(radMD),
-		style.Background(bgColor.Get),
-		style.BorderWidth(0.5),
-		style.BorderColor(func() style.Color {
-			if isSelected() {
-				return pal.rowSelBorder
-			}
-			return style.Transparent
-		}),
+		style.Height(height), style.Padding(1, 0, 1, 1), style.Align(style.Stretch),
 		style.Opacity(func() float32 {
 			_ = sig.sidebarRev.Get()
 			if h := a.hostOf(sid); h.remote() && h.conn != connReady {
@@ -1501,224 +1570,238 @@ func (a *App) sessionRow(pal *palette, gh *host, groupKey string, s *proto.Sessi
 		} else {
 			a.sessionTree(pal, first, last, detailed)
 		}
-		iconWrap := ui.Column().Style(style.NoShrink(true), style.Padding(0, 8, 0, 0), style.Justify(style.Center))
-		if detailed {
-			iconWrap.Style(style.Justify(style.Start), style.Padding(11, 8, 0, 0))
-		}
-		type iconKey struct {
-			agent, process, kind string
-			status               proto.Status
-			selected             bool
-			pulseActive          bool
-			pulseIdx             int
-			pulseMidY            float32
-		}
-		iconWrap.Children(func() {
-			ui.DynamicOn(func() iconKey {
-				cur := liveSession()
-				sel := isSelected()
-				_, pulses := a.groupWorkingLayout(gh, groupKey, detailed)
-				pulse := pulses[sid]
-				agent := cur.Pane.Agent
-				if agent == "" {
-					if fp := cur.FocusPane(); fp != nil {
-						agent = fp.Agent
-					}
+		content := ui.Row().Style(
+			style.Grow(1), style.MinWidth(0), style.Align(style.Stretch),
+			style.Padding(0, 8, 0, 4), style.Radius(radMD),
+			style.Background(bgColor.Get),
+			style.BorderWidth(0.5),
+			style.BorderColor(func() style.Color {
+				if isSelected() {
+					return pal.rowSelBorder
 				}
-				return iconKey{
-					agent:       agent,
-					process:     cur.Pane.Process,
-					kind:        cur.Pane.Kind,
-					status:      cur.Status,
-					selected:    sel,
-					pulseActive: pulse.active,
-					pulseIdx:    pulse.idx,
-					pulseMidY:   pulse.midY,
-				}
-			}, func(k iconKey) {
-				cur := liveSession()
-				col := programColor(pal, &cur.Pane)
-				if cur.Process == "" && !cur.Browser() && cur.Status != proto.Exited {
-					col = pal.textMuted
-				}
-				iconBg := pal.sideIconBg
-				if k.selected {
-					if pal.dark {
-						iconBg = pal.text.Alpha(0.12)
-					} else {
-						iconBg = pal.text.Alpha(0.07)
-					}
-				}
-				iconBox := ui.Box().Style(style.Width(26), style.Height(26), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(iconBg))
-				if k.pulseActive {
-					glowCol := agentGlowColor(pal, k.agent)
-					idx, midY := k.pulseIdx, k.pulseMidY
-					iconBox.Draw(func(p *ui.Painter, r ui.Rect) {
-						p.AnimationFrame()
-						glow := treeFlowArrivalGlow(float64(p.Now().UnixMilli())/1000.0, idx, midY)
-						if glow <= 0.001 {
-							return
-						}
-						hi := glowCol.Mix(style.Hex("#ffffff"), 0.45)
-						outerAlpha, innerAlpha, fillAlpha, rimAlpha := float32(0.24), float32(0.32), float32(0.12), float32(0.68)
-						if pal.dark {
-							outerAlpha, innerAlpha, fillAlpha, rimAlpha = 0.32, 0.44, 0.16, 0.76
-						}
-						p.Shadow(r, 13, 0, 0, 7+3.5*glow, 0.5+0.8*glow, glowCol.Alpha(outerAlpha*glow))
-						p.Shadow(r, 13, 0, 0, 2.5+1.8*glow, 0.4*glow, glowCol.Alpha(innerAlpha*glow))
-						p.Fill(r, glowCol.Alpha(fillAlpha*glow), 13)
-						p.Border(r, glowCol.Alpha(rimAlpha*glow), 1.15, 13)
-						if spec := glow * glow; spec > 0.05 {
-							p.Border(r, hi.Alpha(0.42*spec), 0.7, 13)
-						}
-					})
-				}
-				iconBox.Children(func() { renderProgramIcon(&cur.Pane, 14, col, false) })
-			})
-		})
-		body := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Justify(style.Center), style.Gap(3))
-		if detailed {
-			body.Style(style.Padding(5, 0, 5, 0))
-		}
-		type titleKey struct {
-			title          string
-			selected       bool
-			unread         bool
-			handoffPending bool
-			handoffDone    bool
-			handoffSeq     int
-			reviewPending  bool
-			reviewParent   string
-			childCount     int
-			panesCount     int
-			expanded       bool
-		}
-		type statusKey struct {
-			status         proto.Status
-			unread         bool
-			handoffPending bool
-			handoffDone    bool
-			reviewPending  bool
-			program        string
-		}
-		body.Children(func() {
-			ui.Row().Style(style.Height(20), style.Gap(6), style.Align(style.Center)).Children(func() {
-				ui.DynamicOn(func() titleKey {
+				return style.Transparent
+			}),
+		)
+		content.Children(func() {
+			iconWrap := ui.Column().Style(style.NoShrink(true), style.Padding(0, 8, 0, 0), style.Justify(style.Center))
+			if detailed {
+				iconWrap.Style(style.Justify(style.Start), style.Padding(11, 8, 0, 0))
+			}
+			type iconKey struct {
+				agent, process, kind string
+				status               proto.Status
+				selected             bool
+				pulseActive          bool
+				pulseIdx             int
+				pulseMidY            float32
+			}
+			iconWrap.Children(func() {
+				ui.DynamicOn(func() iconKey {
 					cur := liveSession()
 					sel := isSelected()
-					k := titleKey{
-						title:      a.sessionTitle(cur),
-						selected:   sel,
-						unread:     cur.Unread,
-						panesCount: len(cur.Panes),
-						expanded:   len(cur.Panes) > 1 && a.prefs.Expanded[sid],
+					_, pulses := a.groupWorkingLayout(gh, groupKey, detailed)
+					pulse := pulses[sid]
+					agent := cur.Pane.Agent
+					if agent == "" {
+						if fp := cur.FocusPane(); fp != nil {
+							agent = fp.Agent
+						}
 					}
-					if cur.Handoff != nil {
-						k.handoffPending = cur.Handoff.Pending
-						k.handoffDone = cur.Handoff.HandedOff
-						k.handoffSeq = cur.Handoff.Seq
+					return iconKey{
+						agent:       agent,
+						process:     cur.Pane.Process,
+						kind:        cur.Pane.Kind,
+						status:      cur.Status,
+						selected:    sel,
+						pulseActive: pulse.active,
+						pulseIdx:    pulse.idx,
+						pulseMidY:   pulse.midY,
 					}
-					if cur.Review != nil {
-						k.reviewPending = cur.Review.Pending
-						k.reviewParent = cur.Review.Parent
+				}, func(k iconKey) {
+					cur := liveSession()
+					col := programColor(pal, &cur.Pane)
+					if cur.Process == "" && !cur.Browser() && cur.Status != proto.Exited {
+						col = pal.textMuted
 					}
-					if g, ok := a.findGroup(gh, groupKey); ok {
-						for _, gs := range g.sessions {
-							if gs.Review != nil && gs.Review.Parent == sid {
-								k.childCount++
+					iconBg := pal.sideIconBg
+					if k.selected {
+						if pal.dark {
+							iconBg = pal.text.Alpha(0.12)
+						} else {
+							iconBg = pal.text.Alpha(0.07)
+						}
+					}
+					iconBox := ui.Box().Style(style.Width(26), style.Height(26), style.Radius(13), style.Align(style.Center), style.Justify(style.Center), style.Background(iconBg))
+					if k.pulseActive {
+						glowCol := agentGlowColor(pal, k.agent)
+						idx, midY := k.pulseIdx, k.pulseMidY
+						iconBox.Draw(func(p *ui.Painter, r ui.Rect) {
+							p.AnimationFrame()
+							glow := treeFlowArrivalGlow(float64(p.Now().UnixMilli())/1000.0, idx, midY)
+							if glow <= 0.001 {
+								return
+							}
+							hi := glowCol.Mix(style.Hex("#ffffff"), 0.45)
+							outerAlpha, innerAlpha, fillAlpha, rimAlpha := float32(0.24), float32(0.32), float32(0.12), float32(0.68)
+							if pal.dark {
+								outerAlpha, innerAlpha, fillAlpha, rimAlpha = 0.32, 0.44, 0.16, 0.76
+							}
+							p.Shadow(r, 13, 0, 0, 7+3.5*glow, 0.5+0.8*glow, glowCol.Alpha(outerAlpha*glow))
+							p.Shadow(r, 13, 0, 0, 2.5+1.8*glow, 0.4*glow, glowCol.Alpha(innerAlpha*glow))
+							p.Fill(r, glowCol.Alpha(fillAlpha*glow), 13)
+							p.Border(r, glowCol.Alpha(rimAlpha*glow), 1.15, 13)
+							if spec := glow * glow; spec > 0.05 {
+								p.Border(r, hi.Alpha(0.42*spec), 0.7, 13)
+							}
+						})
+					}
+					iconBox.Children(func() { renderProgramIcon(&cur.Pane, 14, col, false) })
+				})
+			})
+			body := ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Justify(style.Center), style.Gap(3))
+			if detailed {
+				body.Style(style.Padding(5, 0, 5, 0))
+			}
+			type titleKey struct {
+				title          string
+				selected       bool
+				unread         bool
+				handoffPending bool
+				handoffDone    bool
+				handoffSeq     int
+				reviewPending  bool
+				reviewParent   string
+				childCount     int
+				panesCount     int
+				expanded       bool
+			}
+			type statusKey struct {
+				status         proto.Status
+				unread         bool
+				handoffPending bool
+				handoffDone    bool
+				reviewPending  bool
+				program        string
+			}
+			body.Children(func() {
+				ui.Row().Style(style.Height(20), style.Gap(6), style.Align(style.Center)).Children(func() {
+					ui.DynamicOn(func() titleKey {
+						cur := liveSession()
+						sel := isSelected()
+						k := titleKey{
+							title:      a.sessionTitle(cur),
+							selected:   sel,
+							unread:     cur.Unread,
+							panesCount: len(cur.Panes),
+							expanded:   len(cur.Panes) > 1 && a.prefs.Expanded[sid],
+						}
+						if cur.Handoff != nil {
+							k.handoffPending = cur.Handoff.Pending
+							k.handoffDone = cur.Handoff.HandedOff
+							k.handoffSeq = cur.Handoff.Seq
+						}
+						if cur.Review != nil {
+							k.reviewPending = cur.Review.Pending
+							k.reviewParent = cur.Review.Parent
+						}
+						if g, ok := a.findGroup(gh, groupKey); ok {
+							for _, gs := range g.sessions {
+								if gs.Review != nil && gs.Review.Parent == sid {
+									k.childCount++
+								}
 							}
 						}
-					}
-					return k
-				}, func(k titleKey) {
-					cur := liveSession()
-					a.sessionHandoffBadge(pal, cur)
-					a.sessionReviewBadge(pal, cur)
-					name := ui.Text(k.title).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0), style.TextColor(pal.text.Alpha(0.92)))
-					if k.selected || k.unread {
-						name.Style(style.FontWeight(560), style.TextColor(pal.text))
-					}
-					if k.childCount > 0 {
-						ui.Text(locales.ReviewCountBadge(k.childCount)).Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(pal.success), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.success.Alpha(0.12)), style.SingleLine(true), style.NoShrink(true))
-					}
-					if k.panesCount > 1 {
-						a.panesToggle(pal, cur, k.expanded)
-					}
-				})
-				ui.Spacer()
-				ui.Show(hovered, func() {
-					cl := ui.ButtonBase().Key("close").Style(
-						style.Width(18), style.Height(18), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
-						style.TextColor(pal.textMuted),
-						style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
-					).Label(locales.ActionCloseSession()).Tooltip(locales.ActionCloseSession())
-					cl.Children(func() { ui.Icon(closeIcon).Style(style.Width(11), style.Height(11)) })
-					cl.OnClick(func() {
-						a.closeSession(sid, true)
-					})
-				}, func() {
-					ui.DynamicOn(func() string {
-						_ = sig.sidebarRev.Get()
-						return sessionTimeAgo(liveSession(), c.Now())
-					}, func(ts string) {
-						if ts != "" {
-							ui.Text(ts).Style(style.FontSize(11), style.TextColor(pal.textFaint), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+						return k
+					}, func(k titleKey) {
+						cur := liveSession()
+						a.sessionHandoffBadge(pal, cur)
+						a.sessionReviewBadge(pal, cur)
+						name := ui.Text(k.title).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.Shrink(1), style.MinWidth(0), style.TextColor(pal.text.Alpha(0.92)))
+						if k.selected || k.unread {
+							name.Style(style.FontWeight(560), style.TextColor(pal.text))
+						}
+						if k.childCount > 0 {
+							ui.Text(locales.ReviewCountBadge(k.childCount)).Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(pal.success), style.Padding(1, 5), style.Radius(radXS), style.Background(pal.success.Alpha(0.12)), style.SingleLine(true), style.NoShrink(true))
+						}
+						if k.panesCount > 1 {
+							a.panesToggle(pal, cur, k.expanded)
 						}
 					})
+					ui.Spacer()
+					ui.Show(hovered, func() {
+						cl := ui.ButtonBase().Key("close").Style(
+							style.Width(18), style.Height(18), style.Radius(radSM), style.Align(style.Center), style.Justify(style.Center),
+							style.TextColor(pal.textMuted),
+							style.Hover(style.Background(pal.rowHover), style.TextColor(pal.text)),
+						).Label(locales.ActionCloseSession()).Tooltip(locales.ActionCloseSession())
+						cl.Children(func() { ui.Icon(closeIcon).Style(style.Width(11), style.Height(11)) })
+						cl.OnClick(func() {
+							a.closeSession(sid, true)
+						})
+					}, func() {
+						ui.DynamicOn(func() string {
+							_ = sig.sidebarRev.Get()
+							return sessionTimeAgo(liveSession(), c.Now())
+						}, func(ts string) {
+							if ts != "" {
+								ui.Text(ts).Style(style.FontSize(11), style.TextColor(pal.textFaint), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
+							}
+						})
+					})
 				})
-			})
-			ui.Row().Style(style.Height(16), style.Gap(5), style.Align(style.Center)).Children(func() {
-				ui.DynamicOn(func() statusKey {
-					_ = sig.sidebarRev.Get()
-					cur := liveSession()
-					k := statusKey{
-						status:  cur.Status,
-						unread:  cur.Unread,
-						program: sidebarProgram(&cur.Pane),
-					}
-					if cur.Handoff != nil {
-						k.handoffPending = cur.Handoff.Pending
-						k.handoffDone = cur.Handoff.HandedOff
-					}
-					if cur.Review != nil {
-						k.reviewPending = cur.Review.Pending
-					}
-					return k
-				}, func(k statusKey) {
-					cur := liveSession()
-					if k.status == proto.Working {
-						workingDots(pal, 10)
-					} else {
-						statusDot(pal, cur, 6)
-					}
-					stCol := sessionStatusColor(pal, cur)
-					if k.status == proto.Working {
-						stCol = pal.accent
-					}
-					ui.Text(sessionStatusLabel(cur)).Style(style.FontSize(11), style.FontWeight(500), style.TextColor(stCol), style.SingleLine(true), style.NoShrink(true))
-					ui.Text("·").Style(style.FontSize(11), style.TextColor(pal.textFaint), style.SingleLine(true), style.NoShrink(true))
-					ui.Text(k.program).Style(style.FontSize(11), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
-				})
-			})
-			if detailed {
-				ui.Text(func() string {
-					_ = sig.sidebarRev.Get()
-					cur := liveSession()
-					line, _ := rowDetail(cur, sessionGit(cur), a.hostOf(sid).shortDir(cur.WorkDir()))
-					return line
-				}).Style(
-					style.FontSize(11),
-					style.TextColor(func() style.Color {
+				ui.Row().Style(style.Height(16), style.Gap(5), style.Align(style.Center)).Children(func() {
+					ui.DynamicOn(func() statusKey {
 						_ = sig.sidebarRev.Get()
 						cur := liveSession()
-						if _, msg := rowDetail(cur, sessionGit(cur), a.hostOf(sid).shortDir(cur.WorkDir())); msg {
-							return pal.textMuted
+						k := statusKey{
+							status:  cur.Status,
+							unread:  cur.Unread,
+							program: sidebarProgram(&cur.Pane),
 						}
-						return pal.textFaint
-					}),
-					style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0),
-				)
-			}
+						if cur.Handoff != nil {
+							k.handoffPending = cur.Handoff.Pending
+							k.handoffDone = cur.Handoff.HandedOff
+						}
+						if cur.Review != nil {
+							k.reviewPending = cur.Review.Pending
+						}
+						return k
+					}, func(k statusKey) {
+						cur := liveSession()
+						if k.status == proto.Working {
+							workingDots(pal, 10)
+						} else {
+							statusDot(pal, cur, 6)
+						}
+						stCol := sessionStatusColor(pal, cur)
+						if k.status == proto.Working {
+							stCol = pal.accent
+						}
+						ui.Text(sessionStatusLabel(cur)).Style(style.FontSize(11), style.FontWeight(500), style.TextColor(stCol), style.SingleLine(true), style.NoShrink(true))
+						ui.Text("·").Style(style.FontSize(11), style.TextColor(pal.textFaint), style.SingleLine(true), style.NoShrink(true))
+						ui.Text(k.program).Style(style.FontSize(11), style.TextColor(pal.textFaint), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+					})
+				})
+				if detailed {
+					ui.Text(func() string {
+						_ = sig.sidebarRev.Get()
+						cur := liveSession()
+						line, _ := rowDetail(cur, sessionGit(cur), a.hostOf(sid).shortDir(cur.WorkDir()))
+						return line
+					}).Style(
+						style.FontSize(11),
+						style.TextColor(func() style.Color {
+							_ = sig.sidebarRev.Get()
+							cur := liveSession()
+							if _, msg := rowDetail(cur, sessionGit(cur), a.hostOf(sid).shortDir(cur.WorkDir())); msg {
+								return pal.textMuted
+							}
+							return pal.textFaint
+						}),
+						style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0),
+					)
+				}
+			})
 		})
 	})
 	if expanded {
@@ -1810,7 +1893,7 @@ func (a *App) paneRow(pal *palette, s *proto.Session, p *proto.Pane, last bool) 
 		sess, _ := livePane()
 		return sid == a.selected && a.focusOf(sess) == pid
 	}
-	inset := float32(46)
+	inset := float32(50)
 	hovered := ui.NewSignal(false)
 	row := ui.Row().Key(sid+"/"+pid).Style(
 		style.Height(28), style.Padding(0, 10, 0, inset), style.Gap(8), style.Align(style.Center), style.Radius(radSM), style.Margin(0, 0, 1, 0),
@@ -1970,7 +2053,7 @@ func (a *App) sessionTree(pal *palette, first, last, detailed bool) {
 // sessionReviewTree connects a parent session icon down to its nested review
 // child sessions while preserving the main project trunk when lower siblings exist.
 func (a *App) sessionReviewTree(pal *palette, rv reviewRowInfo, detailed bool, active func() bool) {
-	box := ui.Box().Key("review-tree").Style(style.Width(46), style.NoShrink(true), style.AlignSelf(style.Stretch)).PassThrough(true)
+	box := ui.Box().Key("review-tree").Style(style.Width(50), style.NoShrink(true), style.AlignSelf(style.Stretch)).PassThrough(true)
 	var isActive bool
 	ui.Effect(func() {
 		isActive = active()
@@ -1981,7 +2064,7 @@ func (a *App) sessionReviewTree(pal *palette, rv reviewRowInfo, detailed bool, a
 			x := r.X + 8
 			p.Line(x, r.Y-2, x, r.Y+r.H+1, 1.1, pal.sideTree)
 		}
-		childX := r.X + 35
+		childX := r.X + 39
 		endX := r.X + r.W - 2
 		const rad = float32(8)
 		midY := r.Y + r.H/2
@@ -2018,7 +2101,7 @@ type handoffLink struct {
 func (a *App) handoffArrows(pal *palette, key string, links []handoffLink) {
 	layer := ui.Box().Key("handoff-arrows-"+key).Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0), style.Width(56)).PassThrough(true)
 	layer.Draw(func(p *ui.Painter, r ui.Rect) {
-		x := r.X + 40
+		x := r.X + 44
 		lineCol := pal.success.Alpha(0.85)
 		headCol := pal.success
 		for _, ln := range links {
