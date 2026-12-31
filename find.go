@@ -20,7 +20,6 @@ type findState struct {
 	// bar opens.
 	focus    bool
 	querySig *ui.Signal[string]
-	input    *ui.TextInputElement
 }
 
 func (f *findState) sig() *ui.Signal[string] {
@@ -108,85 +107,83 @@ func (a *App) findBar(p *proto.Pane, t *terminal.Terminal) {
 		_ = a.signals().findRev.Get()
 		return a.find.pane == pid
 	}, func() {
-		c := ui.Current()
 		f := &a.find
-		pal := a.palette()
 		status := ui.NewSignal(t.SearchStatus())
 		ui.AfterFrame(func() { status.Set(t.SearchStatus()) })
 		// A terminal attached anew, as settings change, searches again.
 		if f.query != "" && t.SearchStatus().Text != f.query {
 			t.Search(f.query)
 		}
-		bar := ui.Row().Key("find").Style(style.Position(style.Absolute), style.Top(8), style.Right(12), style.Height(36), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Radius(12)).Label(locales.FindLabel())
-		floating(bar, pal).Children(func() {
-			ui.Icon(searchIcon).Style(style.Width(13), style.Height(13), style.TextColor(func() style.Color { return a.palette().textMuted }), style.NoShrink(true))
-			in := ui.TextInputBase(f.sig())
-			f.input = in
-			ui.OnCleanup(func() {
-				if f.input == in {
-					f.input = nil
+		a.findControls(pid, func() string {
+			_ = a.signals().findRev.Get()
+			st := status.Get()
+			switch {
+			case f.query == "":
+				return ""
+			case st.Total == 0 && !st.Searching:
+				return locales.FindNoMatches()
+			case st.Total > 0:
+				return locales.FindCount(itoa(st.Selected), itoa(st.Total))
+			default:
+				return ""
+			}
+		}, func() {
+			t.Search(f.query)
+			bumpSig(a.signals().findRev)
+		}, func(back bool) {
+			if back {
+				t.SearchPrevious()
+			} else {
+				t.SearchNext()
+			}
+			bumpSig(a.signals().findRev)
+		}, true)
+	})
+}
+
+// findControls shares the terminal and browser bar's layout and focus handling.
+// nextUp keeps the terminal's Ghostty convention: Up advances into older output.
+func (a *App) findControls(pid string, status func() string, change func(), step func(back bool), nextUp bool) {
+	c := ui.Current()
+	f := &a.find
+	pal := a.palette()
+	bar := ui.Row().Key("find").Style(style.Position(style.Absolute), style.Top(8), style.Right(12), style.Height(36), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Radius(12)).Label(locales.FindLabel())
+	floating(bar, pal).Children(func() {
+		ui.Icon(searchIcon).Style(style.Width(13), style.Height(13), style.TextColor(func() style.Color { return a.palette().textMuted }), style.NoShrink(true))
+		in := ui.TextInputBase(f.sig())
+		in.Placeholder(locales.FindPlaceholder())
+		in.Key("q").Style(style.Width(180), style.FontSize(13))
+		if f.focus {
+			in.AutoFocus()
+			f.focus = false
+			c.After(0, func() {
+				if in.Valid() {
+					in.SetTextSelection(0, utf8.RuneCountInString(f.query))
 				}
 			})
-			in.Placeholder(locales.FindPlaceholder())
-			in.Key("q").Style(style.Width(180), style.FontSize(13))
-			focusInput := func() {
+		}
+		ui.Watch(a.signals().findRev.Get, func(_, _ uint64) {
+			if f.focus && f.pane == pid && in.Valid() {
 				f.focus = false
 				in.Focus()
 				in.SetTextSelection(0, utf8.RuneCountInString(f.query))
 			}
-			if f.focus {
-				in.AutoFocus()
-				f.focus = false
-				c.After(0, func() {
-					if in.Valid() {
-						in.SetTextSelection(0, utf8.RuneCountInString(f.query))
-					}
-				})
-			}
-			ui.Watch(a.signals().findRev.Get, func(_, _ uint64) {
-				if f.focus && a.find.pane == pid && in.Valid() {
-					focusInput()
-				}
-			})
-			in.OnChange(func() {
-				f.query = f.sig().Get()
-				t.Search(f.query)
-				bumpSig(a.signals().findRev)
-			})
-			in.OnSubmit(func() {
-				if c.Modifiers()&ui.Shift != 0 {
-					t.SearchPrevious()
-				} else {
-					t.SearchNext()
-				}
-				bumpSig(a.signals().findRev)
-			})
-			ui.Text(func() string {
-				_ = a.signals().findRev.Get()
-				st := status.Get()
-				switch {
-				case f.query == "":
-					return ""
-				case st.Total == 0 && !st.Searching:
-					return locales.FindNoMatches()
-				case st.Total > 0:
-					return locales.FindCount(itoa(st.Selected), itoa(st.Total))
-				default:
-					return ""
-				}
-			}).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true), style.MinWidth(56), style.TextAlign(style.End), style.Margin(0, 4, 0, 0))
-			// Up goes back through the output, as Enter does, as in Ghostty.
-			iconButton("next", chevronUpIcon, a.tip(locales.ActionFindNext(), "find.next"), pal, func() {
-				t.SearchNext()
-				bumpSig(a.signals().findRev)
-			})
-			iconButton("previous", chevronDownIcon, a.tip(locales.ActionFindPrevious(), "find.previous"), pal, func() {
-				t.SearchPrevious()
-				bumpSig(a.signals().findRev)
-			})
-			iconButton("close", closeIcon, locales.FindClose(), pal, a.closeFind)
 		})
-		// Escape closes it from its field and its buttons alike.
-		bar.OnShortcut(0, ui.KeyEscape, a.closeFind)
+		in.OnChange(func() {
+			f.query = f.sig().Get()
+			change()
+		})
+		in.OnSubmit(func() { step(c.Modifiers()&ui.Shift != 0) })
+		ui.Text(status).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true), style.MinWidth(56), style.TextAlign(style.End), style.Margin(0, 4, 0, 0))
+		upID, upTip := "previous", a.tip(locales.ActionFindPrevious(), "find.previous")
+		downID, downTip := "next", a.tip(locales.ActionFindNext(), "find.next")
+		if nextUp {
+			upID, downID, upTip, downTip = downID, upID, downTip, upTip
+		}
+		iconButton(upID, chevronUpIcon, upTip, pal, func() { step(!nextUp) })
+		iconButton(downID, chevronDownIcon, downTip, pal, func() { step(nextUp) })
+		iconButton("close", closeIcon, locales.FindClose(), pal, a.closeFind)
 	})
+	// Escape closes it from its field and its buttons alike.
+	bar.OnShortcut(0, ui.KeyEscape, a.closeFind)
 }

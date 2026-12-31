@@ -77,6 +77,8 @@ func runApp() {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
+	// Judge updates before initialization can fail ahead of App.Run.
+	mygo.Updater.JudgeStart()
 	heapdump.Enable()
 	cli.SyncSkill()
 	// Updates from Kero's GitHub releases, in a window of native UI.

@@ -20,6 +20,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/plugins/terminal"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"kero/internal/proto"
@@ -562,6 +563,73 @@ func (c idleConn) Close() error {
 // counts the matches as one types, Enter and the buttons go through them,
 // and Escape closes it, the highlights going; Find Next opens it again
 // with the last query.
+func TestFindControls(t *testing.T) {
+	for _, nextUp := range []bool{true, false} {
+		t.Run(fmt.Sprintf("nextUp=%t", nextUp), func(t *testing.T) {
+			a := testApp(t)
+			a.find.query = "old query"
+			var steps []bool
+			changes := 0
+			tt := ui.NewTester(func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+					ui.Button("Outside")
+					ui.Show(func() bool {
+						_ = a.signals().findRev.Get()
+						return a.find.pane == "a"
+					}, func() {
+						a.findControls("a", func() string { return "1 of 4" }, func() { changes++ }, func(back bool) {
+							steps = append(steps, back)
+						}, nextUp)
+					})
+				})
+			}, 600, 150)
+			tt.SetDark(nextUp)
+			a.openFind()
+			tt.Frame()
+			tt.Type("first")
+			if a.find.query != "first" || changes != 1 {
+				t.Fatalf("opening did not select the query: query=%q, changes=%d", a.find.query, changes)
+			}
+			shot(t, tt, fmt.Sprintf("find-controls-nextUp-%t", nextUp))
+			tt.Key(0, ui.KeyEnter)
+			tt.Key(ui.Shift, ui.KeyEnter)
+			for _, back := range []bool{!nextUp, nextUp} {
+				tip := a.tip(locales.ActionFindNext(), "find.next")
+				if back {
+					tip = a.tip(locales.ActionFindPrevious(), "find.previous")
+				}
+				if err := tt.Click(tip); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if want := []bool{false, true, !nextUp, nextUp}; !slices.Equal(steps, want) {
+				t.Fatalf("search directions=%v, want %v", steps, want)
+			}
+			if err := tt.Focus("Outside"); err != nil {
+				t.Fatal(err)
+			}
+			a.openFind()
+			tt.Frame()
+			tt.Type("replacement")
+			if a.find.query != "replacement" {
+				t.Fatalf("reopening did not refocus and select the query: %q", a.find.query)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			tt.Frame()
+			if a.find.pane != "" || tt.HasText("1 of 4") {
+				t.Fatal("Escape left the search bar mounted")
+			}
+			a.openFind()
+			tt.Frame()
+			tt.Type("again")
+			if a.find.query != "again" {
+				t.Fatalf("remount did not focus the query: %q", a.find.query)
+			}
+		})
+	}
+}
+
 func TestFindBar(t *testing.T) {
 	if testing.Short() {
 		t.Skip("downloads libghostty-vt")

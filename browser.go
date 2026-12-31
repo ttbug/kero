@@ -639,64 +639,26 @@ func (a *App) browserError(e *webEntry) {
 
 // browserFind is the find bar over a browser's page, as over a terminal.
 func (a *App) browserFind(e *webEntry) {
-	c := ui.Current()
 	f := &a.find
-	pal := a.palette()
 	if e.findText != f.query {
 		a.findInPage(e, false, false)
 	}
-	bar := ui.Row().Key("find").Style(style.Position(style.Absolute), style.Top(8), style.Right(12), style.Height(36), style.Padding(0, 4, 0, 12), style.Gap(4), style.Align(style.Center), style.Radius(12)).Label(locales.FindLabel())
-	floating(bar, pal).Children(func() {
-		ui.Icon(searchIcon).Style(style.Width(13), style.Height(13), style.TextColor(func() style.Color { return a.palette().textMuted }), style.NoShrink(true))
-		in := ui.TextInputBase(f.sig())
-		f.input = in
-		ui.OnCleanup(func() {
-			if f.input == in {
-				f.input = nil
-			}
-		})
-		in.Placeholder(locales.FindPlaceholder())
-		in.Key("q").Style(style.Width(180), style.FontSize(13))
-		if f.focus {
-			in.AutoFocus()
-			f.focus = false
-			c.After(0, func() {
-				if in.Valid() {
-					in.SetTextSelection(0, utf8.RuneCountInString(f.query))
-				}
-			})
+	a.findControls(f.pane, func() string {
+		_ = e.sig().Get()
+		_ = a.signals().findRev.Get()
+		switch {
+		case f.query == "":
+			return ""
+		case e.found.Matches == 0:
+			return locales.FindNoMatches()
+		default:
+			return locales.FindCount(itoa(e.found.Active), itoa(e.found.Matches))
 		}
-		ui.Watch(a.signals().findRev.Get, func(_, _ uint64) {
-			if f.focus && in.Valid() {
-				f.focus = false
-				in.Focus()
-				in.SetTextSelection(0, utf8.RuneCountInString(f.query))
-			}
-		})
-		in.OnChange(func() {
-			f.query = f.sig().Get()
-			a.findInPage(e, false, false)
-		})
-		in.OnSubmit(func() {
-			a.findInPage(e, true, c.Modifiers()&ui.Shift != 0)
-		})
-		ui.Text(func() string {
-			_ = e.sig().Get()
-			_ = a.signals().findRev.Get()
-			switch {
-			case f.query == "":
-				return ""
-			case e.found.Matches == 0:
-				return locales.FindNoMatches()
-			default:
-				return locales.FindCount(itoa(e.found.Active), itoa(e.found.Matches))
-			}
-		}).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return a.palette().textFaint }), style.SingleLine(true), style.MinWidth(56), style.TextAlign(style.End), style.Margin(0, 4, 0, 0))
-		iconButton("previous", chevronUpIcon, a.tip(locales.ActionFindPrevious(), "find.previous"), pal, func() { a.findInPage(e, true, true) })
-		iconButton("next", chevronDownIcon, a.tip(locales.ActionFindNext(), "find.next"), pal, func() { a.findInPage(e, true, false) })
-		iconButton("close", closeIcon, locales.FindClose(), pal, a.closeFind)
-	})
-	bar.OnShortcut(0, ui.KeyEscape, a.closeFind)
+	}, func() {
+		a.findInPage(e, false, false)
+	}, func(back bool) {
+		a.findInPage(e, true, back)
+	}, false)
 }
 
 // findInPage searches the page for the find bar's query, off the main
@@ -708,7 +670,7 @@ func (a *App) findInPage(e *webEntry, next, back bool) {
 	q := a.find.query
 	e.findText = q
 	e.findSeq++
-	seq, page := e.findSeq, e.view.Page()
+	seq, page, win := e.findSeq, e.view.Page(), a.win
 	if q == "" {
 		e.found = mygo.FindResult{}
 		go page.StopFindInPage()
@@ -716,11 +678,13 @@ func (a *App) findInPage(e *webEntry, next, back bool) {
 	}
 	go func() {
 		res, err := page.FindInPage(q, mygo.FindOptions{FindNext: next, Backward: back})
-		a.update(func() {
-			if err == nil && e.findSeq == seq {
-				e.found = res
-				e.sync()
-			}
-		})
+		if win != nil {
+			win.Update(func() {
+				if err == nil && e.findSeq == seq {
+					e.found = res
+					e.sync()
+				}
+			})
+		}
 	}()
 }

@@ -24,9 +24,8 @@ type appSignals struct {
 	mainMode      *ui.Signal[string]
 
 	// Selection and focus.
-	selected      *ui.Signal[string]
-	focusedPane   *ui.Signal[string]
-	windowFocused *ui.Signal[bool]
+	selected    *ui.Signal[string]
+	focusedPane *ui.Signal[string]
 
 	// Domain revision counters and structural keys.
 	sidebarRev       *ui.Signal[uint64]
@@ -53,8 +52,6 @@ type appSignals struct {
 	reviewReportOpen *ui.Signal[bool]
 	wheelOpen        *ui.Signal[bool]
 	atmoMenuOpen     *ui.Signal[bool]
-	findOpen         *ui.Signal[bool]
-	branchOpen       *ui.Signal[bool]
 	ssConfirmOpen    *ui.Signal[bool]
 
 	// Overlay and auxiliary-window revision counters.
@@ -65,10 +62,8 @@ type appSignals struct {
 	handoffRev      *ui.Signal[uint64]
 	reviewRev       *ui.Signal[uint64]
 	reviewReportRev *ui.Signal[uint64]
-	reviewSelRev    *ui.Signal[uint64]
 	wheelRev        *ui.Signal[uint64]
 	findRev         *ui.Signal[uint64]
-	branchRev       *ui.Signal[uint64]
 	settingsRev     *ui.Signal[uint64]
 	ssConfirmRev    *ui.Signal[uint64]
 	docPreviewRev   *ui.Signal[uint64]
@@ -87,7 +82,6 @@ func newAppSignals() *appSignals {
 		mainMode:         ui.NewSignal("empty"),
 		selected:         ui.NewSignal(""),
 		focusedPane:      ui.NewSignal(""),
-		windowFocused:    ui.NewSignal(true),
 		sidebarRev:       ui.NewSignal[uint64](0),
 		sidebarRevealRev: ui.NewSignal[uint64](0),
 		paneStructKey:    ui.NewSignal(""),
@@ -110,8 +104,6 @@ func newAppSignals() *appSignals {
 		reviewReportOpen: ui.NewSignal(false),
 		wheelOpen:        ui.NewSignal(false),
 		atmoMenuOpen:     ui.NewSignal(false),
-		findOpen:         ui.NewSignal(false),
-		branchOpen:       ui.NewSignal(false),
 		ssConfirmOpen:    ui.NewSignal(false),
 		palRev:           ui.NewSignal[uint64](0),
 		pickerRev:        ui.NewSignal[uint64](0),
@@ -120,10 +112,8 @@ func newAppSignals() *appSignals {
 		handoffRev:       ui.NewSignal[uint64](0),
 		reviewRev:        ui.NewSignal[uint64](0),
 		reviewReportRev:  ui.NewSignal[uint64](0),
-		reviewSelRev:     ui.NewSignal[uint64](0),
 		wheelRev:         ui.NewSignal[uint64](0),
 		findRev:          ui.NewSignal[uint64](0),
-		branchRev:        ui.NewSignal[uint64](0),
 		settingsRev:      ui.NewSignal[uint64](0),
 		ssConfirmRev:     ui.NewSignal[uint64](0),
 		docPreviewRev:    ui.NewSignal[uint64](0),
@@ -209,12 +199,6 @@ func (a *App) focusRef(id string) {
 	a.pendingFocus = id
 }
 
-func (a *App) cancelFocusRef(id string) {
-	if id == "" || a.pendingFocus == id {
-		a.pendingFocus = ""
-	}
-}
-
 // liveChrome returns the reactive chrome during view animations, falling back
 // to the static field when invoked directly in unit tests.
 func (a *App) liveChrome() chrome {
@@ -239,9 +223,11 @@ func (a *App) syncUI() {
 	bumpSig(s.sidebarRev)
 	a.flushSidebarReveal()
 	a.syncPanes()
-	a.syncMatrix()
+	s.matrixStructKey.Set(a.computeMatrixStructKey())
+	bumpSig(s.matrixRev)
 	bumpSig(s.overviewRev)
-	a.syncSide()
+	s.sideStructKey.Set(a.computeSideStructKey())
+	bumpSig(s.sideRev)
 	a.syncDialogs()
 	bumpSig(s.atmosphereRev)
 	bumpSig(s.settingsRev)
@@ -271,7 +257,6 @@ func (a *App) syncChrome() {
 	s.rightOpen.Set(a.rightShown() && !ws && work != nil)
 	s.rightWidth.Set(rightW)
 	s.selected.Set(a.selected)
-	s.windowFocused.Set(a.focused)
 	s.mainMode.Set(a.currentMainMode(ws))
 	s.stagedWebsKey.Set(a.computeStagedWebsKey())
 }
@@ -309,8 +294,6 @@ func (a *App) syncPanes() {
 	bumpSig(s.paneLayoutRev)
 	bumpSig(s.paneMetaRev)
 	bumpSig(s.findRev)
-	bumpSig(s.branchRev)
-	s.findOpen.Set(a.find.pane != "")
 }
 
 func (a *App) syncPaneLayout() {
@@ -353,7 +336,6 @@ func (a *App) syncDialogs() {
 	s.reviewReportOpen.Set(a.reviewPreview.open)
 	s.wheelOpen.Set(a.wheel != nil && a.wheel.open)
 	s.atmoMenuOpen.Set(a.atmoMenu)
-	s.findOpen.Set(a.find.pane != "")
 	s.ssConfirmOpen.Set(a.ss.confirm != nil && a.ss.confirm.open)
 	bumpSig(s.palRev)
 	bumpSig(s.pickerRev)

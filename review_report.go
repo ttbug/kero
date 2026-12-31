@@ -151,7 +151,6 @@ func (a *App) reviewReportView() {
 									if idx < len(r.checked) {
 										r.checked[idx] = chkSig.Get()
 										countSig.Set(len(r.ids()))
-										bumpSig(sig.reviewSelRev)
 									}
 								})
 								ui.Text(reviewIssueStatus(item.Status)).Style(style.FontSize(12), style.TextColor(p.textMuted), style.NoShrink(true))

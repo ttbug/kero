@@ -293,7 +293,6 @@ func (a *App) applyReviewPlan(sid, paneID string, res proto.ReviewPlanResult) {
 		cur.Review.PlanDoc = res.Path
 	}
 	a.reviewPreview = reopenReviewReport(a.reviewPreview, sid, paneID, res)
-	bumpSig(a.signals().reviewSelRev)
 	a.syncDialogs()
 }
 
