@@ -88,3 +88,33 @@ func TestPiResumeTrust(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexResumeTrust(t *testing.T) {
+	const id = "01a2cafc-c917-7070-a37d-87499b7a5321"
+	for _, tt := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"codex", "resume", id}, true},
+		{[]string{"/opt/homebrew/Caskroom/codex/0.180.0/bin/codex", "resume", id}, true},
+		{[]string{"/opt/homebrew/Caskroom/codex/0.180.0/bin/codex", "resume", id, "--no-daemon"}, true},
+		{[]string{"codex", "resume", "--no-daemon", id}, true},
+		{[]string{"codex", "resume"}, false},
+		{[]string{"codex", "resume", "--last"}, false},
+		{[]string{"codex", "resume", "--all", id}, false},
+		{[]string{"codex", "resume", id, "--no-daemon", "--no-daemon"}, false},
+		{[]string{"codex", "resume", id, "extra prompt"}, false},
+		{[]string{"codex", "resume", "../bad"}, false},
+		{[]string{"codex", "resume", "-bad"}, false},
+		{[]string{"codex", "resume", id, "--dangerously-bypass-approvals-and-sandbox"}, false},
+		{[]string{"codex", "resume", id, "-c", "shell=bad"}, false},
+		{[]string{"codex", "resume", id, "--sandbox", "read-only"}, false},
+		{[]string{"codex", "exec", "hi"}, false},
+		{[]string{"codex", "--help"}, false},
+		{[]string{"sh", "-c", "codex resume " + id}, false},
+	} {
+		if got := trustedResumeCommand(tt.args); got != tt.want {
+			t.Errorf("%q: got %v, want %v", tt.args, got, tt.want)
+		}
+	}
+}

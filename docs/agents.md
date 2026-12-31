@@ -86,7 +86,7 @@ A `blocked` report turns the session to *waiting* and notifies you, so agents sh
 
 ## Program resume
 
-Pi can also report its session's resume command through OSC 7577. Kero validates and saves the command, then uses it after kerod restarts. Existing session hooks remain supported. See [Program resume](./program-resume.md) for supported arguments and the process for adding another program.
+Pi and Codex can also report their session's resume command through OSC 7577. Kero validates and saves the command, then uses it after kerod restarts. Existing session hooks remain supported. See [Program resume](./program-resume.md) for supported arguments and the process for adding another program.
 
 ## Remote Control
 

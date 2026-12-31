@@ -168,10 +168,21 @@ func resumeExecutable(s string) bool {
 
 // Add a program's full-argument policy here; protocol, storage and execution
 // never need to know its session-id format. Unknown programs/flags fail closed.
-var resumeTrust = map[string]func([]string) bool{"pi": trustPiResume}
+var resumeTrust = map[string]func([]string) bool{
+	"pi":    trustPiResume,
+	"codex": trustCodexResume,
+}
+
+func resumePolicy(argv []string) func([]string) bool {
+	if len(argv) == 0 || len(argv) > 64 || !resumeExecutable(argv[0]) {
+		return nil
+	}
+	return resumeTrust[filepath.Base(argv[0])]
+}
 
 func trustedResumeCommand(argv []string) bool {
-	if len(argv) == 0 || len(argv) > 64 || !resumeExecutable(argv[0]) {
+	policy := resumePolicy(argv)
+	if policy == nil {
 		return false
 	}
 	for _, a := range argv {
@@ -179,8 +190,29 @@ func trustedResumeCommand(argv []string) bool {
 			return false
 		}
 	}
-	policy := resumeTrust[filepath.Base(argv[0])]
-	return policy != nil && policy(argv[1:])
+	return policy(argv[1:])
+}
+
+func trustCodexResume(args []string) bool {
+	if len(args) < 2 || args[0] != "resume" {
+		return false
+	}
+	id := ""
+	seenNoDaemon := false
+	for _, a := range args[1:] {
+		if strings.HasPrefix(a, "-") {
+			if a != "--no-daemon" || seenNoDaemon {
+				return false
+			}
+			seenNoDaemon = true
+			continue
+		}
+		if id != "" || !agentSessionRe.MatchString(a) {
+			return false
+		}
+		id = a
+	}
+	return id != ""
 }
 
 func trustPiResume(args []string) bool {
@@ -260,6 +292,19 @@ func (s *pane) handleResume(body string) {
 	if old, ok := s.resumeTimes[r.PID]; ok && old.Identity == identity && r.Time < old.Time {
 		return
 	}
+	owner := s.resumeOwner.PID == r.PID && s.resumeOwner.Identity == identity
+	knownProgram := disposition == resumeAccepted && !r.Clear && resumePolicy(r.Argv) != nil
+	trusted := knownProgram && trustedResumeCommand(r.Argv)
+	if !trusted {
+		// Do not let unsupported speakers (or spurious clear/reject reports on
+		// unmanaged panes) suppress legacy Hook-based restoration.
+		if !s.resumeManaged && s.resume == nil && !knownProgram {
+			return
+		}
+		if s.resume != nil && !owner {
+			return
+		}
+	}
 	if s.resumeTimes == nil {
 		s.resumeTimes = map[int]resumeOwner{}
 	}
@@ -267,22 +312,24 @@ func (s *pane) handleResume(body string) {
 		return
 	}
 	s.resumeTimes[r.PID] = resumeOwner{PID: r.PID, Identity: identity, Time: r.Time}
-	owner := s.resumeOwner.PID == r.PID && s.resumeOwner.Identity == identity
-	if disposition == resumeRejected || r.Clear || !trustedResumeCommand(r.Argv) {
-		if s.resume != nil && !owner {
-			return
-		}
+	if !trusted {
+		dirty := s.resume != nil || !s.resumeManaged
 		s.resume = nil
-	} else {
-		cwd := r.Cwd
-		if cwd == "" {
-			cwd = procCwd(r.PID)
+		s.resumeOwner = s.resumeTimes[r.PID]
+		s.resumeManaged = true
+		if dirty {
+			s.resumeDirty = true
 		}
-		if !filepath.IsAbs(cwd) {
-			return
-		}
-		s.resume = &programResume{Argv: r.Argv, Cwd: cwd, User: strconv.Itoa(os.Geteuid())}
+		return
 	}
+	cwd := r.Cwd
+	if cwd == "" {
+		cwd = procCwd(r.PID)
+	}
+	if !filepath.IsAbs(cwd) {
+		return
+	}
+	s.resume = &programResume{Argv: r.Argv, Cwd: cwd, User: strconv.Itoa(os.Geteuid())}
 	s.resumeOwner = s.resumeTimes[r.PID]
 	s.resumeManaged = true
 	s.resumeDirty = true
