@@ -326,10 +326,14 @@ func (a *App) settingsView() {
 		}
 		ui.Column().Style(style.Width(212), style.NoShrink(true), style.Padding(top, 10, 12, 10), style.Gap(2)).DragWindow().Children(func() {
 			a.settingsSearch(a.palette())
-			ui.DynamicOn(func() string {
-				_ = sig.themeRev.Get()
-				return navKey.Get()
-			}, func(string) {
+			type navDynKey struct {
+				nav   string
+				theme uint64
+				dark  bool
+			}
+			ui.DynamicOn(func() navDynKey {
+				return navDynKey{nav: navKey.Get(), theme: sig.themeRev.Get(), dark: c.Theme().Dark}
+			}, func(navDynKey) {
 				curPal := a.palette()
 				found := navFound
 				for _, p := range settingsPages {
@@ -360,9 +364,14 @@ func (a *App) settingsView() {
 			})
 		})
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(cardGap, cardGap, cardGap, 0)).Children(func() {
-			ui.DynamicOn(func() string {
-				return a.ss.pageSig.Get() + "|" + strconv.FormatUint(sig.themeRev.Get(), 10)
-			}, func(string) {
+			type pageDynKey struct {
+				page  string
+				theme uint64
+				dark  bool
+			}
+			ui.DynamicOn(func() pageDynKey {
+				return pageDynKey{page: a.ss.pageSig.Get(), theme: sig.themeRev.Get(), dark: c.Theme().Dark}
+			}, func(pageDynKey) {
 				pal := a.palette()
 				card := paned(ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Radius(radLG), style.Background(func() style.Color { return paneBgColor(a.palette()) })), pal).Style(style.Overflow(style.Clip))
 				card.Children(func() {

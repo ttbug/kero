@@ -699,7 +699,7 @@ func TestDiffThemeContrastAndRendering(t *testing.T) {
 			a.set.LightTheme = tc.lightTheme
 			a.set.DarkTheme = tc.darkTheme
 			a.looks()
-			var gotDiff, gotCode *editor.Theme
+			var gotCode *editor.Theme
 			var gotPal *palette
 			tt := ui.NewTester(func() {
 				c := ui.Current()
@@ -707,7 +707,6 @@ func TestDiffThemeContrastAndRendering(t *testing.T) {
 					return fmt.Sprintf("%t:%d", c.Theme().Dark, a.signals().themeRev.Get())
 				}, func(_ string) {
 					gotPal = a.palette()
-					gotDiff = a.diffTheme(gotPal)
 					gotCode = a.codeTheme(gotPal)
 				})
 			}, 400, 200)
@@ -719,17 +718,14 @@ func TestDiffThemeContrastAndRendering(t *testing.T) {
 			if gotPal.dark != tc.wantPalDark {
 				t.Fatalf("%s: pal.dark = %v, want %v", tc.name, gotPal.dark, tc.wantPalDark)
 			}
-			if gotDiff.Background != gotPal.card || gotDiff.Background.A != 255 {
-				t.Errorf("%s: diffTheme.Background = %+v, want opaque pal.card %+v", tc.name, gotDiff.Background, gotPal.card)
+			if gotCode.Background != gotPal.card || gotCode.Background.A != 255 || !gotCode.Transparent {
+				t.Errorf("%s: codeTheme = {Background:%+v Transparent:%t}, want opaque pal.card %+v with Transparent=true", tc.name, gotCode.Background, gotCode.Transparent, gotPal.card)
 			}
-			if gotDiff.Text != gotPal.text {
-				t.Errorf("%s: diffTheme.Text = %+v, want pal.text %+v", tc.name, gotDiff.Text, gotPal.text)
+			if gotCode.Text != gotPal.text {
+				t.Errorf("%s: codeTheme.Text = %+v, want pal.text %+v", tc.name, gotCode.Text, gotPal.text)
 			}
-			if gotCode.Background != style.Transparent || gotCode.Background.A != 0 {
-				t.Errorf("%s: codeTheme.Background = %+v, want transparent", tc.name, gotCode.Background)
-			}
-			kwL := luma(gotDiff.Tokens[editor.TokenKeyword].Color)
-			strL := luma(gotDiff.Tokens[editor.TokenString].Color)
+			kwL := luma(gotCode.Tokens[editor.TokenKeyword].Color)
+			strL := luma(gotCode.Tokens[editor.TokenString].Color)
 			if tc.wantPalDark {
 				if kwL < 120 || strL < 120 {
 					t.Errorf("%s: expected light syntax tokens for dark palette, got keyword=%.1f string=%.1f", tc.name, kwL, strL)
@@ -741,17 +737,17 @@ func TestDiffThemeContrastAndRendering(t *testing.T) {
 			}
 		}
 
-		// Switching between two dark themes with different card colors must refresh the cached diffTheme.
+		// Switching between two dark themes with different card colors must refresh the cached codeTheme.
 		a.set.LightTheme = "paper"
 		a.set.DarkTheme = "paper"
 		a.looks()
-		var gotDiff *editor.Theme
+		var gotCode *editor.Theme
 		var gotPal *palette
 		tt := ui.NewTester(func() {
 			ui.Effect(func() {
 				_ = a.signals().themeRev.Get()
 				gotPal = a.palette()
-				gotDiff = a.diffTheme(gotPal)
+				gotCode = a.codeTheme(gotPal)
 			})
 		}, 400, 200)
 		tt.SetDark(true)
@@ -759,8 +755,8 @@ func TestDiffThemeContrastAndRendering(t *testing.T) {
 		tt.Frame()
 		tt.Frame()
 		paperCard := gotPal.card
-		if gotDiff.Background != paperCard {
-			t.Fatalf("paper dark diffTheme.Background = %+v, want %+v", gotDiff.Background, paperCard)
+		if gotCode.Background != paperCard || !gotCode.Transparent {
+			t.Fatalf("paper dark codeTheme = {Background:%+v Transparent:%t}, want %+v with Transparent=true", gotCode.Background, gotCode.Transparent, paperCard)
 		}
 
 		a.set.DarkTheme = "TokyoNight Moon"
@@ -772,8 +768,8 @@ func TestDiffThemeContrastAndRendering(t *testing.T) {
 		if tokyoCard == paperCard {
 			t.Fatal("expected TokyoNight Moon card color to differ from paper dark")
 		}
-		if gotDiff.Background != tokyoCard {
-			t.Errorf("TokyoNight Moon diffTheme.Background = %+v, want updated card %+v", gotDiff.Background, tokyoCard)
+		if gotCode.Background != tokyoCard || !gotCode.Transparent {
+			t.Errorf("TokyoNight Moon codeTheme = {Background:%+v Transparent:%t}, want updated card %+v with Transparent=true", gotCode.Background, gotCode.Transparent, tokyoCard)
 		}
 	})
 

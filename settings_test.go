@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -979,5 +981,92 @@ func TestPromoteActiveProjectSetting(t *testing.T) {
 	tt.Frame()
 	if a.ss.page != "general" || !searchHits[locales.SetPromoteActiveProject()] {
 		t.Errorf("search promote-active-project: page=%s hits=%v", a.ss.page, searchHits)
+	}
+}
+
+func TestSettingsViewFollowsDarkModeSwitch(t *testing.T) {
+	a := testApp(t)
+	a.ss.draft = map[string]string{}
+	a.ss.page = "general"
+	tt := ui.NewTester(a.settingsView, 820, 520)
+
+	luma := func(c color.RGBA) float64 {
+		return 0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)
+	}
+	sampleRange := func(img *image.RGBA, r ui.Rect) (minL, maxL float64) {
+		scaleX := float32(img.Bounds().Dx()) / 820
+		scaleY := float32(img.Bounds().Dy()) / 520
+		x0 := max(0, int(r.X*scaleX))
+		x1 := min(img.Bounds().Dx(), int((r.X+r.W)*scaleX))
+		y0 := max(0, int(r.Y*scaleY))
+		y1 := min(img.Bounds().Dy(), int((r.Y+r.H)*scaleY))
+		minL, maxL = 255, 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				l := luma(img.RGBAAt(x, y))
+				if l < minL {
+					minL = l
+				}
+				if l > maxL {
+					maxL = l
+				}
+			}
+		}
+		return minL, maxL
+	}
+
+	tt.SetDark(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	// Focus the search field and verify switching OS appearance keeps focus.
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	if !a.ss.searchRef.Focused() {
+		t.Fatal("expected search field to have focus after Cmd+F")
+	}
+
+	navRect, ok := tt.Find("Keyboard")
+	if !ok {
+		t.Fatalf("nav item Keyboard missing; texts %q", tt.Texts())
+	}
+	headRect, ok := tt.Find(locales.SetPromoteActiveProject())
+	if !ok {
+		t.Fatalf("heading %q missing; texts %q", locales.SetPromoteActiveProject(), tt.Texts())
+	}
+
+	lightImg := tt.Image()
+	scaleX := float32(lightImg.Bounds().Dx()) / 820
+	scaleY := float32(lightImg.Bounds().Dy()) / 520
+	bgX, bgY := int(760*scaleX), int(32*scaleY)
+	lightCardBg := luma(lightImg.RGBAAt(bgX, bgY))
+	lightNavMin, _ := sampleRange(lightImg, navRect)
+	lightHeadMin, _ := sampleRange(lightImg, headRect)
+	if lightCardBg < 180 {
+		t.Fatalf("expected light page card bg (>180), got %.1f", lightCardBg)
+	}
+	if lightNavMin > 120 || lightHeadMin > 120 {
+		t.Fatalf("expected dark ink text in light mode: navMin=%.1f headMin=%.1f", lightNavMin, lightHeadMin)
+	}
+
+	// Switch ONLY OS appearance without bumping themeRev or changing pages.
+	tt.SetDark(true)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	if !a.ss.searchRef.Focused() {
+		t.Error("expected search field to retain focus after OS dark-mode switch")
+	}
+	darkImg := tt.Image()
+	darkCardBg := luma(darkImg.RGBAAt(bgX, bgY))
+	_, darkNavMax := sampleRange(darkImg, navRect)
+	_, darkHeadMax := sampleRange(darkImg, headRect)
+	if darkCardBg > 100 {
+		t.Fatalf("expected dark page card bg (<100) after switching to dark, got %.1f", darkCardBg)
+	}
+	if darkNavMax < 160 || darkHeadMax < 160 {
+		t.Fatalf("expected bright legible text in dark mode: navMax=%.1f headMax=%.1f", darkNavMax, darkHeadMax)
 	}
 }

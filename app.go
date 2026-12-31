@@ -111,32 +111,33 @@ type App struct {
 	st     proto.State
 	loaded bool // a state came
 
-	prefs                  prefs
-	set                    settings.Settings // the user's settings: Settings' controls edit it
-	applied                settings.Settings // set, as last applied and saved
-	setWin                 *mygo.Window      // the Settings window, while open
-	ss                     settingsState
-	qq                     qqSettings
-	selected               string
-	terms                  map[string]*termEntry
-	webs                   map[string]*webEntry // browser panes' pages, by pane
-	ads                    adBlock              // what their pages block
-	icons                  favicons             // and the icons they show
-	lru                    []string
-	els                    map[string]ui.Element // panes' terminals, splits, and controls by id
-	pendingFocus           string                // deferred element ref id to focus once mounted
-	sig                    *appSignals           // reactive signals bridging App state to MyGo 1.0 views
-	chromeMemo             *ui.Memo[chrome]      // reactive sidebar slide geometry when view is mounted
-	sidebarScroll          *ui.ScrollState
-	sidebarRevealKind      sidebarRevealKind
-	sidebarRevealSession   string
-	sidebarRevealPending   bool
-	sidebarRevealDone      uint64
-	pendingPromotedSession string
-	cachedLooks            *looks
-	focus                  map[string]string // the pane the user is in, by session
-	keyPane                string            // the pane that has the keyboard
-	layoutDrag             struct {          // the split whose divider is dragged
+	prefs                     prefs
+	set                       settings.Settings // the user's settings: Settings' controls edit it
+	applied                   settings.Settings // set, as last applied and saved
+	setWin                    *mygo.Window      // the Settings window, while open
+	ss                        settingsState
+	qq                        qqSettings
+	selected                  string
+	terms                     map[string]*termEntry
+	webs                      map[string]*webEntry // browser panes' pages, by pane
+	ads                       adBlock              // what their pages block
+	icons                     favicons             // and the icons they show
+	lru                       []string
+	els                       map[string]ui.Element // panes' terminals, splits, and controls by id
+	pendingFocus              string                // deferred element ref id to focus once mounted
+	sig                       *appSignals           // reactive signals bridging App state to MyGo 1.0 views
+	chromeMemo                *ui.Memo[chrome]      // reactive sidebar slide geometry when view is mounted
+	sidebarScroll             *ui.ScrollState
+	sidebarRevealKind         sidebarRevealKind
+	sidebarRevealSession      string
+	sidebarRevealPending      bool
+	sidebarRevealDone         uint64
+	sidebarRevealPromotedWait string
+	pendingPromotedSession    string
+	cachedLooks               *looks
+	focus                     map[string]string // the pane the user is in, by session
+	keyPane                   string            // the pane that has the keyboard
+	layoutDrag                struct {          // the split whose divider is dragged
 		session, split string
 		ratio          float64 // where the pointer puts it, past its bounds
 	}

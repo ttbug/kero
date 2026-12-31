@@ -1013,7 +1013,6 @@ func (a *App) paneTerminal(pal *palette, s *proto.Session, p *proto.Pane) {
 			case strings.HasPrefix(mode, "term:") && e != nil && e.term != nil:
 				var termEl ui.Element
 				termEl = a.bindRef(pid, terminal.View(e.term).Key("term").Style(style.Width(style.Fill), style.Height(style.Fill)))
-				termAccess(termEl, e.term, termEl.Focused)
 				ui.Watch(termEl.Focused, func(in, _ bool) {
 					if !in {
 						return

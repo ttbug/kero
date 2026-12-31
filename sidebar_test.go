@@ -1772,6 +1772,12 @@ func TestSidebarAutoFocusesPromotedActiveSession(t *testing.T) {
 		}
 		return r
 	}
+	settleReveal := func(tt *ui.Tester) {
+		tt.Frame()
+		tt.Advance(300 * time.Millisecond)
+		tt.Frame()
+		tt.Frame()
+	}
 
 	// 1. Promoted project from bottom (light & dark).
 	for _, tc := range []struct {
@@ -1818,8 +1824,20 @@ func TestSidebarAutoFocusesPromotedActiveSession(t *testing.T) {
 			// Promote p5 to index 0 via daemon state update.
 			promoted := makeState([]string{"p5", "p1", "p2", "p3", "p4"}, []int{3, 3, 3, 3, 3})
 			a.setState(a.local(), promoted)
-			tt.Frame()
-			tt.Frame()
+			if tc.name == "light" {
+				tt.Frame()
+				tt.Advance(80 * time.Millisecond)
+				tt.Frame()
+				midY := a.sidebarScroll.Y()
+				if midY <= 1 || midY >= scrolledY {
+					t.Fatalf("expected smooth mid-flight scroll (1 < y < %v), got %v", scrolledY, midY)
+				}
+				tt.Advance(260 * time.Millisecond)
+				tt.Frame()
+				tt.Frame()
+			} else {
+				settleReveal(tt)
+			}
 			shot(t, tt, "sidebar-reveal-after-promote-"+tc.name)
 
 			if y := a.sidebarScroll.Y(); y > 1 {
@@ -1849,8 +1867,7 @@ func TestSidebarAutoFocusesPromotedActiveSession(t *testing.T) {
 		tt.Frame()
 		promoted := makeState([]string{"p2", "p1"}, []int{14, 4})
 		a.setState(a.local(), promoted)
-		tt.Frame()
-		tt.Frame()
+		settleReveal(tt)
 		shot(t, tt, "sidebar-reveal-tall-promoted")
 
 		assertInSidebar(t, tt, a, "Task p2-14")
@@ -1878,8 +1895,7 @@ func TestSidebarAutoFocusesPromotedActiveSession(t *testing.T) {
 
 		promoted := makeState([]string{"p5", "p1", "p2", "p3", "p4"}, []int{4, 4, 4, 4, 4})
 		a.setState(a.local(), promoted)
-		tt.Frame()
-		tt.Frame()
+		settleReveal(tt)
 		if y := a.sidebarScroll.Y(); y > 1 {
 			t.Fatalf("expected collapsed promoted project scrolled to top, got %v", y)
 		}
@@ -1895,8 +1911,7 @@ func TestSidebarAutoFocusesPromotedActiveSession(t *testing.T) {
 		}
 		delete(a.prefs.Collapsed, "p5")
 		a.syncSidebar()
-		tt.Frame()
-		tt.Frame()
+		settleReveal(tt)
 		if y := a.sidebarScroll.Y(); math.Abs(float64(y-beforeExpand)) > 5 {
 			t.Fatalf("expanding p5 replayed stale reveal: before=%v after=%v", beforeExpand, y)
 		}
@@ -1916,8 +1931,7 @@ func TestSidebarAutoFocusesPromotedActiveSession(t *testing.T) {
 		}
 
 		a.selectSession("p5-s3")
-		tt.Frame()
-		tt.Frame()
+		settleReveal(tt)
 		if y := a.sidebarScroll.Y(); y <= 0 {
 			t.Fatalf("expected sidebar scrolled down for off-screen session, got %v", y)
 		}
@@ -1947,8 +1961,7 @@ func TestSidebarAutoFocusesPromotedActiveSession(t *testing.T) {
 		updated.Sessions[0].Status = proto.Working
 		updated.Sessions[0].Title = "Running build"
 		a.setState(a.local(), updated)
-		tt.Frame()
-		tt.Frame()
+		settleReveal(tt)
 		if y := a.sidebarScroll.Y(); math.Abs(float64(y-manualY)) > 1 {
 			t.Fatalf("background setState hijacked manual scroll: before=%v after=%v", manualY, y)
 		}
@@ -1989,13 +2002,47 @@ func TestSidebarAutoFocusesPromotedActiveSession(t *testing.T) {
 		}
 		a.addPending(a.local(), ns)
 		a.selectSession(ns.ID)
-		tt.Frame()
-		tt.Frame()
+		settleReveal(tt)
 
 		if y := a.sidebarScroll.Y(); y > 1 {
 			t.Fatalf("expected optimistic promote to focus top (<=1), got %v", y)
 		}
 		assertInSidebar(t, tt, a, "proj-p5")
 		assertInSidebar(t, tt, a, "New p5 Task")
+	})
+
+	// 7. Manual wheel scroll mid-animation cancels smooth reveal.
+	t.Run("wheel-cancels-smooth-reveal", func(t *testing.T) {
+		a := testApp(t)
+		a.local().conn = connReady
+		a.set.PromoteActiveProject = true
+		a.st = makeState([]string{"p1", "p2", "p3", "p4", "p5"}, []int{3, 3, 3, 3, 3})
+		a.selected = "p5-s2"
+
+		tt := ui.NewTester(a.view, 1100, 640)
+		tt.Frame()
+
+		sideW := a.prefs.SidebarWidth
+		tt.Scroll(ui.Point{X: sideW / 2, Y: 350}, 0, 1200)
+		tt.Frame()
+		tt.Frame()
+		if a.sidebarScroll.Y() <= 150 {
+			t.Fatalf("expected scrolled down before promote, got %v", a.sidebarScroll.Y())
+		}
+
+		promoted := makeState([]string{"p5", "p1", "p2", "p3", "p4"}, []int{3, 3, 3, 3, 3})
+		a.setState(a.local(), promoted)
+		tt.Frame()
+		tt.Advance(60 * time.Millisecond)
+		tt.Frame()
+
+		tt.Scroll(ui.Point{X: sideW / 2, Y: 350}, 0, 300)
+		tt.Frame()
+		tt.Advance(300 * time.Millisecond)
+		tt.Frame()
+		tt.Frame()
+		if y := a.sidebarScroll.Y(); y <= 100 {
+			t.Fatalf("expected manual wheel to cancel smooth reveal and stay scrolled (>100), got %v", y)
+		}
 	})
 }

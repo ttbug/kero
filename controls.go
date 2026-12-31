@@ -378,21 +378,26 @@ func (a *App) searchPopup(key, value string, options []string, width float32, cu
 
 // field styles a text field's frame, around its input.
 func field(frame ui.Element, focused func() bool, pal *palette) ui.Element {
-	stroke := style.RGBA(24, 26, 40, 0.065)
-	bg := style.RGBA(255, 255, 255, 0.78)
-	if pal.dark {
-		stroke, bg = style.RGBA(255, 255, 255, 0.07), style.RGBA(255, 255, 255, 0.055)
-	}
 	glow := ui.AnimateTo(func() float32 { return b2f(focused()) }, ui.Animation{Duration: 120 * time.Millisecond})
 	return frame.Style(
 		style.Height(controlH+2), style.Padding(0, 8), style.Gap(6), style.Radius(radSM), style.Align(style.Center),
-		style.Background(bg),
+		style.Background(func() style.Color {
+			if paletteFor().dark {
+				return style.RGBA(255, 255, 255, 0.055)
+			}
+			return style.RGBA(255, 255, 255, 0.78)
+		}),
 		style.Dynamic(func() style.Attr {
+			cur := paletteFor()
+			stroke := style.RGBA(24, 26, 40, 0.065)
+			if cur.dark {
+				stroke = style.RGBA(255, 255, 255, 0.07)
+			}
 			g := glow.Get()
 			if g > 0 {
-				sCol := stroke.Mix(pal.accent.Alpha(0.50), g)
+				sCol := stroke.Mix(cur.accent.Alpha(0.50), g)
 				return style.Shadow(
-					style.BoxShadow{X: 0, Y: 0, Blur: 3 * g, Spread: 2.5 * g, Color: pal.accent.Alpha(0.18 * g)},
+					style.BoxShadow{X: 0, Y: 0, Blur: 3 * g, Spread: 2.5 * g, Color: cur.accent.Alpha(0.18 * g)},
 					style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 0.5, Color: sCol, Inset: true},
 				)
 			}

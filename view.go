@@ -61,6 +61,7 @@ func lead(bar ui.TitleBar) float32 {
 }
 
 var sidebarMotion = ui.Animation{Duration: 260 * time.Millisecond, Ease: ui.CubicBezier(0.25, 1, 0.5, 1)}
+var sidebarRevealMotion = ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.CubicBezier(0.25, 1, 0.5, 1)}
 
 func chromeFor(progress, width float32, bar ui.TitleBar) chrome {
 	round := func(v float32) float32 { return float32(math.Round(float64(v))) }
@@ -447,7 +448,10 @@ func (a *App) sidebar(chromeMemo *ui.Memo[chrome]) {
 	if a.sidebarScroll == nil {
 		a.sidebarScroll = ui.NewScrollState()
 	}
-	list := ui.ScrollView().Key("sessions").Style(style.Grow(1), style.MinHeight(0), style.Padding(0, 10, 16, 10)).Scrollbars(false).TrackScroll(a.sidebarScroll).DragWindow()
+	list := a.bindRef("sidebar-list", ui.ScrollView().Key("sessions").Style(style.Grow(1), style.MinHeight(0), style.Padding(0, 10, 16, 10)).Scrollbars(false).TrackScroll(a.sidebarScroll).DragWindow())
+	ui.AfterFrame(func() {
+		a.finishSidebarPromotedReveal()
+	})
 	list.OnWindowDoubleClick(func() {
 		a.newSession("")
 	})
@@ -750,6 +754,7 @@ func (a *App) applySidebarReveal(rev uint64) {
 	if rev == 0 || a.sidebarRevealDone >= rev {
 		return
 	}
+	a.sidebarRevealPromotedWait = ""
 	sid := a.sidebarRevealSession
 	s := a.session(sid)
 	if s == nil {
@@ -763,19 +768,53 @@ func (a *App) applySidebarReveal(rev uint64) {
 		return
 	}
 	a.sidebarRevealDone = rev
+	anim := sidebarRevealMotion
 	if a.sidebarRevealKind == sidebarRevealPromoted {
-		if grp.Valid() {
-			grp.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+		if grp.Valid() && row.Valid() {
+			a.sidebarRevealPromotedWait = sid
+			return
 		}
-		if row.Valid() {
-			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		if grp.Valid() {
+			grp.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start, Animation: &anim})
+		} else if row.Valid() {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &anim})
 		}
 		return
 	}
 	if row.Valid() {
-		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &anim})
 	} else if grp.Valid() {
-		grp.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		grp.ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &anim})
+	}
+}
+
+func (a *App) finishSidebarPromotedReveal() {
+	if a.sidebarRevealPromotedWait == "" {
+		return
+	}
+	sid := a.sidebarRevealPromotedWait
+	a.sidebarRevealPromotedWait = ""
+	s := a.session(sid)
+	if s == nil {
+		return
+	}
+	grp := a.elRef("sidebar-group-" + a.groupKey(s))
+	row := a.elRef("sidebar-row-" + sid)
+	list := a.elRef("sidebar-list")
+	anim := sidebarRevealMotion
+	if grp.Valid() && row.Valid() {
+		grpB, rowB, listB := grp.Bounds(), row.Bounds(), list.Bounds()
+		if listB.H <= 0 || (rowB.Y+rowB.H)-grpB.Y <= listB.H-4 {
+			grp.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start, Animation: &anim})
+		} else {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &anim})
+		}
+		return
+	}
+	if grp.Valid() {
+		grp.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start, Animation: &anim})
+	} else if row.Valid() {
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &anim})
 	}
 }
 

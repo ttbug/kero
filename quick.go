@@ -413,7 +413,7 @@ func (a *App) quickView() {
 		pal := paletteFor()
 		switch {
 		case q.e != nil && q.e.term != nil:
-			termAccess(terminal.View(q.e.term).Key("term").Style(style.Width(style.Fill), style.Height(style.Fill)).Ref(&q.ref), q.e.term, q.ref.Focused)
+			terminal.View(q.e.term).Key("term").Style(style.Width(style.Fill), style.Height(style.Fill)).Ref(&q.ref)
 			if q.shown && q.ref.Valid() {
 				q.ref.AutoFocus()
 			}
