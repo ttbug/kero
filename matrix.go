@@ -337,6 +337,13 @@ func (a *App) selectMatrixSession(id string) {
 	if changed {
 		a.savePrefs()
 	}
+	promoted := a.pendingPromotedSession == id
+	if promoted {
+		a.pendingPromotedSession = ""
+		a.requestSidebarReveal(sidebarRevealPromoted, id)
+	} else if changed {
+		a.requestSidebarReveal(sidebarRevealSession, id)
+	}
 	a.syncMatrix()
 }
 

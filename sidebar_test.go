@@ -741,6 +741,7 @@ func TestSidebarSessionTitle(t *testing.T) {
 	a.selected = "s1"
 
 	tt := ui.NewTester(a.view, 1100, 700)
+	t.Cleanup(func() { tt.SetLocale("") })
 	for _, dark := range []bool{true, false} {
 		tt.SetDark(dark)
 		tt.Frame()
@@ -1718,4 +1719,283 @@ func TestSidebarHierarchyAndFilesRowClarity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSidebarAutoFocusesPromotedActiveSession(t *testing.T) {
+	oldBadge := setBadgeCount
+	setBadgeCount = func(int) {}
+	t.Cleanup(func() { setBadgeCount = oldBadge })
+
+	makeState := func(projIDs []string, counts []int) proto.State {
+		created := time.Now().Add(-10 * time.Minute).UnixMilli()
+		var st proto.State
+		for i, pid := range projIDs {
+			st.Projects = append(st.Projects, proto.Project{
+				ID:   pid,
+				Name: "proj-" + pid,
+				Dir:  "/tmp/" + pid,
+			})
+			for j := range counts[i] {
+				sid := fmt.Sprintf("%s-s%d", pid, j+1)
+				st.Sessions = append(st.Sessions, proto.Session{
+					ID:      sid,
+					Project: pid,
+					Name:    fmt.Sprintf("Task %s-%02d", pid, j+1),
+					Panes: []proto.Pane{{
+						ID:       "pane-" + sid,
+						Shell:    "zsh",
+						Dir:      "/tmp/" + pid,
+						Status:   proto.Idle,
+						Progress: -1,
+						Created:  created,
+					}},
+					Focus: "pane-" + sid,
+				})
+			}
+		}
+		return st
+	}
+
+	assertInSidebar := func(t *testing.T, tt *ui.Tester, a *App, label string) ui.Rect {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("%q not found in sidebar; texts %q", label, tt.Texts())
+		}
+		sideW := a.prefs.SidebarWidth
+		if r.X < 0 || r.X+r.W > sideW+2 {
+			t.Fatalf("%q out of sidebar horizontal bounds: %+v (sideW=%v)", label, r, sideW)
+		}
+		// Header occupies ~135px and footer occupies ~36px in 640px window height.
+		if r.Y < 90 || r.Y+r.H > 640 {
+			t.Fatalf("%q out of sidebar vertical bounds: %+v (scrollY=%v)", label, r, a.sidebarScroll.Y())
+		}
+		return r
+	}
+
+	// 1. Promoted project from bottom (light & dark).
+	for _, tc := range []struct {
+		name string
+		dark bool
+	}{
+		{"light", false},
+		{"dark", true},
+	} {
+		t.Run("promoted-from-bottom/"+tc.name, func(t *testing.T) {
+			a := testApp(t)
+			a.local().conn = connReady
+			a.set.PromoteActiveProject = true
+			a.st = makeState([]string{"p1", "p2", "p3", "p4", "p5"}, []int{3, 3, 3, 3, 3})
+			a.selected = "p1-s1"
+
+			tt := ui.NewTester(a.view, 1100, 640)
+			tt.SetDark(tc.dark)
+			tt.Frame()
+
+			sideW := a.prefs.SidebarWidth
+			tt.Scroll(ui.Point{X: sideW / 2, Y: 350}, 0, 1200)
+			tt.Frame()
+			tt.Frame()
+			scrolledY := a.sidebarScroll.Y()
+			if scrolledY <= 150 {
+				t.Fatalf("expected sidebar scrolled down (>150), got %v", scrolledY)
+			}
+
+			// Clicking a visible lower session must not jump back to top.
+			if err := tt.Click("Task p5-02"); err != nil {
+				t.Fatalf("click Task p5-02 failed: %v", err)
+			}
+			tt.Frame()
+			tt.Frame()
+			if a.selected != "p5-s2" {
+				t.Fatalf("selected = %q, want p5-s2", a.selected)
+			}
+			if y := a.sidebarScroll.Y(); y < scrolledY-5 {
+				t.Fatalf("clicking visible session unexpectedly jumped scrollY from %v to %v", scrolledY, y)
+			}
+			shot(t, tt, "sidebar-reveal-before-promote-"+tc.name)
+
+			// Promote p5 to index 0 via daemon state update.
+			promoted := makeState([]string{"p5", "p1", "p2", "p3", "p4"}, []int{3, 3, 3, 3, 3})
+			a.setState(a.local(), promoted)
+			tt.Frame()
+			tt.Frame()
+			shot(t, tt, "sidebar-reveal-after-promote-"+tc.name)
+
+			if y := a.sidebarScroll.Y(); y > 1 {
+				t.Fatalf("expected sidebar focused at top (<=1) after promote, got %v", y)
+			}
+			hdr := assertInSidebar(t, tt, a, "proj-p5")
+			row := assertInSidebar(t, tt, a, "Task p5-02")
+			if hdr.Y >= row.Y {
+				t.Fatalf("expected project header above active session: hdr=%+v row=%+v", hdr, row)
+			}
+		})
+	}
+
+	// 2. Tall promoted project: active session near the bottom must remain visible.
+	t.Run("tall-promoted-project", func(t *testing.T) {
+		a := testApp(t)
+		a.local().conn = connReady
+		a.set.PromoteActiveProject = true
+		a.st = makeState([]string{"p1", "p2"}, []int{4, 14})
+		a.selected = "p2-s14"
+
+		tt := ui.NewTester(a.view, 1100, 640)
+		tt.Frame()
+
+		// Move scroll to top first, then promote tall p2 to index 0.
+		a.sidebarScroll.ScrollTo(0, 0)
+		tt.Frame()
+		promoted := makeState([]string{"p2", "p1"}, []int{14, 4})
+		a.setState(a.local(), promoted)
+		tt.Frame()
+		tt.Frame()
+		shot(t, tt, "sidebar-reveal-tall-promoted")
+
+		assertInSidebar(t, tt, a, "Task p2-14")
+	})
+
+	// 3. Collapsed promoted project reveals header, and later expand does not replay reveal.
+	t.Run("collapsed-promoted-no-replay", func(t *testing.T) {
+		a := testApp(t)
+		a.local().conn = connReady
+		a.set.PromoteActiveProject = true
+		a.st = makeState([]string{"p1", "p2", "p3", "p4", "p5"}, []int{4, 4, 4, 4, 4})
+		a.selected = "p5-s1"
+		a.prefs.Collapsed["p5"] = true
+
+		tt := ui.NewTester(a.view, 1100, 640)
+		tt.Frame()
+
+		sideW := a.prefs.SidebarWidth
+		tt.Scroll(ui.Point{X: sideW / 2, Y: 350}, 0, 1200)
+		tt.Frame()
+		tt.Frame()
+		if a.sidebarScroll.Y() <= 150 {
+			t.Fatalf("expected scrolled down before promote, got %v", a.sidebarScroll.Y())
+		}
+
+		promoted := makeState([]string{"p5", "p1", "p2", "p3", "p4"}, []int{4, 4, 4, 4, 4})
+		a.setState(a.local(), promoted)
+		tt.Frame()
+		tt.Frame()
+		if y := a.sidebarScroll.Y(); y > 1 {
+			t.Fatalf("expected collapsed promoted project scrolled to top, got %v", y)
+		}
+		assertInSidebar(t, tt, a, "proj-p5")
+
+		// Scroll away, then expand p5 (forces DynamicOn rebuild): must not snap back to top.
+		tt.Scroll(ui.Point{X: sideW / 2, Y: 350}, 0, 400)
+		tt.Frame()
+		tt.Frame()
+		beforeExpand := a.sidebarScroll.Y()
+		if beforeExpand <= 150 {
+			t.Fatalf("expected scrolled down before expand, got %v", beforeExpand)
+		}
+		delete(a.prefs.Collapsed, "p5")
+		a.syncSidebar()
+		tt.Frame()
+		tt.Frame()
+		if y := a.sidebarScroll.Y(); math.Abs(float64(y-beforeExpand)) > 5 {
+			t.Fatalf("expanding p5 replayed stale reveal: before=%v after=%v", beforeExpand, y)
+		}
+	})
+
+	// 4. Switching to an off-screen session scrolls it into view.
+	t.Run("select-offscreen-session", func(t *testing.T) {
+		a := testApp(t)
+		a.local().conn = connReady
+		a.st = makeState([]string{"p1", "p2", "p3", "p4", "p5"}, []int{3, 3, 3, 3, 3})
+		a.selected = "p1-s1"
+
+		tt := ui.NewTester(a.view, 1100, 640)
+		tt.Frame()
+		if y := a.sidebarScroll.Y(); y != 0 {
+			t.Fatalf("expected initial scrollY=0, got %v", y)
+		}
+
+		a.selectSession("p5-s3")
+		tt.Frame()
+		tt.Frame()
+		if y := a.sidebarScroll.Y(); y <= 0 {
+			t.Fatalf("expected sidebar scrolled down for off-screen session, got %v", y)
+		}
+		assertInSidebar(t, tt, a, "Task p5-03")
+	})
+
+	// 5. Background updates do not hijack manual scroll.
+	t.Run("background-updates-preserve-scroll", func(t *testing.T) {
+		a := testApp(t)
+		a.local().conn = connReady
+		a.st = makeState([]string{"p1", "p2", "p3", "p4", "p5"}, []int{3, 3, 3, 3, 3})
+		a.selected = "p1-s1"
+
+		tt := ui.NewTester(a.view, 1100, 640)
+		tt.Frame()
+
+		sideW := a.prefs.SidebarWidth
+		tt.Scroll(ui.Point{X: sideW / 2, Y: 350}, 0, 500)
+		tt.Frame()
+		tt.Frame()
+		manualY := a.sidebarScroll.Y()
+		if manualY <= 150 {
+			t.Fatalf("expected manual scroll >150, got %v", manualY)
+		}
+
+		updated := makeState([]string{"p1", "p2", "p3", "p4", "p5"}, []int{3, 3, 3, 3, 4})
+		updated.Sessions[0].Status = proto.Working
+		updated.Sessions[0].Title = "Running build"
+		a.setState(a.local(), updated)
+		tt.Frame()
+		tt.Frame()
+		if y := a.sidebarScroll.Y(); math.Abs(float64(y-manualY)) > 1 {
+			t.Fatalf("background setState hijacked manual scroll: before=%v after=%v", manualY, y)
+		}
+	})
+
+	// 6. Local optimistic promote via addPending + selectSession.
+	t.Run("optimistic-addPending-promote", func(t *testing.T) {
+		a := testApp(t)
+		a.local().conn = connReady
+		a.set.PromoteActiveProject = true
+		a.st = makeState([]string{"p1", "p2", "p3", "p4", "p5"}, []int{3, 3, 3, 3, 3})
+		a.selected = "p1-s1"
+
+		tt := ui.NewTester(a.view, 1100, 640)
+		tt.Frame()
+
+		sideW := a.prefs.SidebarWidth
+		tt.Scroll(ui.Point{X: sideW / 2, Y: 350}, 0, 900)
+		tt.Frame()
+		tt.Frame()
+		if a.sidebarScroll.Y() <= 150 {
+			t.Fatalf("expected scrolled down before addPending, got %v", a.sidebarScroll.Y())
+		}
+
+		ns := proto.Session{
+			ID:      "p5-new",
+			Project: "p5",
+			Name:    "New p5 Task",
+			Panes: []proto.Pane{{
+				ID:       "pane-p5-new",
+				Shell:    "zsh",
+				Dir:      "/tmp/p5",
+				Status:   proto.Idle,
+				Progress: -1,
+				Created:  time.Now().UnixMilli(),
+			}},
+			Focus: "pane-p5-new",
+		}
+		a.addPending(a.local(), ns)
+		a.selectSession(ns.ID)
+		tt.Frame()
+		tt.Frame()
+
+		if y := a.sidebarScroll.Y(); y > 1 {
+			t.Fatalf("expected optimistic promote to focus top (<=1), got %v", y)
+		}
+		assertInSidebar(t, tt, a, "proj-p5")
+		assertInSidebar(t, tt, a, "New p5 Task")
+	})
 }

@@ -29,18 +29,19 @@ type appSignals struct {
 	windowFocused *ui.Signal[bool]
 
 	// Domain revision counters and structural keys.
-	sidebarRev      *ui.Signal[uint64]
-	paneStructKey   *ui.Signal[string]
-	paneLayoutRev   *ui.Signal[uint64]
-	paneMetaRev     *ui.Signal[uint64]
-	matrixStructKey *ui.Signal[string]
-	matrixRev       *ui.Signal[uint64]
-	overviewRev     *ui.Signal[uint64]
-	sideStructKey   *ui.Signal[string]
-	sideRev         *ui.Signal[uint64]
-	stagedWebsKey   *ui.Signal[string]
-	atmosphereRev   *ui.Signal[uint64]
-	toast           *ui.Signal[string]
+	sidebarRev       *ui.Signal[uint64]
+	sidebarRevealRev *ui.Signal[uint64]
+	paneStructKey    *ui.Signal[string]
+	paneLayoutRev    *ui.Signal[uint64]
+	paneMetaRev      *ui.Signal[uint64]
+	matrixStructKey  *ui.Signal[string]
+	matrixRev        *ui.Signal[uint64]
+	overviewRev      *ui.Signal[uint64]
+	sideStructKey    *ui.Signal[string]
+	sideRev          *ui.Signal[uint64]
+	stagedWebsKey    *ui.Signal[string]
+	atmosphereRev    *ui.Signal[uint64]
+	toast            *ui.Signal[string]
 
 	// Dialog and popover open states bound to ui.DialogBase / ui.PopoverBase.
 	palOpen          *ui.Signal[bool]
@@ -88,6 +89,7 @@ func newAppSignals() *appSignals {
 		focusedPane:      ui.NewSignal(""),
 		windowFocused:    ui.NewSignal(true),
 		sidebarRev:       ui.NewSignal[uint64](0),
+		sidebarRevealRev: ui.NewSignal[uint64](0),
 		paneStructKey:    ui.NewSignal(""),
 		paneLayoutRev:    ui.NewSignal[uint64](0),
 		paneMetaRev:      ui.NewSignal[uint64](0),
@@ -139,6 +141,34 @@ func (a *App) signals() *appSignals {
 
 func bumpSig(sig *ui.Signal[uint64]) {
 	sig.Set(sig.Peek() + 1)
+}
+
+type sidebarRevealKind uint8
+
+const (
+	sidebarRevealNone sidebarRevealKind = iota
+	sidebarRevealSession
+	sidebarRevealPromoted
+)
+
+func (a *App) requestSidebarReveal(kind sidebarRevealKind, sid string) {
+	if kind == sidebarRevealNone || sid == "" {
+		return
+	}
+	if kind == sidebarRevealSession && a.sidebarRevealPending && a.sidebarRevealKind == sidebarRevealPromoted && a.sidebarRevealSession == sid {
+		return
+	}
+	a.sidebarRevealKind = kind
+	a.sidebarRevealSession = sid
+	a.sidebarRevealPending = true
+}
+
+func (a *App) flushSidebarReveal() {
+	if !a.sidebarRevealPending {
+		return
+	}
+	a.sidebarRevealPending = false
+	bumpSig(a.signals().sidebarRevealRev)
 }
 
 // bindRef registers an ui.Element under id for bounds/focus queries, clearing
@@ -207,6 +237,7 @@ func (a *App) syncUI() {
 	s := a.signals()
 	a.syncChrome()
 	bumpSig(s.sidebarRev)
+	a.flushSidebarReveal()
 	a.syncPanes()
 	a.syncMatrix()
 	bumpSig(s.overviewRev)
@@ -263,6 +294,7 @@ func (a *App) currentMainMode(ws bool) string {
 func (a *App) syncSidebar() {
 	a.syncChrome()
 	bumpSig(a.signals().sidebarRev)
+	a.flushSidebarReveal()
 }
 
 func (a *App) syncPanes() {
@@ -300,6 +332,7 @@ func (a *App) syncMatrix() {
 	a.syncChrome()
 	s.matrixStructKey.Set(a.computeMatrixStructKey())
 	bumpSig(s.matrixRev)
+	a.flushSidebarReveal()
 }
 
 func (a *App) syncSide() {

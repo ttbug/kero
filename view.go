@@ -444,7 +444,10 @@ func (a *App) sidebar(chromeMemo *ui.Memo[chrome]) {
 		a.sidebarProjectSection()
 	})
 
-	list := ui.ScrollView().Key("sessions").Style(style.Grow(1), style.MinHeight(0), style.Padding(0, 10, 16, 10)).Scrollbars(false).DragWindow()
+	if a.sidebarScroll == nil {
+		a.sidebarScroll = ui.NewScrollState()
+	}
+	list := ui.ScrollView().Key("sessions").Style(style.Grow(1), style.MinHeight(0), style.Padding(0, 10, 16, 10)).Scrollbars(false).TrackScroll(a.sidebarScroll).DragWindow()
 	list.OnWindowDoubleClick(func() {
 		a.newSession("")
 	})
@@ -494,6 +497,9 @@ func (a *App) sidebar(chromeMemo *ui.Memo[chrome]) {
 			if a.set.SessionHistory {
 				a.endedSections(pal)
 			}
+			ui.Effect(func() {
+				a.applySidebarReveal(sig.sidebarRevealRev.Get())
+			})
 		})
 	})
 
@@ -740,8 +746,42 @@ func (a *App) sidebarProjectSection() {
 	})
 }
 
+func (a *App) applySidebarReveal(rev uint64) {
+	if rev == 0 || a.sidebarRevealDone >= rev {
+		return
+	}
+	sid := a.sidebarRevealSession
+	s := a.session(sid)
+	if s == nil {
+		a.sidebarRevealDone = rev
+		return
+	}
+	gk := a.groupKey(s)
+	grp := a.elRef("sidebar-group-" + gk)
+	row := a.elRef("sidebar-row-" + sid)
+	if !grp.Valid() && !row.Valid() {
+		return
+	}
+	a.sidebarRevealDone = rev
+	if a.sidebarRevealKind == sidebarRevealPromoted {
+		if grp.Valid() {
+			grp.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+		}
+		if row.Valid() {
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+		return
+	}
+	if row.Valid() {
+		row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	} else if grp.Valid() {
+		grp.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	}
+}
+
 func (a *App) groupView(pal *palette, g group, gi int, moveAt *ui.Signal[int], n *int) {
-	grp := ui.Column().Key("group-" + g.key()).Style(style.NoShrink(true))
+	key := g.key()
+	grp := a.bindRef("sidebar-group-"+key, ui.Column().Key("group-"+key).Style(style.NoShrink(true)))
 	a.projectTarget(grp, g, moveAt)
 	movingSig := ui.NewSignal(g.project.ID != "" && a.projMove.id == g.project.ID)
 	op := ui.AnimateTo(func() float32 { return 1 - 0.6*b2f(movingSig.Get()) }, ui.Animation{Duration: 120 * time.Millisecond})
@@ -1493,6 +1533,7 @@ func (a *App) sessionRow(pal *palette, gh *host, groupKey string, s *proto.Sessi
 		}),
 	)
 	row.OnHover(hovered.Set)
+	a.bindRef("sidebar-row-"+sid, row)
 	activateRow := func() {
 		selected := sid == a.selected && !a.side.workspace
 		switch {

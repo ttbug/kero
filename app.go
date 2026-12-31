@@ -111,25 +111,32 @@ type App struct {
 	st     proto.State
 	loaded bool // a state came
 
-	prefs        prefs
-	set          settings.Settings // the user's settings: Settings' controls edit it
-	applied      settings.Settings // set, as last applied and saved
-	setWin       *mygo.Window      // the Settings window, while open
-	ss           settingsState
-	qq           qqSettings
-	selected     string
-	terms        map[string]*termEntry
-	webs         map[string]*webEntry // browser panes' pages, by pane
-	ads          adBlock              // what their pages block
-	icons        favicons             // and the icons they show
-	lru          []string
-	els          map[string]ui.Element // panes' terminals, splits, and controls by id
-	pendingFocus string                // deferred element ref id to focus once mounted
-	sig          *appSignals           // reactive signals bridging App state to MyGo 1.0 views
-	chromeMemo   *ui.Memo[chrome]      // reactive sidebar slide geometry when view is mounted
-	focus        map[string]string     // the pane the user is in, by session
-	keyPane      string                // the pane that has the keyboard
-	layoutDrag   struct {              // the split whose divider is dragged
+	prefs                  prefs
+	set                    settings.Settings // the user's settings: Settings' controls edit it
+	applied                settings.Settings // set, as last applied and saved
+	setWin                 *mygo.Window      // the Settings window, while open
+	ss                     settingsState
+	qq                     qqSettings
+	selected               string
+	terms                  map[string]*termEntry
+	webs                   map[string]*webEntry // browser panes' pages, by pane
+	ads                    adBlock              // what their pages block
+	icons                  favicons             // and the icons they show
+	lru                    []string
+	els                    map[string]ui.Element // panes' terminals, splits, and controls by id
+	pendingFocus           string                // deferred element ref id to focus once mounted
+	sig                    *appSignals           // reactive signals bridging App state to MyGo 1.0 views
+	chromeMemo             *ui.Memo[chrome]      // reactive sidebar slide geometry when view is mounted
+	sidebarScroll          *ui.ScrollState
+	sidebarRevealKind      sidebarRevealKind
+	sidebarRevealSession   string
+	sidebarRevealPending   bool
+	sidebarRevealDone      uint64
+	pendingPromotedSession string
+	cachedLooks            *looks
+	focus                  map[string]string // the pane the user is in, by session
+	keyPane                string            // the pane that has the keyboard
+	layoutDrag             struct {          // the split whose divider is dragged
 		session, split string
 		ratio          float64 // where the pointer puts it, past its bounds
 	}
@@ -217,7 +224,7 @@ type confirmation struct {
 func newApp() *App {
 	a := &App{terms: map[string]*termEntry{}, webs: map[string]*webEntry{}, statuses: map[string]proto.Status{}, active: true, focused: true,
 		els: map[string]ui.Element{}, focus: map[string]string{}, arrived: map[string]bool{},
-		atmo: atmosphere.NewController(scenes.New), sig: newAppSignals()}
+		atmo: atmosphere.NewController(scenes.New), sig: newAppSignals(), sidebarScroll: ui.NewScrollState()}
 	a.loadPrefs()
 	a.loadBackup()
 	a.set = settings.Load()
@@ -372,8 +379,17 @@ func (a *App) setState(h *host, st proto.State) {
 	if s := a.session(a.layoutDrag.session); s != nil {
 		dragged = s.Layout
 	}
+	var prevSelProj string
+	prevSelProjIdx := -1
+	if s := a.session(a.selected); s != nil && s.Project != "" && a.hostOf(s.ID) == h {
+		prevSelProj = s.Project
+		prevSelProjIdx = slices.Index(a.hostProjects(h), prevSelProj)
+	}
 	a.mergeState(h, st)
 	a.loaded = true
+	if prevSelProj != "" && prevSelProjIdx > 0 && slices.Index(a.hostProjects(h), prevSelProj) == 0 && a.session(a.selected) != nil {
+		a.requestSidebarReveal(sidebarRevealPromoted, a.selected)
+	}
 	if s := a.session(a.layoutDrag.session); s != nil && s.Layout.SameShape(dragged) {
 		s.Layout = dragged
 	}
@@ -401,6 +417,7 @@ func (a *App) setState(h *host, st proto.State) {
 	if a.session(a.selected) == nil {
 		a.reselect()
 	} else if first || hostFirst && a.hostOf(a.selected) == h {
+		a.requestSidebarReveal(sidebarRevealSession, a.selected)
 		a.selectSession(a.selected)
 	}
 	a.notify(first)
@@ -424,6 +441,8 @@ func (a *App) showNotification(id, title, body string) {
 	})
 	go n.Show()
 }
+
+var setBadgeCount = func(n int) { mygo.App.SetBadgeCount(n) }
 
 // notify tells about sessions that came to need the user, or finished,
 // while the user was elsewhere: a notification, and the Dock's badge.
@@ -486,7 +505,7 @@ func (a *App) notify(first bool) {
 	case settings.DockBadgeOff:
 		waiting = 0
 	}
-	mygo.App.SetBadgeCount(waiting)
+	setBadgeCount(waiting)
 	a.keepAwake()
 }
 
@@ -664,6 +683,13 @@ func (a *App) selectSession(id string) {
 	a.updateTitle()
 	if changed {
 		a.savePrefs()
+	}
+	promoted := a.pendingPromotedSession == id
+	if promoted {
+		a.pendingPromotedSession = ""
+		a.requestSidebarReveal(sidebarRevealPromoted, id)
+	} else if changed {
+		a.requestSidebarReveal(sidebarRevealSession, id)
 	}
 	a.syncUI()
 }
@@ -1560,7 +1586,10 @@ func (a *App) addPending(h *host, s proto.Session) {
 		a.st.Projects = append(a.st.Projects, proto.Project{ID: s.Project, Name: proto.DirName(s.Dir), Dir: s.Dir})
 	}
 	if !h.remote() && a.set.PromoteActiveProject && s.Project != "" {
-		a.st.Projects = reorderProjects(a.st.Projects, s.Project, 0, func(p proto.Project) bool { return a.hostOf(p.ID) == h })
+		if slices.Index(a.hostProjects(h), s.Project) > 0 {
+			a.st.Projects = reorderProjects(a.st.Projects, s.Project, 0, func(p proto.Project) bool { return a.hostOf(p.ID) == h })
+			a.pendingPromotedSession = s.ID
+		}
 	}
 }
 
@@ -1703,6 +1732,7 @@ func (a *App) endSession(id string, p proto.CloseParams) {
 		// The next session takes its place, else the one before.
 		a.selected = next
 		if next != "" {
+			a.requestSidebarReveal(sidebarRevealSession, next)
 			a.selectSession(next)
 		}
 	}

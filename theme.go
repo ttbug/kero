@@ -343,12 +343,17 @@ var currentLooks atomic.Pointer[looks]
 // theme of each appearance, kero's (the background's) or a Ghostty one.
 func (a *App) looks() *looks {
 	key := a.set.LightTheme + "\x00" + a.set.DarkTheme
-	if l := currentLooks.Load(); l != nil && l.key == key {
-		return l
+	if a.cachedLooks != nil && a.cachedLooks.key == key {
+		return a.cachedLooks
 	}
-	l := &looks{key: key, light: lookNamed(a.set.LightTheme, false), dark: lookNamed(a.set.DarkTheme, true)}
-	currentLooks.Store(l)
-	if a.sig != nil {
+	prev := a.cachedLooks
+	l := currentLooks.Load()
+	if l == nil || l.key != key {
+		l = &looks{key: key, light: lookNamed(a.set.LightTheme, false), dark: lookNamed(a.set.DarkTheme, true)}
+		currentLooks.Store(l)
+	}
+	a.cachedLooks = l
+	if prev != nil && a.sig != nil {
 		bumpSig(a.sig.themeRev)
 	}
 	return l
